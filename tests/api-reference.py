@@ -35,7 +35,7 @@ else:
     command(['python3', 'scripts/build-api-reference.py'], 'generate')
     site = ROOT / '.lake/build/literate-html'
 
-modules = {'VersoLeanRun.' + name for name in ['Views', 'Frame', 'Sequence', 'Automaton']}
+modules = {'VersoLeanRun.' + name for name in ['Views', 'Frame', 'Sequence', 'Automaton', 'Result']}
 sequence_source = (ROOT / 'src/views/VersoLeanRun/Sequence.lean').read_text()
 error_example, = [block.strip() for block in re.findall(r'^```lean\n(.*?)^```$', sequence_source, re.M | re.S)
                   if 'def invalidInput' in block]
@@ -44,7 +44,7 @@ pages = sorted(site.rglob('index.html'))
 assert {str(page.relative_to(site)) for page in pages} == {
     'index.html', 'search/index.html',
     *[name.replace('.', '/') + '/index.html' for name in modules]}
-record('reference selects only the four public view modules, with a landing page and search')
+record('reference selects only the public view modules, with a landing page and search')
 
 class Page(HTMLParser):
     def __init__(self, path):
