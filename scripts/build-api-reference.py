@@ -33,8 +33,11 @@ if not stamp.is_file() or stamp.read_text().strip() != signature:
     for source in files:
         extracted = build / 'literate' / source.relative_to(sources).with_suffix('.json')
         extracted.unlink(missing_ok=True)
-    shutil.rmtree(build / 'literate-html', ignore_errors=True)
     (build / 'literate-html.trace').unlink(missing_ok=True)
+    # The HTML facet writes current pages but does not retire old paths after a
+    # module or its configured URL moves. This directory contains only our
+    # generated reference; rebuilding it prevents stale pages entering a package.
+    shutil.rmtree(build / 'literate-html', ignore_errors=True)
 
 subprocess.run(['lake', 'build', ':literateHtml'], cwd=root, check=True)
 
