@@ -248,17 +248,17 @@ highlighted source without interactive controls.
 
 | Component | Pinned revision |
 | --- | --- |
-| Lean | `4.36.0-rc1` (prerelease) |
+| Lean | `4.36.0-rc2` (prerelease) |
 | Verso | `d0a5f92ee585a92d2cd4c4904469c123f5ae5f10` |
-| VIR | `bf8b6a80a5d4011ffd6804fb7a395b9cd2d0d668` |
+| VIR | `de184e6565d47d3e8d085d397e67c8f048d8d9f0` |
 | Illuminate | `d22e76ef3d2a925132315af902ea432233b4a44a` |
 | Slides | `e7705d546f7432bd8a32adda035310376db79839` (binary-assets review snapshot on 4.36) |
-| Runtime | `0d7d7edd3dde264439803e247dab0376116d5527d280359a67f80980e715bea6` |
+| Runtime | `b5e8108a0527212031fd4d1f90ebc1e7ce28a3f455f8a711aa09149ae3859b55` |
 
-Lake acquires and verifies VIR's locked runtime; authors do not need a separate
+Lake acquires and verifies VIR's matching runtime; authors do not need a separate
 SDK installation or Wasm build. The runtime uses compatibility version 7,
 resource descriptor version 2, and manifest version 13. Its pack SHA256 is
-`cc3c4694a9e7106f9d5c45bfd6f56b8ac2d8c4a1372473af0f9d4ebbb4845cbe`.
+`60dd2fcd9bd9213f5b07eede234a34605258cf4cdfd316143d00afc92cd4f6ac`.
 
 Verso now uses Lean's `Html` type and `html%{…}` syntax. Manual and Blog render
 retained commands through the public `ExternalCode.leanBlock` API. The Verso
