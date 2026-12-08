@@ -123,8 +123,8 @@ nested copied Blog sites exercise this distinction. Also, pinned Blog
 does not implement Manual's `defSite` policy: preserve Blog's existing code/link
 behavior rather than promising identical definition targets.
 
-**Slides:** the selected [public review snapshot][slides-assets] has native
-highlighted code and Reveal fragments. The adapter uses `ExternalCode Slides`
+**Slides:** upstream [VersoSlides][slides-assets] provides native highlighted
+code, anchor blocks, and Reveal fragments. The adapter uses `ExternalCode Slides`
 so Run blocks keep those renderers and fit their source and controls into the
 slide layout. Each block is a marked wrapper around native source blocks and the
 shared controls; the closed Slides block type remains unchanged. Publication
@@ -134,13 +134,12 @@ readable source.
 
 The shared `preparePublication` planner accepts a complete `ResourceSet` and an
 optional prefix. Each genre publisher collects its documents' experiments and
-passes them with the resource set to this planner. Slides combines its Run
-programs with the formatter's assets and requires the same runtime identity
-before publication. Its inventory uses `lib/vir/` and includes the native
-formatter. Binary assets enter Slides' normal collision checks through
-`Config.extraAssets`. Built-in CSS and fonts keep their original paths; custom
-themes and other settings are preserved. All genres use the same validated
-resource inventory rather than separate planners or HTML scraping.
+passes them with the resource set to this planner. Slides places Run execution
+assets under `lean-run/resources/` and checks theme and CSS filename collisions
+against `Config.collectAssets` before writing output. Built-in CSS and fonts
+keep their original paths; custom themes and other settings are preserved. All
+genres use the same validated resource inventory rather than separate planners
+or HTML scraping.
 
 Reveal slide changes and fragment hide events terminate affected Run workers,
 cancel pending loading, clear previews, and reject stale results. Showing the
@@ -149,12 +148,10 @@ do not navigate Reveal. Source fragments remain native.
 Scroll navigation also cancels work. Restoring Reveal's saved HTML when leaving
 scroll view disposes detached workers and reattaches the restored forms.
 
-The root package locks VIR and Verso explicitly, overriding Slides' dependency
-selections. The [dependency table](internals.md#pinned-dependencies) records the
-exact source/runtime pair and the remaining 4.36 migration prerequisites.
-Manual and Blog use public highlighted-code rendering rather than a fork-only
-Manual helper. The Slides binary-assets extension remains a separate upstream
-patch.
+The root package locks VIR, Verso, Illuminate, and Slides explicitly. The
+[dependency table](internals.md#pinned-dependencies) records the exact
+source/runtime pair. Manual, Blog, and Slides all use upstream public APIs
+without fork-only helpers.
 
 Only Manual's TeX fallback is established. Blog retains native source without
 JavaScript; this adapter does not add a Blog TeX backend. Slides retains readable HTML source without JavaScript.
@@ -184,5 +181,5 @@ source/runtime pair and consumer qualification.
 [manual]: https://github.com/leanprover/verso/blob/d0a5f92ee585a92d2cd4c4904469c123f5ae5f10/src/verso-manual/VersoManual/ExternalLean.lean
 [blog]: https://github.com/leanprover/verso/blob/d0a5f92ee585a92d2cd4c4904469c123f5ae5f10/src/verso-blog/VersoBlog.lean
 [subverso]: https://github.com/leanprover/subverso/blob/892d6dc520270b5fb8c1291dd1b131e8c16255ed/src/SubVerso/Highlighting/Anchors/Basic.lean
-[slides-basic]: https://github.com/ejgallego/verso-slides/blob/e7705d546f7432bd8a32adda035310376db79839/VersoSlides/Basic.lean
-[slides-assets]: https://github.com/ejgallego/verso-slides/blob/e7705d546f7432bd8a32adda035310376db79839/VersoSlides/Render.lean
+[slides-basic]: https://github.com/leanprover/verso-slides/blob/ad0402e4d76c6efc8a397a3782ac4f652739264e/VersoSlides/Basic.lean
+[slides-assets]: https://github.com/leanprover/verso-slides/blob/ad0402e4d76c6efc8a397a3782ac4f652739264e/VersoSlides/Render.lean

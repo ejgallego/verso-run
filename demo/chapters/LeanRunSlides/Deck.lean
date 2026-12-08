@@ -9,8 +9,6 @@ import LeanRunTyped.Examples
 
 open Verso Doc VersoSlides VersoLeanRun.Slides
 
-open Verso.Code.External
-
 set_option compiler.postponeCompile false
 set_option verso.exampleProject "."
 

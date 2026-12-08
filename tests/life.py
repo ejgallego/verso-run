@@ -58,7 +58,7 @@ with serve_directory(served) as base:
             page.goto(base+prefix+'/'+genre+'/'+path)
             page.wait_for_selector('.lean-run[data-enhanced]', state='attached')
             if genre=='slides':
-                page.wait_for_function('Reveal.isReady() && globalThis.versoVirState === "ready"')
+                page.wait_for_function('Reveal.isReady()')
                 form().evaluate('e => {const sections=[...document.querySelectorAll(".reveal .slides > section")];Reveal.slide(sections.indexOf(e.closest(".reveal .slides > section")),0);}')
                 form().wait_for(state='visible')
         def current(frame):

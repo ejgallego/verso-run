@@ -53,27 +53,35 @@ private partial def browserDocument (doc : Part VersoSlides.Slides) :
     content := ← doc.content.mapM browserBlock
     subParts := ← doc.subParts.mapM browserDocument }
 
-/-- Compose Run resources with the stock formatter inventory and collision plan.
-The embedded stock runtime remains authoritative; a different supplied runtime is
-rejected before generation rather than silently replaced. -/
+/-- Publish a Slides deck with Run's validated resource inventory and collision checks.
+Filename collisions with the deck's theme or CSS assets fail before any output is written. -/
 def slidesMain (config : VersoSlides.Config) (doc : Part VersoSlides.Slides)
     (resources : Vir.Resources.ResourceSet)
     (presenters : Array ResultPresenter := #[]) : IO UInt32 := do
   let found ← IO.ofExcept <| slideExperiments doc
-  let resources ← IO.ofExcept <| combineResources VersoSlides.VirPrettyMResources.resources resources
-  let publication ← IO.ofExcept <| preparePublication found resources "lib/vir" presenters
-  let assets := publication.files.map fun file =>
-    ({ filename := file.path, contents := file.bytes } : ThemeAsset)
+  let publication ← IO.ofExcept <| preparePublication found resources "lean-run/resources" presenters
+  let extraFiles := publication.files.push {
+    path := "lean-run/slides.js", bytes := (include_str "../../../../web/slides.js").toUTF8 }
   let config := { config with
-    extraAssets := config.extraAssets ++ assets ++ #[
-      ⟨"lean-run/slides.js", (include_str "../../../../web/slides.js").toUTF8⟩],
     extraCss := config.extraCss ++ #[
       { filename := "lean-run/console.css", contents := ⟨include_str "../../../../web/lean-run.css"⟩ },
       { filename := "lean-run/slides.css", contents := ⟨include_str "../../../../web/slides.css"⟩ }],
     extraHead := config.extraHead ++ #[
       html%{<script type="module" src="lean-run/slides.js"/>},
       html%{<noscript><style>{Lean.Html.raw (include_str "../../../../web/slides-static.css")}</style></noscript>}] }
+  let existingAssets ← config.collectAssets
+  for file in extraFiles do
+    if let some (prevSource, prev) := existingAssets.get? file.path then
+      let same := match prev with
+        | .binary bytes => bytes == file.bytes
+        | .text _ => false
+      unless same do
+        throw <| IO.userError
+          s!"Filename collision in config: \"{file.path}\" is claimed by {prevSource} and lean-run with different contents."
   let browserDoc ← IO.ofExcept <| browserDocument doc
-  VersoSlides.slidesMain config browserDoc
+  let status ← VersoSlides.slidesMain config browserDoc
+  if status == 0 then
+    writePublication config.outputDir { publication with files := extraFiles }
+  return status
 
 end VersoLeanRun.Slides
