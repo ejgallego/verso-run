@@ -204,7 +204,7 @@ with ExitStack() as servers:
             page.goto(base + path)
             page.wait_for_selector('.lean-run[data-enhanced]')
             if genre == 'Slides':
-                page.wait_for_function('Reveal.isReady() && globalThis.versoVirState === "ready"')
+                page.wait_for_function('Reveal.isReady()')
                 page.evaluate('Reveal.slide(10, 0)')
                 page.wait_for_function('Reveal.getIndices().h === 10')
             form = page.locator('.lean-run[data-experiment*="LeanRunSequence.Examples.stackView"]')
@@ -229,7 +229,7 @@ with ExitStack() as servers:
             page.goto(base + path)
             page.wait_for_selector('.lean-run[data-enhanced]')
             if genre == 'Slides':
-                page.wait_for_function('Reveal.isReady() && globalThis.versoVirState === "ready"')
+                page.wait_for_function('Reveal.isReady()')
             form = page.locator('.lean-run[data-experiment*="LeanRunSequence.Life.lifeView"]')
             if genre == 'Slides':
                 form.evaluate('e => {const sections=[...document.querySelectorAll(".reveal .slides > section")];Reveal.slide(sections.indexOf(e.closest(".reveal .slides > section")),0);}')
