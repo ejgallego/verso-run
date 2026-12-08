@@ -1,4 +1,4 @@
-import { waitForSignal } from "./lifetime.js";
+import { waitForSignal, formatError } from "./lifetime.js";
 
 // A renderer owns only the persistent result slot. The synchronous placement
 // owner retains controls, workers, state transitions and every async lifetime.
@@ -8,6 +8,8 @@ export class ResultView {
     this.signal = signal;
     this.onError = onError;
     this.renderer = null;
+    this.rendererController = null;
+    this.moduleUrl = null;
     this.controller = null;
     this.generation = 0;
     this.value = undefined;
@@ -21,29 +23,41 @@ export class ResultView {
     this.controller = null;
   }
   cleanup(method) {
-    try { this.renderer?.[method](); }
-    catch (error) { console.error(`Result presenter ${method} failed`, error); }
+    try {
+      if (typeof this.renderer?.[method] === "function") this.renderer[method]();
+    } catch (error) { console.error(`Result presenter ${method} failed`, error); }
   }
   clear() {
     this.retire();
+    const hadResult = this.hasValue || this.shown;
     this.hasValue = false;
     this.shown = false;
     this.value = undefined;
-    this.cleanup("clear");
+    if (hadResult) this.cleanup("clear");
     this.slot.hidden = true;
   }
   pause() {
     this.paused = true;
-    this.retire();
+    if (!this.shown) {
+      this.retire();
+      this.slot.hidden = true;
+    }
     this.cleanup("pause");
   }
   resume() {
     this.paused = false;
-    return this.hasValue && !this.controller ? this.show(this.value, this.moduleUrl) : Promise.resolve(false);
+    if (this.hasValue && !this.shown) return this.show(this.value, this.moduleUrl);
+    if (this.shown) this.cleanup("resume");
+    return Promise.resolve(false);
   }
   dispose() {
     this.rendererController?.abort(new DOMException("Presenter disposed", "AbortError"));
-    this.clear();
+    this.rendererController = null;
+    this.retire();
+    this.hasValue = false;
+    this.shown = false;
+    this.value = undefined;
+    this.slot.hidden = true;
     this.cleanup("dispose");
     this.renderer = null;
     this.slot.replaceChildren();
@@ -54,6 +68,7 @@ export class ResultView {
     // module has loaded. Visibility can re-present it with a fresh signal.
     this.value = value;
     this.hasValue = true;
+    this.shown = false;
     this.moduleUrl = moduleUrl;
     if (this.paused) return false;
     const generation = this.generation;
@@ -65,33 +80,37 @@ export class ResultView {
     try {
       if (!this.renderer) {
         const { mount } = await waitForSignal(import(moduleUrl), controller.signal);
-        if (controller.signal.aborted) throw controller.signal.reason;
+        if (generation !== this.generation || controller.signal.aborted) throw controller.signal.reason;
         if (typeof mount !== "function") throw new Error("Result presenter must export mount(slot, { signal })");
         const scope = new AbortController();
         let renderer;
         try { renderer = mount(this.slot, { signal: AbortSignal.any([this.signal, scope.signal]) }); }
         catch (error) { scope.abort(); this.slot.replaceChildren(); throw error; }
         if (!renderer || ["show", "clear", "pause", "dispose"].some(key => typeof renderer[key] !== "function")) {
-          try { renderer?.dispose?.(); } catch {}
           scope.abort();
+          try { renderer?.dispose?.(); } catch {}
           this.slot.replaceChildren();
           throw new Error("Result presenter mount must return show, clear, pause and dispose hooks");
+        }
+        if (generation !== this.generation || this.signal.aborted) {
+          scope.abort();
+          try { renderer.dispose(); } catch {}
+          this.slot.replaceChildren();
+          return false;
         }
         this.renderer = renderer;
         this.rendererController = scope;
       }
-      await waitForSignal(Promise.resolve(this.renderer.show(value, { signal: controller.signal })), controller.signal);
-      if (generation !== this.generation) return false;
-      this.value = value;
-      this.hasValue = true;
-      this.shown = true;
       this.slot.hidden = false;
+      await waitForSignal(Promise.resolve(this.renderer.show(value, { signal: controller.signal })), controller.signal);
+      if (generation !== this.generation || this.signal.aborted) return false;
+      this.shown = true;
       return true;
     } catch (error) {
       if (generation !== this.generation || this.signal.aborted) return false;
       const failure = controller.signal.aborted ? controller.signal.reason : error;
       this.clear();
-      this.onError(failure);
+      this.onError(new Error(formatError(failure)));
       return false;
     } finally {
       clearTimeout(deadline);

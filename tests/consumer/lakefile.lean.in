@@ -47,7 +47,6 @@ lean_lib ConsumerSlidesResources where
 @[default_target]
 lean_exe «consumer-manual» where
   root := `Main
-  needs := #[consumerWeb]
 
 @[default_target]
 lean_exe «consumer-oracle» where

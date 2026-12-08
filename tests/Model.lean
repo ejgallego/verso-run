@@ -14,8 +14,33 @@ open Lean VersoLeanRun
       unless decoded == form do throw <| IO.userError s!"form round-trip failed: {repr form}"
       let expected ← IO.ofExcept form.expectedExport
       wire := wire.push <| Json.mkObj [("form", toJson form), ("expectedExport", expected)]
-  for json in #[Json.str "natSvg", Json.str "multilineBool",
-      Json.mkObj [("nat", Json.mkObj [("multiline", Json.bool true)])]] do
+  for json in #[
+      Json.str "string",
+      Json.str "natHtml",
+      Json.str "multilineString",
+      Json.str "natSvg",
+      Json.str "multilineBool",
+      Json.mkObj [("input", .str "nat"), ("presenter", .str "Foo.Bar")],
+      Json.mkObj [("nat", Json.mkObj [("multiline", Json.bool true)])],
+      Json.mkObj [
+        ("input", Json.mkObj [("kind", .str "nat"), ("multiline", .bool true)]),
+        ("presentation", Json.mkObj [("kind", .str "text")])],
+      Json.mkObj [
+        ("input", Json.mkObj [("kind", .str "string")]),
+        ("presentation", Json.mkObj [("kind", .str "text")])],
+      Json.mkObj [
+        ("input", Json.mkObj [("kind", .str "nat")]),
+        ("presentation", Json.mkObj [("kind", .str "custom"), ("resultType", .str "")])],
+      Json.mkObj [
+        ("input", Json.mkObj [("kind", .str "nat")]),
+        ("presentation", Json.mkObj [("kind", .str "html"), ("resultType", .str "Foo.Bar")])],
+      Json.mkObj [
+        ("input", Json.mkObj [("kind", .str "nat")]),
+        ("presentation", Json.mkObj [("kind", .str "text")]),
+        ("extra", .bool true)],
+      Json.mkObj [
+        ("input", Json.mkObj [("kind", .str "nat")]),
+        ("presentation", Json.mkObj [("kind", .str "custom"), ("resultType", .str "Foo"), ("extra", .bool true)])]] do
     match (fromJson? json : Except String FormKind) with
     | .error _ => pure ()
     | .ok form => throw <| IO.userError s!"unsupported combination decoded as {repr form}"

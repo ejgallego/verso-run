@@ -1,5 +1,6 @@
 // One worker owns one VIR program. Terminating this worker cancels synchronous calls.
-import { decodeInput, formatPublishedResult, scalarKind, resultKind } from "./contract.js";
+import { decodeInput, formatPublishedResult, scalarKind, presentationKind, sameForm } from "./contract.js";
+import { formatError } from "./lifetime.js";
 import { normalizeResult } from "./result.js";
 let program = null;
 let description = null;
@@ -7,12 +8,9 @@ let creating = null;
 let session = null;
 let normalizing = false;
 let resultModule = null;
-function diagnostic(error, declaration) {
-  const parts = [];
-  for (let current = error, i = 0; current && i < 5; current = current.cause, i++) {
-    parts.push(String(current.message ?? current).slice(0, 1000));
-  }
-  if (error && Object.hasOwn(error, "cleanupError")) parts.push("Cleanup: " + String(error.cleanupError));
+function diagnostic(error, declaration, cleanupError) {
+  const parts = [formatError(error)];
+  if (cleanupError !== undefined) parts.push("Cleanup: " + formatError(cleanupError));
   const reason = parts.join(": ");
   const help = error?.phase
     ? "This example's execution resources could not be loaded or verified. Try Run again; if it still fails, contact the document author."
@@ -39,7 +37,7 @@ onmessage = async ({ data }) => {
       creating = null;
     }
     if (description.declaration !== data.description.declaration ||
-        JSON.stringify(description.form) !== JSON.stringify(data.description.form) ||
+        !sameForm(description.form, data.description.form) ||
         description.callable !== data.description.callable ||
         resultModule !== (data.publication.resultModule ?? null)) {
       throw new Error("Worker experiment identity changed");
@@ -52,13 +50,13 @@ onmessage = async ({ data }) => {
     } else {
       // Reinitialisation gets a fresh worker: no retired callback accumulates.
       result = program.call(description.callable, argument);
-      if (resultKind(description.form) === "automaton") {
+      if (presentationKind(description.form) === "automaton") {
         if (!result || typeof result.advance !== "function") throw new Error("Lean returned an invalid automaton session");
         session = result;
         result = session.initial;
       }
     }
-    if (resultKind(description.form) === "custom") {
+    if (presentationKind(description.form) === "custom") {
       if (!resultModule) throw new Error("No published result normalizer");
       normalizing = true;
       const packet = await normalizeResult(resultModule, result, description);
@@ -68,9 +66,11 @@ onmessage = async ({ data }) => {
   } catch (error) {
     creating = null;
     normalizing = false;
-    try { program?.dispose(); } catch (cleanup) { error.cleanupError = cleanup; }
+    let cleanupError;
+    try { program?.dispose(); } catch (cleanup) { cleanupError = cleanup; }
     program = null;
     session = null;
-    postMessage({ requestId, state: "failed", error: diagnostic(error, data.description?.declaration ?? "this example") });
+    postMessage({ requestId, state: "failed",
+      error: diagnostic(error, data.description?.declaration ?? "this example", cleanupError) });
   }
 };

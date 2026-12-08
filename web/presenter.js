@@ -1,4 +1,4 @@
-import { waitForSignal } from "./lifetime.js";
+import { waitForSignal, formatError } from "./lifetime.js";
 // The Lean/VIR presenter owns selection, controls and event listeners.
 // This bridge owns asynchronous acquisition and the placement's lifetime.
 // The visible document stays untouched until its replacement has loaded and
@@ -137,11 +137,7 @@ export class ViewHost {
       if (generation !== this.generation) return false;
       const failure = controller.signal.aborted ? controller.signal.reason : error;
       this.clear();
-      const details = [];
-      for (let current = failure, i = 0; current && i < 5; current = current.cause, ++i) {
-        details.push(String(current.message ?? current).slice(0, 1000));
-      }
-      this.onError(new Error(details.join(": ")));
+      this.onError(new Error(formatError(failure)));
       return false;
     } finally { clearTimeout(deadline); }
   }

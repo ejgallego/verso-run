@@ -8,8 +8,15 @@ export async function normalizeResult(moduleUrl, value, description) {
   try {
     const adapter = await waitForSignal(import(moduleUrl), controller.signal);
     if (typeof adapter.normalizeResult !== "function")
-      throw new Error("Result presenter must export normalizeResult(value, description)");
-    const adapted = await waitForSignal(Promise.resolve(adapter.normalizeResult(structuredClone(value), description)), controller.signal);
+      throw new Error("Result presenter must export normalizeResult(value, description, { signal })");
+    const adapted = await waitForSignal(
+      Promise.resolve(adapter.normalizeResult(
+        structuredClone(value),
+        structuredClone(description),
+        { signal: controller.signal }
+      )),
+      controller.signal
+    );
     if (!adapted || typeof adapted !== "object" || !Object.hasOwn(adapted, "result"))
       throw new Error("Result presenter must return { result, transfer? }");
     const transfer = adapted.transfer ?? [];

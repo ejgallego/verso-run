@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 
-const description = { program: "Test", declaration: "Test.echo", callable: "Test.echo", form: "string" };
+const stringForm = { input: { kind: "string", multiline: false }, presentation: { kind: "text" } };
+const automatonForm = { input: { kind: "string", multiline: false }, presentation: { kind: "automaton" } };
+const customForm = { input: { kind: "string", multiline: false }, presentation: { kind: "custom", resultType: "Fixture.Packet" } };
+const description = { program: "Test", declaration: "Test.echo", callable: "Test.echo", form: stringForm };
 const signature = { args: [{ native: {type: {tag: "string"}}, value: {tag: "string"} }],
   result: { native: {type: {tag: "string"}}, value: {tag: "string"} }, effect: "pure" };
 const plan = { runtimeModule: "runtime.js", runtimeManifest: "runtime.json",
@@ -149,7 +152,7 @@ await test("A publication deadline fails all waiting placements and allows expli
 
 await test("Automaton advance reuses the worker; Stop settles held work and ignores late frames; restart owns a fresh session", async () => {
   const { requests, workers, host } = await fixture({ holdWorker: true,
-    experiment: {...description, form: "automaton"} });
+    experiment: {...description, form: automatonForm} });
   const states = [], h = host((state, value) => states.push([state, value]));
   const reply = (worker, result) => worker.onmessage({data: {
     requestId: worker.messages.at(-1).requestId, state: "success", result }});
@@ -168,10 +171,11 @@ await test("Automaton advance reuses the worker; Stop settles held work and igno
   assert.equal(await next, "next"); assert.equal(workers.length, 2);
   h.dispose();
 });
-await test("Custom result registration supplies worker and renderer modules; missing registration creates no worker", async () => {
-  const experiment = {...description, form:{input:"string", presenter:"Fixture.Packet"}};
+await test("Custom result registration supplies worker and renderer modules; missing or malformed registration creates no worker", async () => {
+  const experiment = {...description, form: customForm};
   const first = await fixture({experiment});
   const h = first.host(), pending = h.invoke("input");
+  assert.equal(h.resultRendererUrl, null);
   first.requests[0].reply({...plan, resultPresenters:{"Fixture.Packet":{
     workerModule:"lean-run/packet/normalize.js", rendererModule:"lean-run/packet/render.js"}}});
   assert.equal(await promptly(pending), "input");
@@ -185,5 +189,20 @@ await test("Custom result registration supplies worker and renderer modules; mis
   assert.match((await promptly(failed)).error.message, /No registered result presenter/);
   assert.equal(missing.workers.length, 0);
   no.dispose();
+  for (const malformed of [
+    null,
+    {},
+    { workerModule: "lean-run/packet/normalize.js" },
+    { rendererModule: "lean-run/packet/render.js" },
+    { workerModule: "", rendererModule: "lean-run/packet/render.js" },
+    { workerModule: "lean-run/packet/normalize.js", rendererModule: 42 },
+  ]) {
+    const bad = await fixture({experiment});
+    const hostBad = bad.host(), badOutcome = outcome(hostBad.invoke("input"));
+    bad.requests[0].reply({...plan, resultPresenters: {"Fixture.Packet": malformed}});
+    assert.match((await promptly(badOutcome)).error.message, /Malformed result presenter/);
+    assert.equal(bad.workers.length, 0);
+    hostBad.dispose();
+  }
 });
 console.log(JSON.stringify({ checks, count: checks.length }));

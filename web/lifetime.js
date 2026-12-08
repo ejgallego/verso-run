@@ -9,3 +9,17 @@ export function waitForSignal(promise, signal) {
   });
   return Promise.race([promise, cancelled]).finally(() => signal.removeEventListener("abort", abort));
 }
+
+// Safely format thrown Errors, cause chains, and non-Error values without crashing.
+export function formatError(error) {
+  const parts = [];
+  for (let current = error, i = 0; i < 5; current = current?.cause, ++i) {
+    if (i > 0 && current == null) break;
+    const text = current != null && typeof current === "object" && current.message != null
+      ? String(current.message)
+      : String(current);
+    parts.push(text.slice(0, 1000));
+    if (current == null || typeof current !== "object") break;
+  }
+  return parts.join(": ");
+}

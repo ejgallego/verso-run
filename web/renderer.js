@@ -3,21 +3,43 @@ import { AutomatonPlayer } from "./automaton.js";
 import { ViewHost } from "./presenter.js";
 import { ResultView } from "./result-view.js";
 import { validateInput, scalarKind } from "./contract.js";
+import { formatError } from "./lifetime.js";
 const owners = new Map();
 const retired = new WeakSet();
 const initialized = new WeakSet();
 let observing = false;
-function reconcile() {
-  for (const [element, owner] of owners) {
-    if (!element.isConnected) {
-      owner.dispose();
-      retired.add(element);
+function hasElementMutation(nodes) {
+  for (const node of nodes) {
+    if (node.nodeType === 1) return true;
+  }
+  return false;
+}
+function reconcile(records) {
+  let removed = false, added = false;
+  if (records) {
+    for (const record of records) {
+      if (!removed && hasElementMutation(record.removedNodes)) removed = true;
+      if (!added && hasElementMutation(record.addedNodes)) added = true;
+      if (removed && added) break;
+    }
+    if (!removed && !added) return;
+  } else {
+    removed = added = true;
+  }
+  if (removed) {
+    for (const [element, owner] of owners) {
+      if (!element.isConnected) {
+        owner.dispose();
+        retired.add(element);
+      }
     }
   }
-  // Slides discovers/rebinds its own controls. A reinserted Manual/Blog node
-  // gets a fresh idle owner; connected DOM moves keep the existing one.
-  for (const element of document.querySelectorAll(".lean-run:not(.lean-run-slides)")) {
-    if (retired.has(element) || !initialized.has(element)) { retired.delete(element); enhance(element); }
+  if (added) {
+    // Slides discovers/rebinds its own controls. A reinserted Manual/Blog node
+    // gets a fresh idle owner; connected DOM moves keep the existing one.
+    for (const element of document.querySelectorAll(".lean-run:not(.lean-run-slides)")) {
+      if (retired.has(element) || !initialized.has(element)) { retired.delete(element); enhance(element); }
+    }
   }
 }
 addEventListener("pagehide", event => {
@@ -28,7 +50,7 @@ addEventListener("pagehide", event => {
   }
   if (!event.persisted) owners.clear();
 });
-addEventListener("visibilitychange", () => {
+document.addEventListener("visibilitychange", () => {
   for (const owner of owners.values()) {
     if (document.hidden) owner.pause(); else owner.resume();
   }
@@ -48,8 +70,13 @@ export function enhance(element) {
   const description = JSON.parse(element.dataset.experiment);
   const form = element.querySelector("form");
   const input = form.querySelector("input, select, textarea");
+  const resultElement = element.querySelector(".lean-run-result");
   if (!initialized.has(element)) {
     if (input.tagName === "TEXTAREA") input.value = description.initialInput;
+    if (resultElement) {
+      resultElement.replaceChildren();
+      resultElement.hidden = true;
+    }
     initialized.add(element);
   }
   const run = form.querySelector('[type="submit"]');
@@ -59,7 +86,6 @@ export function enhance(element) {
   const preview = element.querySelector(".lean-run-preview");
   const sequenceElement = element.querySelector(".lean-run-sequence");
   const automatonElement = element.querySelector(".lean-run-automaton");
-  const resultElement = element.querySelector(".lean-run-result");
   const emit = (state, result = null) => element.dispatchEvent(new CustomEvent("lean-run-result", {
     bubbles: true, detail: { state, result },
   }));
@@ -104,8 +130,9 @@ export function enhance(element) {
   };
   const pane = automatonElement || sequenceElement || preview;
   const displayError = error => {
+    if (lifetime.signal.aborted) return;
     if (automatonElement) host.stop();
-    setState("failed", `Could not display the view. Try Run again. ${error.message}`);
+    setState("failed", `Could not display the view. Try Run again. ${formatError(error)}`);
     emit("failed");
   };
   const view = resultElement ? new ResultView(resultElement, lifetime.signal, displayError) :
@@ -117,6 +144,7 @@ export function enhance(element) {
     view?.clear();
   };
   const host = new ExperimentHost(description, (state, value = "") => {
+    if (lifetime.signal.aborted) return;
     if (["idle", "stopped", "failed"].includes(state)) resumeAfterStart = false;
     if (automatonElement && state === "advancing") {
       setState(state);
@@ -125,7 +153,7 @@ export function enhance(element) {
     }
     if (automatonElement && state === "success" && view.program) {
       presenting = view.update(value).then(shown => {
-        if (!shown) return false;
+        if (!shown || lifetime.signal.aborted) return false;
         if (value.error.kind === "some") { ready = false; player.pause(); }
         setState("success");
         liveControls();
@@ -136,34 +164,40 @@ export function enhance(element) {
     }
     if (automatonElement) { ready = false; player.reset(); }
     clearResult();
-    setState(state, state === "success" && view ? "" : value);
     if (state === "success" && view) {
-      setState("loading view");
-      void view.show(value, host.resultRendererUrl).then(shown => {
-        if (!shown) return;
-        setState("success");
-        emit("success", value);
-        if (automatonElement) {
-          ready = value.error.kind === "none";
-          viewControls = new AbortController();
-          const controls = { signal: viewControls.signal };
-          const generation = view.generation;
-          const active = () => ready && generation === view.generation && !document.hidden;
-          automatonElement.querySelector(".lean-run-play").addEventListener("click", () => {
-            if (!active()) return;
-            if (player.playing) player.pause(); else player.play();
-          }, controls);
-          automatonElement.querySelector(".lean-run-step").addEventListener("click", () => {
-            if (active()) void player.step();
-          }, controls);
-          inputState();
-          liveControls();
-          if (ready && resumeAfterStart && !document.hidden) player.play();
-          resumeAfterStart = false;
-        }
-      });
-      if (resultElement && view.paused) setState("paused");
-    } else emit(state, state === "success" ? value : null);
+      if (resultElement && view.paused) {
+        void view.show(value, host.resultRendererUrl);
+        setState("paused");
+      } else {
+        setState("loading view");
+        void view.show(value, host.resultRendererUrl).then(shown => {
+          if (!shown || lifetime.signal.aborted) return;
+          setState("success");
+          emit("success", value);
+          if (automatonElement) {
+            ready = value.error.kind === "none";
+            viewControls = new AbortController();
+            const controls = { signal: viewControls.signal };
+            const generation = view.generation;
+            const active = () => ready && generation === view.generation && !document.hidden;
+            automatonElement.querySelector(".lean-run-play").addEventListener("click", () => {
+              if (!active()) return;
+              if (player.playing) player.pause(); else player.play();
+            }, controls);
+            automatonElement.querySelector(".lean-run-step").addEventListener("click", () => {
+              if (active()) void player.step();
+            }, controls);
+            inputState();
+            liveControls();
+            if (ready && resumeAfterStart && !document.hidden) player.play();
+            resumeAfterStart = false;
+          }
+        });
+      }
+    } else {
+      setState(state, value);
+      emit(state, state === "success" ? value : null);
+    }
   });
   if (automatonElement) {
     player = new AutomatonPlayer(async () => {
@@ -181,7 +215,11 @@ export function enhance(element) {
       lifetime.abort();
       try { host.dispose(); }
       finally {
+        if (automatonElement) { ready = false; player.reset(); }
+        viewControls?.abort();
+        viewControls = null;
         if (resultElement) view.dispose();
+        else view?.clear();
         owners.delete(element);
         delete element.dataset.enhanced;
         run.disabled = true;
@@ -201,8 +239,9 @@ export function enhance(element) {
     resume: () => {
       if (!lifetime.signal.aborted && resultElement) {
         const wasShown = view.shown;
+        if (view.hasValue && !view.shown) setState("loading view");
         void view.resume().then(shown => {
-          if (!shown) return;
+          if (!shown || lifetime.signal.aborted) return;
           setState("success");
           if (!wasShown) emit("success", view.value);
         });

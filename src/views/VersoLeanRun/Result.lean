@@ -8,21 +8,27 @@ module
 /-!
 # Custom results
 
-A document extension can present a concrete result type with its own display,
-such as a plot or an audio player. The computation stays an ordinary Lean
-function. Its result type has a {lit}`CustomResult`
-instance, and the native publisher registers the matching presentation.
-HTML, sequences and automata already have built-in displays and need no marker.
+A document extension can present a concrete, unparameterized structure or
+inductive result type with its own display, such as a plot or an audio player.
+The computation stays an ordinary Lean function. Its result type has a
+{lit}`CustomResult` instance, and the native publisher registers the matching
+presentation. Built-in scalar types ({lit}`String`, {lit}`Nat`, {lit}`Bool`,
+{lit}`UInt64`), {lit}`Lean.Html`, sequences, and automata already have built-in
+displays and need no marker; parameterized types are not supported by
+{lit}`CustomResult`.
 -/
 
 public section
 namespace VersoLeanRun
 
-/-- Opt a concrete result type into a document extension's presentation.
+/-- Opt a concrete, unparameterized structure or inductive result type into a
+document extension's presentation.
 
 The native publisher must register a matching `ResultPresenter`. This marker
 does not change the value or its VIR interface, and imports no document or
-compiler machinery. Built-in scalar and Lean views need no instance.
+compiler machinery. Built-in scalars (`String`, `Nat`, `Bool`, `UInt64`),
+`Lean.Html`, `Sequence`, `Automaton`, and parameterized types are not eligible
+for custom result presenters.
 -/
 class CustomResult (α : Type) : Prop where
 

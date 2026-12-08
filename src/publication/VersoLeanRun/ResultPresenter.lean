@@ -5,6 +5,7 @@ Author: Emilio J. Gallego Arias
 -/
 module
 public import VersoLeanRun.Model
+public import VersoLeanRun.Views
 public import Vir.Resources
 public import Lean.Data.Json.Parser
 public meta import Vir.Compiler.Interface.Classify.Signature
@@ -16,7 +17,7 @@ namespace VersoLeanRun
 /-- A concrete result type and its independently compiled call contracts.
 Construct with `resultType% My.Result` in the native publisher.
 -/
-structure ResultType where
+structure ResultType where private mk ::
   name : String
   stringSignature : String
   natSignature : String
@@ -35,10 +36,19 @@ open Lean Elab Term in
 the downloaded program. The ordinary model module can stay free of compiler imports.
 -/
 elab "resultType%" type:ident : term => do
-  let name ← resolveGlobalConstNoOverload type
-  let result ← Meta.whnf (mkConst name)
+  let builtIn : Array Name := #[
+    ``String, ``Nat, ``Bool, ``UInt64,
+    ``Lean.Html, ``SequenceView, ``AutomatonView, ``AutomatonSession]
+  let resolved ← resolveGlobalConstNoOverload type
+  if builtIn.contains resolved then
+    throwErrorAt type "Result type '{resolved}' already has a built-in Lean Run display and cannot be registered as a ResultPresenter"
+  let result ← Meta.whnf (mkConst resolved)
   let .const name [] := result
     | throwErrorAt type "A result presenter needs a concrete, unparameterized result type"
+  if builtIn.contains name then
+    throwErrorAt type "Result type '{name}' already has a built-in Lean Run display and cannot be registered as a ResultPresenter"
+  if (← Meta.synthInstance? (mkApp (mkConst ``CustomResult) result)).isNone then
+    throwErrorAt type "Result type '{name}' needs a CustomResult instance before registering a ResultPresenter"
   let classify (input : Name) : TermElabM String := do
     let signature ← match ← Vir.Interface.analyzeExportInterface
         (mkForall `input .default (mkConst input) result) with
@@ -53,8 +63,8 @@ elab "resultType%" type:ident : term => do
   let nat ← classify ``Nat
   let bool ← classify ``Bool
   let uint64 ← classify ``UInt64
-  elabTerm (← `(ResultType.mk $(quote name.toString) $(quote string) $(quote nat)
-    $(quote bool) $(quote uint64))) none
+  return mkAppN (mkConst ``ResultType.mk) #[
+    mkStrLit name.toString, mkStrLit string, mkStrLit nat, mkStrLit bool, mkStrLit uint64]
 
 /-- Publish a worker normalizer and a result-only renderer for one concrete Lean
 result type. Module and auxiliary paths are site-relative, beneath `lean-run/`.
@@ -71,30 +81,45 @@ private def safePath (path : String) : Bool :=
     !part.isEmpty && part != "." && part != ".." &&
       part.toList.all (fun c => c.isAlphanum && c.toNat < 128 || c == '-' || c == '_' || c == '.'))
 
+private def pathCollides (a b : String) : Bool :=
+  let a := a.toLower
+  let b := b.toLower
+  a == b || a.startsWith (b ++ "/") || b.startsWith (a ++ "/")
+
+private def reservedResultTypes : Array String := #[
+  "text", "html", "sequence", "automaton",
+  "String", "Nat", "Bool", "UInt64",
+  "Lean.Html", "VersoLeanRun.SequenceView", "VersoLeanRun.AutomatonView",
+  "VersoLeanRun.AutomatonSession"]
+
 /-- Validate custom files against the complete reserved inventory before writes.
-Also reject case aliases and file/directory collisions on portable static hosts.
+Allow identical `(path, bytes)` deduplication across custom presenter assets,
+while rejecting collisions with reserved/stock paths, case aliases, distinct
+bytes at one path, and file/directory prefix collisions.
 -/
 def ResultPresenter.inventory (presenters : Array ResultPresenter)
     (existing : Array Vir.Resources.File) : Except String (Array Vir.Resources.File × Lean.Json) := do
-  let mut files := existing
+  let mut custom : Array Vir.Resources.File := #[]
   let mut registry := #[]
   let mut names : Array String := #[]
   for presenter in presenters do
     let name := presenter.resultType.name
-    if name.isEmpty || ["text", "html", "sequence", "automaton"].contains name then
+    if name.isEmpty || reservedResultTypes.contains name then
       throw s!"Invalid or reserved result presenter type '{name}'"
     if names.contains name then throw s!"Duplicate result presenter for type '{name}'"
     names := names.push name
     for file in #[presenter.workerModule, presenter.rendererModule] ++ presenter.files do
       unless safePath file.path do throw s!"Unsafe result presenter path '{file.path}'"
-      let path := file.path.toLower
-      if files.any (fun prior => prior.path.toLower == path ||
-          prior.path.toLower.startsWith (path ++ "/") || path.startsWith (prior.path.toLower ++ "/")) then
+      if existing.any (fun prior => pathCollides prior.path file.path) then
         throw s!"Colliding result presenter path '{file.path}'"
-      files := files.push file
+      if let some prior := custom.find? (fun prior => pathCollides prior.path file.path) then
+        if prior.path == file.path && prior.bytes == file.bytes then
+          continue
+        throw s!"Colliding result presenter path '{file.path}'"
+      custom := custom.push file
     registry := registry.push (name, Lean.Json.mkObj [
       ("workerModule", .str presenter.workerModule.path),
       ("rendererModule", .str presenter.rendererModule.path)])
-  return (files, Lean.Json.mkObj registry.toList)
+  return (existing ++ custom, Lean.Json.mkObj registry.toList)
 
 end VersoLeanRun

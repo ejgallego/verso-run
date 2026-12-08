@@ -47,7 +47,7 @@ addEventListener("DOMContentLoaded", () => {
         owner.stop();
       }
       element.querySelector('[type="submit"]').disabled = !shown ||
-        ["loading", "running"].includes(element.dataset.state);
+        ["loading", "running", "loading view", "advancing"].includes(element.dataset.state);
     }
   };
   const refresh = () => {

@@ -10,7 +10,6 @@ public import Verso.Doc.Elab
 meta import Verso.Instances.Deriving
 public import Verso.Output.Html
 public import VersoLeanRun.Views
-public import VersoLeanRun.Result
 public meta import Vir.Attributes
 public meta import Vir.Compiler.Interface.Classify.Signature
 public meta import Lean.ToExpr
@@ -109,9 +108,13 @@ private meta def describePresentation (entry : Ident) (name : Name) (info : Cons
       let sequence := result.isAppOfArity ``Sequence 1
       let automaton := result.isAppOfArity ``Automaton 1
       if !sequence && !automaton then
-        if let .const resultType [] := result then
+        let scalarBuiltIn := result.isConstOf ``String || result.isConstOf ``Nat ||
+          result.isConstOf ``Bool || result.isConstOf ``UInt64
+        if !scalarBuiltIn then
           if (← Lean.Meta.synthInstance? (mkApp (mkConst ``CustomResult) result)).isSome then
-            return (.custom resultType.toString, original)
+            if let .const resultType [] := result then
+              return (.custom resultType.toString, original)
+            throwErrorAt entry "Lean Run CustomResult presenter requires a concrete, unparameterized structure or inductive result type; got {result}."
         return (.text, original)
       if result.hasFVar then
         throwErrorAt entry "Lean Run automatic display needs a fixed model type. \

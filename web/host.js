@@ -1,4 +1,5 @@
-import { validateInput, scalarKind, resultKind, presenterKey } from "./contract.js";
+import { validateInput, scalarKind, presentationKind, presenterKey } from "./contract.js";
+import { formatError } from "./lifetime.js";
 let publication;
 // Pending acquisition is shared only while a placement still needs it. A stopped
 // placement releases its interest, without aborting another placement's fetch.
@@ -43,15 +44,16 @@ export class ExperimentHost {
     this.generation = 0;
     this.request = 0;
     this.pending = null;
+    this.resultRendererUrl = null;
     this.disposed = false;
   }
   async invoke(input) {
     validateInput(scalarKind(this.description.form), input);
-    if (resultKind(this.description.form) === "automaton" && this.worker && !this.pending) this.stop("idle");
+    if (presentationKind(this.description.form) === "automaton" && this.worker && !this.pending) this.stop("idle");
     return this.requestOperation("invoke", input);
   }
   advance() {
-    if (resultKind(this.description.form) !== "automaton" || !this.worker) {
+    if (presentationKind(this.description.form) !== "automaton" || !this.worker) {
       return Promise.reject(new Error("No automaton session to advance"));
     }
     return this.requestOperation("advance");
@@ -82,8 +84,15 @@ export class ExperimentHost {
           if (!Object.hasOwn(plan.resultPresenters ?? {}, key))
             throw new Error(`No registered result presenter for type '${key}'`);
           const presenter = plan.resultPresenters[key];
+          if (!presenter || typeof presenter !== "object" ||
+              typeof presenter.workerModule !== "string" || !presenter.workerModule.length ||
+              typeof presenter.rendererModule !== "string" || !presenter.rendererModule.length) {
+            throw new Error(`Malformed result presenter registration for type '${key}'`);
+          }
           publication.resultModule = url(presenter.workerModule);
           this.resultRendererUrl = url(presenter.rendererModule);
+        } else {
+          this.resultRendererUrl = null;
         }
         if (!this.worker) {
           const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
@@ -125,7 +134,7 @@ export class ExperimentHost {
     pending?.release();
     this.worker?.terminate();
     this.worker = null;
-    this.onState("failed", String(error.message ?? error));
+    this.onState("failed", formatError(error));
     pending?.reject(error);
   }
   stop(state = "stopped") {

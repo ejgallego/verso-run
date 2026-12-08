@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { normalizeResult } from "../web/result.js";
 import { ResultView } from "../web/result-view.js";
-import { scalarKind, presenterKey } from "../web/contract.js";
+import { scalarKind, presentationKind, presenterKey, sameForm } from "../web/contract.js";
 
 const moduleUrl = source => `data:text/javascript,${encodeURIComponent(source)}`;
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -9,21 +9,37 @@ async function until(predicate) {
   for (let i = 0; i < 100; ++i) { if (predicate()) return; await tick(); }
   assert.fail("Fixture did not reach its checkpoint");
 }
+const packetForm = { input: { kind: "uint64" }, presentation: { kind: "custom", resultType: "Fixture.Packet" } };
 const description = { program: "Fixture", declaration: "Fixture.packet", callable: "Fixture.packet",
-  form: { input: "uint64", presenter: "Fixture.Packet" } };
+  form: packetForm };
 assert.equal(scalarKind(description.form), "uint64");
+assert.equal(presentationKind(description.form), "custom");
 assert.equal(presenterKey(description.form), "Fixture.Packet");
-for (const form of [{input:"nat",presenter:""}, {input:"html",presenter:"Packet"},
-    {input:"nat",presenter:"Packet", extra:true}, {input:"nat"}])
+assert.equal(sameForm(packetForm, {
+  presentation: { resultType: "Fixture.Packet", kind: "custom" },
+  input: { kind: "uint64" },
+}), true);
+for (const form of [
+  { input: "nat", presenter: "Fixture.Packet" },
+  { input: { kind: "nat" }, presentation: { kind: "custom", resultType: "" } },
+  { input: { kind: "html" }, presentation: { kind: "custom", resultType: "Packet" } },
+  { input: { kind: "nat" }, presentation: { kind: "custom", resultType: "Packet" }, extra: true },
+  { input: { kind: "nat" } },
+])
   assert.throws(() => scalarKind(form), /Unsupported/);
 
-const normalizer = moduleUrl(`export function normalizeResult(value) {
+const normalizer = moduleUrl(`export function normalizeResult(value, desc, { signal }) {
+  if (!(signal instanceof AbortSignal)) throw new Error("Missing signal");
   value.label = "owned";
+  desc.declaration = "mutated";
+  desc.form.presentation.resultType = "Mutated";
   return { result:value, transfer:[value.bytes.buffer] };
 }`);
 const original = {label:"runtime", bytes:new Uint8Array([255,0])};
 const packet = await normalizeResult(normalizer, original, description);
 assert.equal(original.label, "runtime");
+assert.equal(description.declaration, "Fixture.packet");
+assert.equal(description.form.presentation.resultType, "Fixture.Packet");
 const posted = structuredClone(packet.result, {transfer:packet.transfer});
 assert.deepEqual([...posted.bytes], [255,0]);
 assert.deepEqual([...original.bytes], [255,0]);
@@ -33,7 +49,16 @@ for (const [body, reason] of [
   ["return {result:value,transfer:value.bytes.buffer}", /unique ArrayBuffers/],
   ["return {result:value,transfer:[value.bytes.buffer,value.bytes.buffer]}", /unique ArrayBuffers/],
   ["return {result:value,transfer:[new ArrayBuffer(4)]}", /reachable/],
+  ["throw new Error('normalizer exploded')", /normalizer exploded/],
 ]) await assert.rejects(normalizeResult(moduleUrl(`export function normalizeResult(value){${body}}`), original, description), reason);
+await assert.rejects(normalizeResult(moduleUrl(`export const other = 1;`), original, description), /must export normalizeResult/);
+for (const thrown of ["'string failure'", "null"]) {
+  let caught = Symbol("none");
+  try {
+    await normalizeResult(moduleUrl(`export function normalizeResult(){ throw ${thrown}; }`), original, description);
+  } catch (error) { caught = error; }
+  assert.equal(caught, thrown === "null" ? null : "string failure");
+}
 const graph = await normalizeResult(moduleUrl(`export function normalizeResult(value) {
   const result = {map:new Map([[value.bytes, new Set([value.bytes.buffer])]])};
   result.self = result;
@@ -41,15 +66,22 @@ const graph = await normalizeResult(moduleUrl(`export function normalizeResult(v
 }`), original, description);
 assert.equal(graph.result.self, graph.result);
 assert.equal(graph.transfer.length, 1);
-console.log("PASS custom input projection, owned clone and reachable unique transfers, including cyclic graphs");
+console.log("PASS custom input projection, owned clone of value and description, signal, error handling and reachable unique transfers");
 
 const messages = [];
 globalThis.onmessage = null;
 globalThis.postMessage = (data, transfer = []) => messages.push(structuredClone(data, {transfer}));
 globalThis.fixtureRaw = original;
+globalThis.fixtureDisposeError = null;
 let runtime = moduleUrl(`export async function createProgram(options) {
   globalThis.fixtureOptions = options;
-  return {call(){return globalThis.fixtureRaw},dispose(){globalThis.fixtureDisposed=true}};
+  return {
+    call(){return globalThis.fixtureRaw},
+    dispose(){
+      globalThis.fixtureDisposed=true;
+      if (globalThis.fixtureDisposeError) throw globalThis.fixtureDisposeError;
+    }
+  };
 }`);
 await import("../web/worker.js?custom-result-fixture");
 const publication = {runtimeModule:runtime, runtimeManifest:"https://fixture/runtime.json",
@@ -59,21 +91,45 @@ assert.deepEqual(globalThis.fixtureOptions.expectedExports, {"Fixture.packet":{i
 assert.equal(messages.at(-1).state, "success");
 assert.deepEqual([...messages.at(-1).result.bytes], [255,0]);
 assert.deepEqual([...original.bytes], [255,0]);
+// Reordered form keys still match the worker's experiment identity.
 await globalThis.onmessage({data:{operation:"invoke",requestId:2,
-  description:{...description,form:{input:"uint64",presenter:"Other"}},publication,input:"1"}});
+  description:{...description,form:{presentation:{resultType:"Fixture.Packet",kind:"custom"},input:{kind:"uint64"}}},
+  publication,input:"255"}});
+assert.equal(messages.at(-1).state, "success");
+await globalThis.onmessage({data:{operation:"invoke",requestId:3,
+  description:{...description,form:{input:{kind:"uint64"},presentation:{kind:"custom",resultType:"Other"}}},publication,input:"1"}});
 assert.equal(messages.at(-1).state, "failed");
 assert.match(messages.at(-1).error, /identity changed/);
 assert.equal(globalThis.fixtureDisposed, true);
-console.log("PASS stock worker forwards independent signatures and enforces custom-result identity without detaching runtime storage");
+// Primitive and null throws in normalizeResult (even when program.dispose() also throws) never crash the worker.
+for (const [label, literal] of [["string", "'raw string throw'"], ["null", "null"]]) {
+  globalThis.fixtureDisposeError = "dispose string throw";
+  const throwingNormalizer = moduleUrl(`export function normalizeResult() { throw ${literal}; }`);
+  await globalThis.onmessage({data:{operation:"invoke",requestId:10,description,
+    publication:{...publication,resultModule:throwingNormalizer},input:"1"}});
+  assert.equal(messages.at(-1).state, "failed");
+  assert.match(messages.at(-1).error, label === "null" ? /Details: null/ : /raw string throw/);
+  assert.match(messages.at(-1).error, /Cleanup: dispose string throw/);
+}
+globalThis.fixtureDisposeError = null;
+console.log("PASS stock worker forwards independent signatures, enforces key-order-independent identity, and formats primitive/null errors safely");
 
-const counters = globalThis.fixtureRenderer = {mounts:0, shows:0, clear:0, pause:0, dispose:0, signals:[]};
+const counters = globalThis.fixtureRenderer = {
+  mounts:0, shows:0, clear:0, pause:0, resume:0, dispose:0, signals:[], slotHiddenDuringShow:[],
+};
 const renderer = moduleUrl(`export function mount(slot, {signal}) {
   ++globalThis.fixtureRenderer.mounts;
   globalThis.fixtureRenderer.placement = signal;
   return {
-    show(value,{signal}) { ++globalThis.fixtureRenderer.shows; globalThis.fixtureRenderer.signals.push(signal);
-      return globalThis.fixtureRenderer.pending; },
-    clear(){++globalThis.fixtureRenderer.clear}, pause(){++globalThis.fixtureRenderer.pause},
+    show(value,{signal}) {
+      ++globalThis.fixtureRenderer.shows;
+      globalThis.fixtureRenderer.signals.push(signal);
+      globalThis.fixtureRenderer.slotHiddenDuringShow.push(slot.hidden);
+      return globalThis.fixtureRenderer.pending;
+    },
+    clear(){++globalThis.fixtureRenderer.clear},
+    pause(){++globalThis.fixtureRenderer.pause},
+    resume(){++globalThis.fixtureRenderer.resume},
     dispose(){++globalThis.fixtureRenderer.dispose}
   };
 }`);
@@ -81,27 +137,101 @@ const slot = {hidden:true, replaceChildren(){}};
 const lifetime = new AbortController(), errors = [];
 const view = new ResultView(slot, lifetime.signal, error => errors.push(error));
 assert.equal(await view.show({bytes:[1]}, renderer), true);
-const signal = counters.signals.at(-1);
+assert.equal(counters.slotHiddenDuringShow.at(-1), false);
+assert.equal(slot.hidden, false);
+const shownSignal = counters.signals.at(-1);
+// Pausing an already-shown result does NOT abort its signal or re-call show() on resume; calls optional resume().
 view.pause();
-assert.equal(signal.aborted, true);
+assert.equal(shownSignal.aborted, false);
 assert.equal(counters.pause, 1);
-assert.equal(await view.resume(), true);
+assert.equal(await view.resume(), false);
 assert.equal(counters.mounts, 1);
-assert.equal(counters.signals.at(-1).aborted, false);
+assert.equal(counters.shows, 1);
+assert.equal(counters.resume, 1);
+assert.equal(shownSignal.aborted, false);
+// Pausing during an in-flight show() DOES abort and resume() re-triggers show().
 let release;
 counters.pending = new Promise(resolve => {release=resolve});
-const pending = view.show({bytes:[2]}, renderer);
-await until(() => counters.signals.length === 3);
-view.clear();
-assert.equal(await pending, false);
+const inflight = view.show({bytes:[2]}, renderer);
+await until(() => counters.signals.length === 2);
+view.pause();
+assert.equal(await inflight, false);
 assert.equal(counters.signals.at(-1).aborted, true);
+assert.equal(slot.hidden, true);
 release(); await tick();
+counters.pending = undefined;
+assert.equal(await view.resume(), true);
+assert.equal(counters.shows, 3);
+assert.equal(counters.signals.at(-1).aborted, false);
+assert.equal(slot.hidden, false);
+// Clearing retires and clears once; subsequent dispose() does NOT double-call clear().
+view.clear();
+assert.equal(counters.clear, 1);
+assert.equal(counters.signals.at(-1).aborted, true);
 assert.equal(view.hasValue, false);
 assert.equal(slot.hidden, true);
 lifetime.abort(); view.dispose();
+assert.equal(counters.clear, 1);
 assert.equal(counters.dispose, 1);
 assert.deepEqual(errors, []);
-console.log("PASS stable result slot, per-result abort before pause/clear, guarded pending show and placement disposal");
+console.log("PASS stable slot visibility before show, pause/resume shown vs in-flight semantics, and non-duplicated clear on dispose");
+
+// Mount failures: throw, incomplete hooks (scope aborted before dispose), and synchronous reentrant disposal during mount().
+{
+  const mountErrors = [];
+  const vThrow = new ResultView({hidden:true, replaceChildren(){}}, new AbortController().signal, e => mountErrors.push(e));
+  assert.equal(await vThrow.show({}, moduleUrl(`export function mount(){ throw new Error("mount failed"); }`)), false);
+  assert.match(mountErrors.at(-1).message, /mount failed/);
+  vThrow.dispose();
+
+  globalThis.incompleteOrder = [];
+  const vIncomplete = new ResultView({hidden:true, replaceChildren(){}}, new AbortController().signal, e => mountErrors.push(e));
+  const incompleteUrl = moduleUrl(`export function mount(slot, {signal}) {
+    return { dispose() { globalThis.incompleteOrder.push(signal.aborted); } };
+  }`);
+  assert.equal(await vIncomplete.show({}, incompleteUrl), false);
+  assert.deepEqual(globalThis.incompleteOrder, [true]);
+  assert.match(mountErrors.at(-1).message, /show, clear, pause and dispose/);
+  vIncomplete.dispose();
+
+  globalThis.reentrantDisposed = [];
+  const reentrantLife = new AbortController();
+  let vReentrant;
+  globalThis.triggerReentrantDispose = () => { reentrantLife.abort(); vReentrant.dispose(); };
+  vReentrant = new ResultView({hidden:true, replaceChildren(){}}, reentrantLife.signal, e => mountErrors.push(e));
+  const reentrantUrl = moduleUrl(`export function mount(slot, {signal}) {
+    globalThis.triggerReentrantDispose();
+    return {
+      show(){ globalThis.reentrantShowed = true; },
+      clear(){}, pause(){},
+      dispose(){ globalThis.reentrantDisposed.push(signal.aborted); }
+    };
+  }`);
+  assert.equal(await vReentrant.show({}, reentrantUrl), false);
+  assert.equal(globalThis.reentrantShowed, undefined);
+  assert.deepEqual(globalThis.reentrantDisposed, [true]);
+  assert.equal(vReentrant.renderer, null);
+  console.log("PASS mount throw, incomplete-hook abort-before-dispose, and synchronous reentrant disposal during mount");
+}
+
+// renderer.show() throwing an Error and throwing a primitive string.
+{
+  const showErrors = [];
+  const showSlot = {hidden:true, replaceChildren(){}};
+  const vErr = new ResultView(showSlot, new AbortController().signal, e => showErrors.push(e));
+  const errUrl = moduleUrl(`export function mount() {
+    return { show(v){ if (v === 1) throw new Error("show boom"); throw "primitive show boom"; },
+      clear(){}, pause(){}, dispose(){} };
+  }`);
+  assert.equal(await vErr.show(1, errUrl), false);
+  assert.equal(showSlot.hidden, true);
+  assert.match(showErrors.at(-1).message, /show boom/);
+  assert.equal(await vErr.show(2, errUrl), false);
+  assert.equal(showSlot.hidden, true);
+  assert.match(showErrors.at(-1).message, /primitive show boom/);
+  vErr.dispose();
+  console.log("PASS renderer.show() Error and primitive string throws restore hidden slot and report formatted errors");
+}
 
 const timers = [], realSetTimeout = globalThis.setTimeout, realClearTimeout = globalThis.clearTimeout;
 globalThis.setTimeout = (callback, delay, ...rest) => delay === 15000 ? (timers.push(callback), -1) : realSetTimeout(callback, delay, ...rest);
@@ -119,6 +249,30 @@ try {
   finish(); await tick(); await tick();
   assert.equal(globalThis.lateMount, undefined);
   console.log("PASS held renderer import deadline settles without release and late completion cannot mount");
+
+  // renderer.show() 15s timeout aborts its signal and reports timeout.
+  let neverFinishShow;
+  globalThis.fixtureSlowShow = new Promise(resolve => { neverFinishShow = resolve; });
+  globalThis.fixtureSlowShowSignal = null;
+  const slowShowUrl = moduleUrl(`export function mount() {
+    return {
+      show(value, {signal}) { globalThis.fixtureSlowShowSignal = signal; return globalThis.fixtureSlowShow; },
+      clear(){}, pause(){}, dispose(){}
+    };
+  }`);
+  const slowSlot = {hidden:true, replaceChildren(){}};
+  const slowErrors = [];
+  const vSlow = new ResultView(slowSlot, new AbortController().signal, e => slowErrors.push(e));
+  const slowShowing = vSlow.show({}, slowShowUrl);
+  await until(() => globalThis.fixtureSlowShowSignal !== null);
+  timers.at(-1)();
+  assert.equal(await slowShowing, false);
+  assert.equal(globalThis.fixtureSlowShowSignal.aborted, true);
+  assert.equal(slowSlot.hidden, true);
+  assert.match(slowErrors.at(-1).message, /timed out/);
+  neverFinishShow();
+  vSlow.dispose();
+  console.log("PASS renderer.show() deadline aborts result signal, hides slot, and reports timeout");
 
   let makeVisible;
   globalThis.fixtureHiddenImport = new Promise(resolve => {makeVisible=resolve});
@@ -141,14 +295,20 @@ try {
 
   let rejectNormalization;
   globalThis.fixtureNormalization = new Promise((_, reject) => {rejectNormalization=reject});
-  const delayedNormalizer = moduleUrl(`export const normalizeResult = () => globalThis.fixtureNormalization;`);
+  globalThis.fixtureNormalizationSignal = null;
+  const delayedNormalizer = moduleUrl(`export const normalizeResult = (value, desc, { signal }) => {
+    globalThis.fixtureNormalizationSignal = signal;
+    return globalThis.fixtureNormalization;
+  };`);
   const normalizing = normalizeResult(delayedNormalizer, original, description);
-  await tick();
+  await until(() => globalThis.fixtureNormalizationSignal !== null);
+  assert.equal(globalThis.fixtureNormalizationSignal.aborted, false);
   timers.at(-1)();
+  assert.equal(globalThis.fixtureNormalizationSignal.aborted, true);
   await assert.rejects(normalizing, /timed out/);
   rejectNormalization(new Error("Late normalizer failure"));
   await tick();
-  console.log("PASS asynchronous normalization deadline settles and observes a late rejection");
+  console.log("PASS asynchronous normalization deadline aborts signal, settles, and observes late rejection");
 } finally {
   globalThis.setTimeout = realSetTimeout;
   globalThis.clearTimeout = realClearTimeout;

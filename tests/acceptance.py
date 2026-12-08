@@ -311,7 +311,10 @@ with serve_directory(server_root) as base:
 
         assert diagram_form.locator('input').input_value() == '4'
         multiline_html = form_for('LeanRunGate.htmlGreeting', 1)
-        assert json.loads(multiline_html.get_attribute('data-experiment'))['form'] == 'multilineHtml'
+        assert json.loads(multiline_html.get_attribute('data-experiment'))['form'] == {
+            'input': {'kind': 'string', 'multiline': True},
+            'presentation': {'kind': 'html'},
+        }
         field = multiline_html.locator('textarea')
         assert field.input_value() == 'Ada\nGrace'
         value = 'first line\n<b>& 世界 🌍'
