@@ -63,7 +63,8 @@ with serve_directory(site) as base, sync_playwright() as p:
             page.wait_for_function('e => ["success","failed"].includes(e.dataset.state)',arg=selected.element_handle(),timeout=30000)
             assert selected.get_attribute('data-state') == 'success', selected.inner_text()
         badge = form('badge')
-        assert json.loads(badge.get_attribute('data-experiment'))['form'] == 'boolHtml'
+        assert json.loads(badge.get_attribute('data-experiment'))['form'] == {
+            'input': {'kind': 'bool'}, 'presentation': {'kind': 'html'}}
         for value in ['true','false']:
             show(badge,value)
             assert oracle('badge',value) in badge.locator('iframe').get_attribute('srcdoc')
@@ -71,7 +72,8 @@ with serve_directory(site) as base, sync_playwright() as p:
             assert badge.frame_locator('iframe').locator('strong').inner_text() == ('Enabled' if value=='true' else 'Disabled')
         record(genre+': Bool input and compiled Html presentation agree with native Lean')
         steps = form('wordSteps')
-        assert json.loads(steps.get_attribute('data-experiment'))['form'] == 'uint64Sequence'
+        assert json.loads(steps.get_attribute('data-experiment'))['form'] == {
+            'input': {'kind': 'uint64'}, 'presentation': {'kind': 'sequence'}}
         for value in ['9007199254740993','18446744073709551615']:
             show(steps,value)
             expected = json.loads(oracle('wordSteps',value))
@@ -89,7 +91,8 @@ with serve_directory(site) as base, sync_playwright() as p:
     page.goto(base+'manual/html-multi/Typed-rendering/')
     page.wait_for_selector('.lean-run[data-enhanced]')
     replay = page.locator('.lean-run[data-experiment*="LeanRunRendered.Examples.wordCycle"]')
-    assert json.loads(replay.get_attribute('data-experiment'))['form'] == 'uint64Automaton'
+    assert json.loads(replay.get_attribute('data-experiment'))['form'] == {
+        'input': {'kind': 'uint64'}, 'presentation': {'kind': 'automaton'}}
     expected = json.loads(oracle('wordCycle', '18446744073709551615'))
     replay.locator('[type=submit]').click()
     page.wait_for_function('e => e.dataset.state === "success"', arg=replay.element_handle(), timeout=30000)
@@ -106,7 +109,8 @@ with serve_directory(site) as base, sync_playwright() as p:
     page.goto(base+'manual/html-multi/Illuminate-diagrams/')
     page.wait_for_selector('.lean-run[data-enhanced]')
     diagram = page.locator('.lean-run[data-experiment*="LeanRunGate.diagram"]')
-    assert json.loads(diagram.get_attribute('data-experiment'))['form'] == 'natHtml'
+    assert json.loads(diagram.get_attribute('data-experiment'))['form'] == {
+        'input': {'kind': 'nat'}, 'presentation': {'kind': 'html'}}
     diagram.locator('input').fill('4'); diagram.locator('[type=submit]').click()
     page.wait_for_function('e => e.dataset.state==="success"',arg=diagram.element_handle(),timeout=30000)
     assert oracle('diagram','4') in diagram.locator('iframe').get_attribute('srcdoc')

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 
-const description = { program: "Test", declaration: "Test.echo", callable: "Test.echo", form: "string" };
+const stringForm = { input: { kind: "string", multiline: false }, presentation: { kind: "text" } };
+const automatonForm = { input: { kind: "string", multiline: false }, presentation: { kind: "automaton" } };
+const customForm = { input: { kind: "string", multiline: false }, presentation: { kind: "custom", resultType: "Fixture.Packet" } };
+const description = { program: "Test", declaration: "Test.echo", callable: "Test.echo", form: stringForm };
 const signature = { args: [{ native: {type: {tag: "string"}}, value: {tag: "string"} }],
   result: { native: {type: {tag: "string"}}, value: {tag: "string"} }, effect: "pure" };
 const plan = { runtimeModule: "runtime.js", runtimeManifest: "runtime.json",
@@ -149,7 +152,7 @@ await test("A publication deadline fails all waiting placements and allows expli
 
 await test("Automaton advance reuses the worker; Stop settles held work and ignores late frames; restart owns a fresh session", async () => {
   const { requests, workers, host } = await fixture({ holdWorker: true,
-    experiment: {...description, form: "automaton"} });
+    experiment: {...description, form: automatonForm} });
   const states = [], h = host((state, value) => states.push([state, value]));
   const reply = (worker, result) => worker.onmessage({data: {
     requestId: worker.messages.at(-1).requestId, state: "success", result }});
@@ -167,5 +170,50 @@ await test("Automaton advance reuses the worker; Stop settles held work and igno
   const next = h.advance(); await tick(); reply(workers[1], "next");
   assert.equal(await next, "next"); assert.equal(workers.length, 2);
   h.dispose();
+});
+await test("Custom result registration supplies renderer and optional worker modules via callback meta; missing or malformed registration creates no worker", async () => {
+  const experiment = {...description, form: customForm};
+  const first = await fixture({experiment});
+  let receivedMeta = null;
+  const h = first.host((state, _value, meta) => { if (state === "success") receivedMeta = meta; }), pending = h.invoke("input");
+  first.requests[0].reply({...plan, resultPresenters:{"Fixture.Packet":{
+    workerModule:"lean-run/packet/normalize.js", rendererModule:"lean-run/packet/render.js"}}});
+  assert.equal(await promptly(pending), "input");
+  assert.match(first.workers[0].messages[0].publication.resultModule, /lean-run\/packet\/normalize.js$/);
+  assert.match(receivedMeta?.rendererUrl ?? "", /lean-run\/packet\/render.js$/);
+  assert.deepEqual(first.workers[0].messages[0].publication.expectedExport, signature);
+  h.dispose();
+  // Optional workerModule omitted: succeeds with no resultModule and delivers rendererUrl in callback meta.
+  const rendererOnly = await fixture({experiment});
+  let roMeta = null;
+  const hRo = rendererOnly.host((state, _value, meta) => { if (state === "success") roMeta = meta; });
+  const roPending = hRo.invoke("input");
+  rendererOnly.requests[0].reply({...plan, resultPresenters:{"Fixture.Packet":{
+    rendererModule:"lean-run/packet/render.js"}}});
+  assert.equal(await promptly(roPending), "input");
+  assert.equal(rendererOnly.workers[0].messages[0].publication.resultModule, undefined);
+  assert.match(roMeta?.rendererUrl ?? "", /lean-run\/packet\/render.js$/);
+  hRo.dispose();
+  const missing = await fixture({experiment});
+  const no = missing.host(), failed = outcome(no.invoke("input"));
+  missing.requests[0].reply();
+  assert.match((await promptly(failed)).error.message, /No registered result presenter/);
+  assert.equal(missing.workers.length, 0);
+  no.dispose();
+  for (const malformed of [
+    null,
+    {},
+    { workerModule: "lean-run/packet/normalize.js" },
+    { workerModule: "", rendererModule: "lean-run/packet/render.js" },
+    { workerModule: 42, rendererModule: "lean-run/packet/render.js" },
+    { workerModule: "lean-run/packet/normalize.js", rendererModule: 42 },
+  ]) {
+    const bad = await fixture({experiment});
+    const hostBad = bad.host(), badOutcome = outcome(hostBad.invoke("input"));
+    bad.requests[0].reply({...plan, resultPresenters: {"Fixture.Packet": malformed}});
+    assert.match((await promptly(badOutcome)).error.message, /Malformed result presenter/);
+    assert.equal(bad.workers.length, 0);
+    hostBad.dispose();
+  }
 });
 console.log(JSON.stringify({ checks, count: checks.length }));

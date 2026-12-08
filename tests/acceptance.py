@@ -47,6 +47,9 @@ record('typed form round-trips and unsupported metadata rejection')
 command(['node', 'tests/host-lifecycle.mjs'], 'host-lifecycle')
 command(['node', 'tests/automaton-player.mjs'], 'automaton-player')
 command(['node', 'tests/presenter-lifecycle.mjs'], 'presenter-lifecycle')
+command(['node', 'tests/result-presenters.mjs'], 'result-presenters')
+command(['lake', 'env', 'lean', 'tests/ResultPresenters.lean'], 'typed-presenter-contracts')
+record('custom result contracts, validated publication inventory, owned transfer and cancellable presentation lifetimes')
 record('publication acquisition cancellation, shared waiters, late completion, deadline and explicit recovery')
 record('loaded preview paint waits settle on hide, with guarded Stop, deadline and listener cleanup')
 site = OUTPUT/'site'
@@ -308,7 +311,10 @@ with serve_directory(server_root) as base:
 
         assert diagram_form.locator('input').input_value() == '4'
         multiline_html = form_for('LeanRunGate.htmlGreeting', 1)
-        assert json.loads(multiline_html.get_attribute('data-experiment'))['form'] == 'multilineHtml'
+        assert json.loads(multiline_html.get_attribute('data-experiment'))['form'] == {
+            'input': {'kind': 'string', 'multiline': True},
+            'presentation': {'kind': 'html'},
+        }
         field = multiline_html.locator('textarea')
         assert field.input_value() == 'Ada\nGrace'
         value = 'first line\n<b>& 世界 🌍'

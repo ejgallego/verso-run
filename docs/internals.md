@@ -10,10 +10,10 @@ module.
 
 | Library | Source directory | Owned modules |
 | --- | --- | --- |
-| `VersoLeanRunViews` | `src/views/` | `Views`, `Frame`, `Sequence`, `Automaton` |
+| `VersoLeanRunViews` | `src/views/` | `Views`, `Frame`, `Sequence`, `Automaton`, `Result` |
 | `VersoLeanRunAuthoring` | `src/authoring/` | `Model`, `Callable`, `Anchored`, `Inline`, `Render`, `Collect` |
 | `VersoLeanRun` | `src/manual/` | Manual facade and `Manual` |
-| `VersoLeanRunPublish` | `src/publication/` | `Publish`, `Publication` |
+| `VersoLeanRunPublish` | `src/publication/` | `Publish`, `Publication`, `ResultPresenter` |
 | `VersoLeanRunBlog` | `src/blog/` | `Blog`, `Blog.Publish` |
 | `VersoLeanRunSlides` | `src/slides/` | `Slides`, `Slides.Publish` |
 | `VersoLeanRunPresenter` | `src/presenter/` | `VersoLeanRunPresenter`, `Preview` |
@@ -177,8 +177,11 @@ inputs may instead return `Html`, `Sequence α`, `Automaton α`, or their render
 views. Model functions are pure; automaton start adapters use the runtime
 effect. `Experiment.form : FormKind`
 contains an `InputKind` and `PresentationKind`; multiline mode exists only inside
-`InputKind.string`. Unknown tags and unsupported object encodings fail metadata
-decoding. The twenty form tags are checked against the shared browser codec.
+`InputKind.string`. Wire metadata uses the uniform structured shape
+`{"input": ..., "presentation": ...}` (`{"kind": "string", "multiline": bool}` or
+`{"kind": "nat"|"bool"|"uint64"}` paired with `{"kind": "text"|"html"|"sequence"|"automaton"}`
+or `{"kind": "custom", "resultType": "<Type>"}`). Legacy flat string tags, missing
+fields, and unknown keys fail both native metadata decoding and the shared browser codec.
 
 Rendered entries preserve their actual Lean types: `Html`, `Sequence Html`, or
 `RuntimeM AutomatonSession`. Plain `Sequence α` and `Automaton α` entries get a
@@ -375,3 +378,105 @@ and generation checks prevent an abandoned wait from creating a presenter.
 Lean's HTML serializer emits closing tags for non-void elements, including empty
 paragraphs and iframes. Presenter controls therefore need no placeholder text to
 preserve their sibling structure.
+
+## Custom result presenters
+
+A document extension can display a concrete Lean result type through the standard
+Run controls. The ordinary producer imports `VersoLeanRun.Result` (also included
+by `VersoLeanRun.Views`) and declares an empty marker instance:
+
+```lean
+instance : VersoLeanRun.CustomResult My.Result := ⟨⟩
+```
+
+The native publisher registers the result type, its renderer module, and an
+optional worker normalizer:
+
+```lean
+def presenter : VersoLeanRun.ResultPresenter := {
+  resultType := resultType% My.Result
+  rendererModule := { path := "lean-run/my/render.js", bytes := rendererBytes }
+  workerModule := some { path := "lean-run/my/normalize.js", bytes := normalizerBytes }
+}
+```
+
+`resultType%` uses VIR's compiler to classify calls from each supported scalar
+input to that concrete result type. Publication supplies these contracts
+independently of the downloaded executable. The result type's qualified name
+identifies its presenter; authors need no output argument or custom fence. The
+existing `leanRun` block admits the marked type, while unmarked types retain
+the normal unsupported-form diagnostic. Built-in HTML, sequence and automaton
+presentations keep their existing admission and compiled Lean presenters.
+
+Manual's `publish`, Blog's `blogMain`, and Slides' `slidesMain` all accept
+`(presenters := #[presenter])` alongside their `ResourceSet`. The common planner
+validates every registered presenter in one pass before writing and emits assets
+and `resultPresenters` entries only for presenters referenced by the document.
+Module and auxiliary files must remain beneath `lean-run/`, and cannot collide
+with stock resources or reserved paths. Identical `(path, bytes)` entries
+deduplicate across custom presenter assets (so a presenter may reuse one module
+or share helpers), while case aliases, distinct bytes at one path, and
+file/directory prefix collisions are rejected.
+
+When `workerModule` is omitted (`none`), the stock worker clones the decoded VIR
+value and automatically transfers any reachable owned `ArrayBuffer`s without
+detaching runtime storage. When supplied, the worker module exports
+`normalizeResult(value, description, { signal })`, returning `{ result, transfer? }`
+or a promise of that object. It receives owned structured clones of both the
+decoded VIR value and the experiment description, together with an `AbortSignal`
+tied to the normalization deadline. Transfer lists contain unique `ArrayBuffer`s
+reachable from the returned result; runtime-owned buffers remain intact.
+Normalizers should validate their domain's value and size limits. This copy
+boundary is deliberate, rather than a claim of end-to-end zero-copy transport.
+The core worker retains compiler-contract checking, errors and real termination
+on Stop. A normalizer import or asynchronous normalization has a loading deadline.
+
+The renderer module exports synchronous `mount(slot, { signal })`. The slot is a
+persistent `.lean-run-result` element inside the owning `.lean-run` placement.
+Mount returns two required hooks and up to three optional hooks:
+
+- `show(result, { signal })` (required) displays a normalized result and may return
+  a promise; the slot is unhidden before `show` runs so layout-dependent views can
+  measure it.
+- `clear()` (required) removes the displayed result and stops its side effects.
+- `pause()` (optional) stops active playback or animation without discarding the
+  panel. Presenters that define `pause()` keep the console's **Stop** control
+  enabled while displayed; static `{ show, clear }` presenters disable **Stop**
+  once shown, matching HTML and Sequence views.
+- `resume()` (optional) runs when a tab returns to visibility with a displayed result.
+- `dispose()` (optional) releases panel resources; `mount`'s `{ signal }` is
+  aborted first and the host always clears `slot` afterward.
+
+The host manages mount and result lifetimes with RAII `Scope` objects. The mount
+scope owns the renderer's listeners and is closed on disposal or failed attachment
+(aborting `signal` before `dispose()`). Each result receives a separate scope,
+closed before `clear()`, replacement, or pausing an in-flight load/`show()`.
+Pausing an already-displayed result calls optional `pause()` without aborting its
+result signal, so interactive controls remain usable when visibility returns;
+optional `resume()` is invoked instead of re-calling `show()`. Extensions must
+check their signals after asynchronous work, especially before resuming media or
+updating the DOM. The core bounds its waits and ignores stale completion; it
+cannot prevent trusted extension code that ignores abort from performing its own
+later side effects. Cleanup hooks are synchronous and should be safe after
+partial work.
+
+Hiding a tab pauses presentation. Returning with an already-displayed result
+calls optional `resume()` without re-calling `show()`; returning after hiding
+during an in-flight import or `show()` re-presents the retained result with a
+fresh signal. Presentation must not automatically start or resume sound. Input
+edits, Stop and replacement invalidate the result; placement disposal also
+releases the worker and renderer. Removal is detected across all three genres.
+Connected DOM moves preserve ownership; a later reinsertion after disposal
+receives a fresh idle owner and retains reader input.
+
+A bubbling `lean-run-result` event carries `{state, result}`. Initial success
+is emitted after `show` completes, so listeners see a displayed result. Other
+execution states carry `result: null` after invalidation. Ordinary visibility
+restoration does not emit a second success for a result already shown. Callers
+may also dispatch an inbound `lean-run-dispose` event on a `.lean-run` element to
+dispose its owner explicitly before removing it.
+
+The independent consumer fixture in `tests/consumer/` exercises both a pausable
+media presenter (with custom `workerModule`) and a static `{ show, clear }` chart
+presenter (with `workerModule := none`) alongside stock scalar, finite and live
+calls, and publishes through all three genre adapters.

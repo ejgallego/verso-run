@@ -186,6 +186,14 @@
   display: none;
 }
 
+.lean-run .lean-run-result {
+  margin-top: .7rem;
+}
+
+.lean-run .lean-run-result[hidden] {
+  display: none;
+}
+
 .lean-run noscript {
   display: block;
   margin-top: .75rem;

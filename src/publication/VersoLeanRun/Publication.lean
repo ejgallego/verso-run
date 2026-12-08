@@ -5,28 +5,20 @@ Author: Emilio J. Gallego Arias
 -/
 module
 public import VersoLeanRun.Model
+public import VersoLeanRun.ResultPresenter
 public import Lean.Data.Json.Parser
 public import Std.Data.TreeMap.Basic
 public import Vir.Resources
 public import Vir.Compiler.Interface.Encode
 public import VersoLeanRun.Views
-public meta import Vir.Compiler.Interface.Classify.Signature
-public meta import Vir.Compiler.Interface.Encode
-public meta import Lean.Elab.Term
 public import VersoLeanRunPresenterResources
 public section
 open Vir.Resources
 namespace VersoLeanRun
 
-open Lean Elab Term in
-elab "renderedCallableExpected%" input:ident result:ident : term => do
-  let input ← resolveGlobalConstNoOverload input
-  let result ← resolveGlobalConstNoOverload result
-  let type := mkForall `input .default (mkConst input) (mkConst result)
-  let signature ← match ← Vir.Interface.analyzeExportInterface type with
-    | .ok signature => pure signature
-    | .error error => throwError "Cannot classify the rendered callable: {error.toMessageData}"
-  return mkStrLit signature.toExpectedSignatureJson
+private def htmlSignatures : ScalarSignatures := builtinResultSignatures% Lean.Html
+private def sequenceSignatures : ScalarSignatures := builtinResultSignatures% SequenceView
+private def automatonSignatures : ScalarSignatures := builtinResultSignatures% AutomatonView
 
 /-- Complete validated inventory, ready for a genre's output or asset planner. -/
 structure Publication where
@@ -47,32 +39,37 @@ def combineResources (resources additional : ResourceSet) : Except String Resour
     throw s!"RUNTIME_CONTENT_ID_CONFLICT: cannot combine resource sets with runtimes {resources.runtime.contentId} and {additional.runtime.contentId}"
   return { resources with programs := resources.programs ++ additional.programs }
 
+private inductive ExportContractError where
+  | missingPresenter (name : String)
+  | invalidSignature (detail : String)
+
+private def FormKind.expectedExportContract (form : FormKind)
+    (presenters : Array ResultPresenter := #[]) : Except ExportContractError Lean.Json := do
+  match form.presentation with
+  | .custom name =>
+    let some presenter := presenters.find? (·.resultType.name == name)
+      | throw (.missingPresenter name)
+    (presenter.resultType.expectedExport form.scalar).mapError .invalidSignature
+  | .text =>
+    let type : Vir.Interface.InterfaceType := match form.scalar with
+      | .string => .string
+      | .nat => .nat
+      | .bool => .bool
+      | .uint64 => .uint64
+    let signature : Vir.Interface.ClassifiedSignature := {
+      args := #[{ name := "input", type }], result := type, effect := .pure }
+    (Lean.Json.parse signature.toExpectedSignatureJson).mapError .invalidSignature
+  | .html => (htmlSignatures.expectedExport form.scalar).mapError .invalidSignature
+  | .sequence => (sequenceSignatures.expectedExport form.scalar).mapError .invalidSignature
+  | .automaton => (automatonSignatures.expectedExport form.scalar).mapError .invalidSignature
+
 /-- Encode the admitted input/result pair through VIR, independently of the
 program bundle. Structured results use the compiled payload layout. -/
-def FormKind.expectedExport (form : FormKind) : Except String Lean.Json := do
-  if form.presentation != .text then
-    return ← Lean.Json.parse <| match form.scalar, form.presentation with
-      | .string, .html => (renderedCallableExpected% String Lean.Html)
-      | .nat, .html => (renderedCallableExpected% Nat Lean.Html)
-      | .bool, .html => (renderedCallableExpected% Bool Lean.Html)
-      | .uint64, .html => (renderedCallableExpected% UInt64 Lean.Html)
-      | .string, .sequence => (renderedCallableExpected% String SequenceView)
-      | .nat, .sequence => (renderedCallableExpected% Nat SequenceView)
-      | .bool, .sequence => (renderedCallableExpected% Bool SequenceView)
-      | .uint64, .sequence => (renderedCallableExpected% UInt64 SequenceView)
-      | .string, .automaton => (renderedCallableExpected% String AutomatonView)
-      | .nat, .automaton => (renderedCallableExpected% Nat AutomatonView)
-      | .bool, .automaton => (renderedCallableExpected% Bool AutomatonView)
-      | .uint64, .automaton => (renderedCallableExpected% UInt64 AutomatonView)
-      | _, .text => unreachable!
-  let type : Vir.Interface.InterfaceType := match form.scalar with
-    | .string => .string
-    | .nat => .nat
-    | .bool => .bool
-    | .uint64 => .uint64
-  let signature : Vir.Interface.ClassifiedSignature := {
-    args := #[{ name := "input", type }], result := type, effect := .pure }
-  Lean.Json.parse signature.toExpectedSignatureJson
+def FormKind.expectedExport (form : FormKind)
+    (presenters : Array ResultPresenter := #[]) : Except String Lean.Json :=
+  (form.expectedExportContract presenters).mapError fun
+    | .missingPresenter name => s!"No registered result presenter for type '{name}'"
+    | .invalidSignature detail => detail
 
 private structure RegisteredBinding where
   source : Experiment
@@ -100,7 +97,8 @@ private def registerBinding (bindings : PublicationBindings) (experiment : Exper
 /-- Plan the supplied inventory without acquiring or replacing its runtime.
 Resolve declarations and validate contracts before performing any output writes. -/
 def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
-    (resourcePrefix : String := "lean-run/resources") : Except String Publication := do
+    (resourcePrefix : String := "lean-run/resources")
+    (presenters : Array ResultPresenter := #[]) : Except String Publication := do
   let automaton := rendered.any (·.form.isAutomaton)
   let sequence := rendered.any (·.form.isSequence)
   let html := rendered.any (·.form.isHtml)
@@ -118,8 +116,11 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
     -- Preserve the original index-to-manifest mapping for identical repetitions.
     let some i := programs.findIdx? (fun bundle => bundle.descriptor.logicalId == producer)
       | throw s!"{provenance}: no published program bundle for {experiment.declaration} (producer module {producer}). Add +Module:virResourcePack to the asset library needs, embed with include_vir_assets (modules := #[Module]), and supply its ResourceSet to VersoLeanRun.publish."
-    let signature ← experiment.form.expectedExport.mapError fun error =>
-      s!"{provenance}: invalid compiled VIR signature: {error}"
+    let signature ← (experiment.form.expectedExportContract presenters).mapError fun
+      | .missingPresenter name =>
+        s!"{provenance}: no registered result presenter for {experiment.declaration} (result type '{name}'). Register a ResultPresenter for {name} in the publisher's presenters array."
+      | .invalidSignature detail =>
+        s!"{provenance}: invalid compiled VIR signature: {detail}"
     let binding := Lean.Json.mkObj [
       ("manifest", .str site.programManifests[i]!),
       ("expectedExport", signature)]
@@ -134,11 +135,11 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
     let some presenterIndex := programs.findIdx? (·.descriptor.logicalId == "VersoLeanRunPresenter")
       | throw "No published Lean view presenter program"
     let manifest := site.programManifests[presenterIndex]!
-    let mut presenters : List (String × Lean.Json) := []
+    let mut viewPresenters : List (String × Lean.Json) := []
     if automaton then
       let expected ← VersoLeanRunPresenterResources.expectedAutomaton
       let commit ← VersoLeanRunPresenterResources.expectedAutomatonCommit
-      presenters := presenters ++ [("automaton", Lean.Json.mkObj [
+      viewPresenters := viewPresenters ++ [("automaton", Lean.Json.mkObj [
         ("manifest", .str manifest), ("declaration", .str "VersoLeanRun.Presenter.stageAutomaton"),
         ("expectedExport", expected),
         ("commit", Lean.Json.mkObj [
@@ -146,23 +147,35 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
           ("expectedExport", commit)])])]
     if sequence then
       let expected ← VersoLeanRunPresenterResources.expectedMount
-      presenters := presenters ++ [("sequence", Lean.Json.mkObj [
+      viewPresenters := viewPresenters ++ [("sequence", Lean.Json.mkObj [
         ("manifest", .str manifest), ("declaration", .str "VersoLeanRun.Presenter.mount"),
         ("expectedExport", expected)])]
     if html then
       let expected ← VersoLeanRunPresenterResources.expectedHtml
-      presenters := presenters ++ [("html", Lean.Json.mkObj [
+      viewPresenters := viewPresenters ++ [("html", Lean.Json.mkObj [
         ("manifest", .str manifest), ("declaration", .str "VersoLeanRun.Presenter.mountHtml"),
         ("expectedExport", expected)])]
-    fields := fields ++ [("presenters", Lean.Json.mkObj presenters)]
-  let plan := Lean.Json.mkObj fields
-  let mut files := site.files.push { path := "lean-run/publication.json", bytes := plan.compress.toUTF8 }
+    fields := fields ++ [("presenters", Lean.Json.mkObj viewPresenters)]
+  let mut files := site.files
   for (name, contents) in [("renderer.js", include_str "../../../web/renderer.js"),
       ("host.js", include_str "../../../web/host.js"), ("worker.js", include_str "../../../web/worker.js"),
       ("contract.js", include_str "../../../web/contract.js"),
       ("presenter.js", include_str "../../../web/presenter.js"),
+      ("result.js", include_str "../../../web/result.js"),
+      ("result-view.js", include_str "../../../web/result-view.js"),
+      ("lifetime.js", include_str "../../../web/lifetime.js"),
       ("automaton.js", include_str "../../../web/automaton.js")] do
     files := files.push { path := "lean-run/" ++ name, bytes := contents.toUTF8 }
+  let reserved := #["publication.json", "bootstrap.js", "console.css", "slides.js", "slides.css"]
+    |>.map (fun name => ({ path := "lean-run/" ++ name, bytes := ⟨#[]⟩ } : File))
+  let usedCustom : Array String := rendered.filterMap (·.form.customResult?)
+  let (inventory, registry) ← ResultPresenter.inventory presenters (files ++ reserved)
+    (activeNames := some usedCustom)
+  -- Genre adapters supply their reserved assets; they are not empty output files.
+  files := inventory.filter fun file => !(reserved.any (·.path == file.path))
+  if !usedCustom.isEmpty then fields := fields ++ [("resultPresenters", registry)]
+  let plan := Lean.Json.mkObj fields
+  files := files.push { path := "lean-run/publication.json", bytes := plan.compress.toUTF8 }
   return { files, plan }
 
 /-- Write an already validated publication to the generator-selected site root. -/

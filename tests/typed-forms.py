@@ -48,7 +48,9 @@ def check_descriptions(root, plan):
         assert set(data) == {'program', 'declaration', 'callable', 'form',
                              'initialInput', 'collapsed'}, (root, data)
         assert all(isinstance(data[key], str) for key in
-                   ['program', 'declaration', 'callable', 'form', 'initialInput'])
+                   ['program', 'declaration', 'callable', 'initialInput'])
+        assert isinstance(data['form'], dict)
+        assert set(data['form']) == {'input', 'presentation'}
         assert isinstance(data['collapsed'], bool)
         assert all(data[key] for key in ['program', 'declaration', 'callable'])
         assert data['declaration'] in plan['programs'][data['program']], (root, data)
@@ -117,7 +119,11 @@ with serve_directory(served) as base:
             assert description['declaration'] == 'LeanRunTyped.Examples.'+role
             assert description['callable'].startswith(description['program']+'.')
             assert description['callable'].endswith('.'+role+'.leanRun')
-            assert description['form'] == {'flip': 'bool', 'increment': 'uint64', 'lines': 'multilineString'}[role]
+            assert description['form'] == {
+                'flip': {'input': {'kind': 'bool'}, 'presentation': {'kind': 'text'}},
+                'increment': {'input': {'kind': 'uint64'}, 'presentation': {'kind': 'text'}},
+                'lines': {'input': {'kind': 'string', 'multiline': True}, 'presentation': {'kind': 'text'}},
+            }[role]
             assert not {'shape', 'output', 'multiline', 'signature'} & description.keys()
             assert '@[vir_export]' not in selected.locator('.lean-run-source').text_content()
             if genre == 'slides':

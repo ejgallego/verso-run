@@ -14,6 +14,9 @@ inductive ScalarKind where
   | string | nat | bool | uint64
   deriving BEq, Repr
 
+def ScalarKind.all : Array ScalarKind :=
+  #[.string, .nat, .bool, .uint64]
+
 inductive StringInputMode where
   | line | multiline
   deriving BEq, Repr
@@ -27,6 +30,7 @@ inductive InputKind where
 the input's scalar type; rendered results use their own transport contract. -/
 inductive PresentationKind where
   | text | html | sequence | automaton
+  | custom (resultType : String)
   deriving BEq, Repr
 
 structure FormKind where
@@ -34,55 +38,78 @@ structure FormKind where
   presentation : PresentationKind := .text
   deriving BEq, Repr
 
-instance : ToJson FormKind where
-  toJson form := .str <| match form with
-    | ⟨.string .line, .text⟩ => "string"
-    | ⟨.string .multiline, .text⟩ => "multilineString"
-    | ⟨.string .line, .html⟩ => "html"
-    | ⟨.string .multiline, .html⟩ => "multilineHtml"
-    | ⟨.string .line, .sequence⟩ => "sequence"
-    | ⟨.string .multiline, .sequence⟩ => "multilineSequence"
-    | ⟨.nat, .text⟩ => "nat"
-    | ⟨.bool, .text⟩ => "bool"
-    | ⟨.uint64, .text⟩ => "uint64"
-    | ⟨.nat, .html⟩ => "natHtml"
-    | ⟨.bool, .html⟩ => "boolHtml"
-    | ⟨.uint64, .html⟩ => "uint64Html"
-    | ⟨.nat, .sequence⟩ => "natSequence"
-    | ⟨.bool, .sequence⟩ => "boolSequence"
-    | ⟨.uint64, .sequence⟩ => "uint64Sequence"
-    | ⟨.string .line, .automaton⟩ => "automaton"
-    | ⟨.string .multiline, .automaton⟩ => "multilineAutomaton"
-    | ⟨.nat, .automaton⟩ => "natAutomaton"
-    | ⟨.bool, .automaton⟩ => "boolAutomaton"
-    | ⟨.uint64, .automaton⟩ => "uint64Automaton"
+instance : ToJson InputKind where
+  toJson
+    | .string .line => .mkObj [("kind", .str "string"), ("multiline", .bool false)]
+    | .string .multiline => .mkObj [("kind", .str "string"), ("multiline", .bool true)]
+    | .nat => .mkObj [("kind", .str "nat")]
+    | .bool => .mkObj [("kind", .str "bool")]
+    | .uint64 => .mkObj [("kind", .str "uint64")]
 
-/-- Accept exactly the supported string tags. Object encodings must not silently
-lose unsupported options at the native metadata boundary. -/
+instance : FromJson InputKind where
+  fromJson? json := do
+    let .obj fields := json | throw "Invalid Lean Run input kind"
+    match ← json.getObjValAs? String "kind" with
+    | "string" =>
+      unless fields.size == 2 do throw "Invalid Lean Run string input kind"
+      let multiline ← json.getObjValAs? Bool "multiline"
+      return .string (if multiline then .multiline else .line)
+    | "nat" =>
+      unless fields.size == 1 do throw "Invalid Lean Run nat input kind"
+      return .nat
+    | "bool" =>
+      unless fields.size == 1 do throw "Invalid Lean Run bool input kind"
+      return .bool
+    | "uint64" =>
+      unless fields.size == 1 do throw "Invalid Lean Run uint64 input kind"
+      return .uint64
+    | tag => throw s!"Unsupported Lean Run input kind '{tag}'"
+
+instance : ToJson PresentationKind where
+  toJson
+    | .text => .mkObj [("kind", .str "text")]
+    | .html => .mkObj [("kind", .str "html")]
+    | .sequence => .mkObj [("kind", .str "sequence")]
+    | .automaton => .mkObj [("kind", .str "automaton")]
+    | .custom resultType => .mkObj [("kind", .str "custom"), ("resultType", .str resultType)]
+
+instance : FromJson PresentationKind where
+  fromJson? json := do
+    let .obj fields := json | throw "Invalid Lean Run presentation kind"
+    match ← json.getObjValAs? String "kind" with
+    | "text" =>
+      unless fields.size == 1 do throw "Invalid Lean Run text presentation kind"
+      return .text
+    | "html" =>
+      unless fields.size == 1 do throw "Invalid Lean Run html presentation kind"
+      return .html
+    | "sequence" =>
+      unless fields.size == 1 do throw "Invalid Lean Run sequence presentation kind"
+      return .sequence
+    | "automaton" =>
+      unless fields.size == 1 do throw "Invalid Lean Run automaton presentation kind"
+      return .automaton
+    | "custom" =>
+      unless fields.size == 2 do throw "Invalid Lean Run custom presentation kind"
+      let resultType ← json.getObjValAs? String "resultType"
+      if resultType.isEmpty then throw "Empty Lean Run custom result type"
+      return .custom resultType
+    | tag => throw s!"Unsupported Lean Run presentation kind '{tag}'"
+
+instance : ToJson FormKind where
+  toJson form := .mkObj [
+    ("input", toJson form.input),
+    ("presentation", toJson form.presentation)]
+
+/-- Accept the exact structured form object `{"input": ..., "presentation": ...}`.
+Reject unknown options and legacy flat tags at the native metadata boundary. -/
 instance : FromJson FormKind where
   fromJson? json := do
-    match ← json.getStr? with
-    | "string" => pure ⟨.string .line, .text⟩
-    | "multilineString" => pure ⟨.string .multiline, .text⟩
-    | "nat" => pure ⟨.nat, .text⟩
-    | "bool" => pure ⟨.bool, .text⟩
-    | "uint64" => pure ⟨.uint64, .text⟩
-    | "html" => pure ⟨.string .line, .html⟩
-    | "multilineHtml" => pure ⟨.string .multiline, .html⟩
-    | "sequence" => pure ⟨.string .line, .sequence⟩
-    | "multilineSequence" => pure ⟨.string .multiline, .sequence⟩
-    | "natHtml" => pure ⟨.nat, .html⟩
-    | "boolHtml" => pure ⟨.bool, .html⟩
-    | "uint64Html" => pure ⟨.uint64, .html⟩
-    | "natSequence" => pure ⟨.nat, .sequence⟩
-    | "boolSequence" => pure ⟨.bool, .sequence⟩
-    | "uint64Sequence" => pure ⟨.uint64, .sequence⟩
-    | "automaton" => pure ⟨.string .line, .automaton⟩
-    | "multilineAutomaton" => pure ⟨.string .multiline, .automaton⟩
-    | "natAutomaton" => pure ⟨.nat, .automaton⟩
-    | "boolAutomaton" => pure ⟨.bool, .automaton⟩
-    | "uint64Automaton" => pure ⟨.uint64, .automaton⟩
-    | tag => throw s!"Unsupported Lean Run form '{tag}'"
+    let .obj fields := json | throw "Unsupported Lean Run form"
+    unless fields.size == 2 do throw "Unsupported Lean Run form"
+    let input ← json.getObjValAs? InputKind "input"
+    let presentation ← json.getObjValAs? PresentationKind "presentation"
+    return { input, presentation }
 
 def InputKind.scalar : InputKind → ScalarKind
   | .nat => .nat
@@ -100,6 +127,11 @@ def FormKind.isHtml (form : FormKind) : Bool := form.presentation == .html
 def FormKind.isSequence (form : FormKind) : Bool := form.presentation == .sequence
 
 def FormKind.isAutomaton (form : FormKind) : Bool := form.presentation == .automaton
+
+def FormKind.customResult? (form : FormKind) : Option String :=
+  match form.presentation with
+  | .custom name => some name
+  | _ => none
 
 /-- Portable call description admitted from the independently classified Lean
 interface. Runtime URLs and encoded expected signatures belong to publication. -/

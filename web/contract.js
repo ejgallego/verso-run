@@ -1,32 +1,61 @@
-// The finite wire names are checked against Lean's typed form model.
-const FORMS = Object.freeze({
-  string: {input: "string", result: "string"},
-  multilineString: {input: "string", result: "string"},
-  nat: {input: "nat", result: "nat"},
-  bool: {input: "bool", result: "bool"},
-  uint64: {input: "uint64", result: "uint64"},
-  html: {input: "string", result: "html"},
-  multilineHtml: {input: "string", result: "html"},
-  sequence: {input: "string", result: "sequence"},
-  multilineSequence: {input: "string", result: "sequence"},
-  natHtml: {input: "nat", result: "html"},
-  boolHtml: {input: "bool", result: "html"},
-  uint64Html: {input: "uint64", result: "html"},
-  natSequence: {input: "nat", result: "sequence"},
-  boolSequence: {input: "bool", result: "sequence"},
-  uint64Sequence: {input: "uint64", result: "sequence"},
-  automaton: {input: "string", result: "automaton"},
-  multilineAutomaton: {input: "string", result: "automaton"},
-  natAutomaton: {input: "nat", result: "automaton"},
-  boolAutomaton: {input: "bool", result: "automaton"},
-  uint64Automaton: {input: "uint64", result: "automaton"},
-});
-function description(form) {
-  if (typeof form !== "string" || !Object.hasOwn(FORMS, form)) throw new Error("Unsupported Lean Run form");
-  return FORMS[form];
+// Structured wire forms match Lean's typed InputKind / PresentationKind model.
+function isPlainObject(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
 }
-export function scalarKind(form) { return description(form).input; }
-export function resultKind(form) { return description(form).result; }
+export function parseForm(form) {
+  if (!isPlainObject(form)) throw new Error("Unsupported Lean Run form");
+  const keys = Object.keys(form);
+  if (keys.length !== 2 || !Object.hasOwn(form, "input") || !Object.hasOwn(form, "presentation")) {
+    throw new Error("Unsupported Lean Run form");
+  }
+  const { input, presentation } = form;
+  if (!isPlainObject(input) || !Object.hasOwn(input, "kind")) {
+    throw new Error("Unsupported Lean Run form");
+  }
+  const inputKeys = Object.keys(input);
+  let parsedInput;
+  if (input.kind === "string") {
+    if (inputKeys.length !== 2 || !Object.hasOwn(input, "multiline") || typeof input.multiline !== "boolean") {
+      throw new Error("Unsupported Lean Run form");
+    }
+    parsedInput = { kind: "string", multiline: input.multiline };
+  } else if (["nat", "bool", "uint64"].includes(input.kind)) {
+    if (inputKeys.length !== 1) throw new Error("Unsupported Lean Run form");
+    parsedInput = { kind: input.kind, multiline: false };
+  } else {
+    throw new Error("Unsupported Lean Run form");
+  }
+  if (!isPlainObject(presentation) || !Object.hasOwn(presentation, "kind")) {
+    throw new Error("Unsupported Lean Run form");
+  }
+  const presentationKeys = Object.keys(presentation);
+  let parsedPresentation;
+  if (["text", "html", "sequence", "automaton"].includes(presentation.kind)) {
+    if (presentationKeys.length !== 1) throw new Error("Unsupported Lean Run form");
+    parsedPresentation = { kind: presentation.kind, resultType: null };
+  } else if (presentation.kind === "custom") {
+    if (presentationKeys.length !== 2 || !Object.hasOwn(presentation, "resultType") ||
+        typeof presentation.resultType !== "string" || !presentation.resultType.length) {
+      throw new Error("Unsupported Lean Run form");
+    }
+    parsedPresentation = { kind: "custom", resultType: presentation.resultType };
+  } else {
+    throw new Error("Unsupported Lean Run form");
+  }
+  return { input: parsedInput, presentation: parsedPresentation };
+}
+export function scalarKind(form) { return parseForm(form).input.kind; }
+export function presentationKind(form) { return parseForm(form).presentation.kind; }
+export function presenterKey(form) { return parseForm(form).presentation.resultType; }
+export function sameForm(a, b) {
+  const left = parseForm(a), right = parseForm(b);
+  return left.input.kind === right.input.kind &&
+    left.input.multiline === right.input.multiline &&
+    left.presentation.kind === right.presentation.kind &&
+    left.presentation.resultType === right.presentation.resultType;
+}
 // Concrete scalar form policy, shared by the host and its worker.
 export const MAX_STRING = 4096;
 export const MAX_NAT_DIGITS = 256;
@@ -57,10 +86,11 @@ function validateValueBudget(value) {
   }
 }
 export function formatPublishedResult(form, result) {
-  const kind = resultKind(form);
-  if (!["html", "sequence", "automaton"].includes(kind)) return formatResult(kind, result);
+  const { input, presentation } = parseForm(form);
+  if (presentation.kind === "text") return formatResult(input.kind, result);
+  if (presentation.kind === "custom") throw new Error("Custom results must be normalized by their presenter");
   if (!result || typeof result !== "object") throw new Error("Lean returned an invalid rendered result");
-  if (kind === "sequence" && (!Array.isArray(result.steps) || result.steps.length >= MAX_FRAMES)) {
+  if (presentation.kind === "sequence" && (!Array.isArray(result.steps) || result.steps.length >= MAX_FRAMES)) {
     throw new Error("Lean returned an invalid sequence presentation");
   }
   validateValueBudget(result);

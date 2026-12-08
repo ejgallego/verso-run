@@ -1,4 +1,5 @@
-import { validateInput, scalarKind, resultKind } from "./contract.js";
+import { validateInput, scalarKind, presentationKind, presenterKey } from "./contract.js";
+import { formatError } from "./lifetime.js";
 let publication;
 // Pending acquisition is shared only while a placement still needs it. A stopped
 // placement releases its interest, without aborting another placement's fetch.
@@ -47,11 +48,11 @@ export class ExperimentHost {
   }
   async invoke(input) {
     validateInput(scalarKind(this.description.form), input);
-    if (resultKind(this.description.form) === "automaton" && this.worker && !this.pending) this.stop("idle");
+    if (presentationKind(this.description.form) === "automaton" && this.worker && !this.pending) this.stop("idle");
     return this.requestOperation("invoke", input);
   }
   advance() {
-    if (resultKind(this.description.form) !== "automaton" || !this.worker) {
+    if (presentationKind(this.description.form) !== "automaton" || !this.worker) {
       return Promise.reject(new Error("No automaton session to advance"));
     }
     return this.requestOperation("advance");
@@ -64,7 +65,7 @@ export class ExperimentHost {
     let resolve, reject;
     const promise = new Promise((ok, fail) => { resolve = ok; reject = fail; });
     const acquisition = acquirePublication();
-    this.pending = { requestId, operation, resolve, reject, release: acquisition.release };
+    this.pending = { requestId, operation, resolve, reject, release: acquisition.release, rendererUrl: null };
     this.onState(operation === "advance" ? "advancing" : "loading");
     void (async () => {
       try {
@@ -77,6 +78,20 @@ export class ExperimentHost {
         const publication = { runtimeModule: url(plan.runtimeModule),
           runtimeManifest: url(plan.runtimeManifest), programManifest: url(binding.manifest),
           expectedExport: binding.expectedExport };
+        const key = presenterKey(this.description.form);
+        if (key) {
+          if (!Object.hasOwn(plan.resultPresenters ?? {}, key))
+            throw new Error(`No registered result presenter for type '${key}'`);
+          const presenter = plan.resultPresenters[key];
+          if (!presenter || typeof presenter !== "object" ||
+              typeof presenter.rendererModule !== "string" || !presenter.rendererModule.length ||
+              (presenter.workerModule != null &&
+                (typeof presenter.workerModule !== "string" || !presenter.workerModule.length))) {
+            throw new Error(`Malformed result presenter registration for type '${key}'`);
+          }
+          if (presenter.workerModule != null) publication.resultModule = url(presenter.workerModule);
+          this.pending.rendererUrl = url(presenter.rendererModule);
+        }
         if (!this.worker) {
           const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
           this.worker = worker;
@@ -86,7 +101,7 @@ export class ExperimentHost {
             const pending = this.pending;
             this.pending = null;
             if (data.state === "success") {
-              this.onState("success", data.result);
+              this.onState("success", data.result, pending.rendererUrl ? { rendererUrl: pending.rendererUrl } : null);
               pending.resolve(data.result);
             } else {
               this.worker = null;
@@ -117,7 +132,7 @@ export class ExperimentHost {
     pending?.release();
     this.worker?.terminate();
     this.worker = null;
-    this.onState("failed", String(error.message ?? error));
+    this.onState("failed", formatError(error));
     pending?.reject(error);
   }
   stop(state = "stopped") {
