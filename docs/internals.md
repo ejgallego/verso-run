@@ -118,9 +118,9 @@ Follow VIR's stock resource workflow, demonstrated by the
    in order when both sets use the same runtime content identity. It checks a distinct
    runtime inventory before discarding it; identical inventories need no repeated check.
    Publication validates the final set once through VIR's `forSite`, which owns
-   program compatibility, deduplication, and conflict checks. Manual and Blog preserve
-   the supplied runtime. Slides combines with its embedded formatter set and rejects
-   a different supplied runtime before generation.
+   program compatibility, deduplication, and conflict checks. Manual, Blog, and Slides
+   preserve the supplied runtime, and Slides checks theme and CSS filename collisions
+   before writing output.
 
 `preparePublication` is the common pure planner; its optional `resourcePrefix`
 controls inventory paths. Manual uses `publish`, Blog uses `blogMain`, and Slides
@@ -251,17 +251,17 @@ highlighted source without interactive controls.
 
 | Component | Pinned revision |
 | --- | --- |
-| Lean | `4.36.0-rc2` (prerelease) |
-| Verso | `d0a5f92ee585a92d2cd4c4904469c123f5ae5f10` |
-| VIR | `de184e6565d47d3e8d085d397e67c8f048d8d9f0` |
-| Illuminate | `d22e76ef3d2a925132315af902ea432233b4a44a` |
-| Slides | `e7705d546f7432bd8a32adda035310376db79839` (binary-assets review snapshot on 4.36) |
-| Runtime | `b5e8108a0527212031fd4d1f90ebc1e7ce28a3f455f8a711aa09149ae3859b55` |
+| Lean | `4.37.0-rc1` (prerelease) |
+| Verso | `c0fce8ca212d6a33d010c3be09bec07dfa3b9ed4` |
+| VIR | `1a7ce9a1110dcb79f175d9405fc102534d855c8f` |
+| Illuminate | `4e249858218b92b0fe8860eadfa59e97b0f37f2a` |
+| Slides | `ad0402e4d76c6efc8a397a3782ac4f652739264e` |
+| Runtime | `bb3aaf703204ce62b8120897e07d6e92514a05b1b496109365c3aa713d960084` |
 
 Lake acquires and verifies VIR's matching runtime; authors do not need a separate
 SDK installation or Wasm build. The runtime uses compatibility version 7,
 resource descriptor version 2, and manifest version 13. Its pack SHA256 is
-`60dd2fcd9bd9213f5b07eede234a34605258cf4cdfd316143d00afc92cd4f6ac`.
+`328748b3bfe3a4b8a60cae878a6c1c1e7f2345f14e2fad70535e5a591d9cffb0`.
 
 Verso now uses Lean's `Html` type and `html%{…}` syntax. Manual and Blog render
 retained commands through the public `ExternalCode.leanBlock` API. The Verso

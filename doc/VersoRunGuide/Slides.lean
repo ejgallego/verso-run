@@ -60,14 +60,11 @@ def main := VersoLeanRun.Slides.slidesMain
   (%doc MyDeck) MyDeck.resources
 ```
 
-`slidesMain` combines the document's programs with the assets required by the
-Slides formatter. The supplied resource set must use the same VIR runtime as the
-formatter; a mismatch is rejected before generation. Execution assets use
-`lib/vir/`, with Run's shared scripts and publication plan under `lean-run/`.
-
-Slides' asset planner checks for collisions before writing output. Built-in and
-custom themes retain their CSS, fonts, and other assets. Extra CSS, JavaScript,
-and head elements are also preserved.
+`slidesMain` publishes Run's shared scripts, publication plan, and execution
+assets under `lean-run/`. Before writing output, it validates the deck's
+resource set and checks for filename collisions against Slides' theme and CSS
+assets. Built-in and custom themes retain their CSS, fonts, and other assets.
+Extra CSS, JavaScript, and head elements are also preserved.
 
 # Slide navigation
 %%%

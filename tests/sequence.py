@@ -59,7 +59,7 @@ with serve_directory(served) as base:
             page.goto(base+prefix+'/'+genre+'/'+path)
             page.wait_for_selector('.lean-run[data-enhanced]')
             if genre == 'slides':
-                page.wait_for_function('Reveal.isReady() && globalThis.versoVirState === "ready"')
+                page.wait_for_function('Reveal.isReady()')
                 page.evaluate('Reveal.slide(10,0)')
                 page.wait_for_function('Reveal.getIndices().h === 10')
         def run(value, selected=None):

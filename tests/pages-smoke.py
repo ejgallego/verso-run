@@ -103,7 +103,7 @@ with ExitStack() as servers:
             assert response.status == 200, (path, response.status)
             page.wait_for_selector('.lean-run[data-enhanced]')
             if genre == 'Slides':
-                page.wait_for_function('globalThis.Reveal?.isReady() && globalThis.versoVirState === "ready"')
+                page.wait_for_function('globalThis.Reveal?.isReady()')
                 page.evaluate('document.fonts.ready')
                 page.wait_for_function('!Reveal.getViewportElement().classList.contains("loading-scroll-mode")')
                 index = {'twice': 0, 'greet': 1, 'count': 2, 'card': 3}[role]
@@ -151,7 +151,7 @@ with ExitStack() as servers:
                 page.goto(base + location)
                 page.wait_for_selector('.lean-run[data-enhanced]')
                 if genre == 'Slides':
-                    page.wait_for_function('Reveal.isReady() && globalThis.versoVirState === "ready"')
+                    page.wait_for_function('Reveal.isReady()')
                     index = {'flip': 4, 'increment': 5, 'lines': 6}[role]
                     page.evaluate('(n) => Reveal.slide(n, 0)', index)
                     page.wait_for_function('(n) => Reveal.getIndices().h === n', arg=index)
@@ -176,7 +176,7 @@ with ExitStack() as servers:
                 page.goto(base + path)
                 page.wait_for_selector('.lean-run[data-enhanced]')
                 if role == 'slide':
-                    page.wait_for_function('Reveal.isReady() && globalThis.versoVirState === "ready"')
+                    page.wait_for_function('Reveal.isReady()')
                     index = 7 if function == 'greet' else 9
                     page.evaluate('(n) => Reveal.slide(n, 0)', index)
                     page.wait_for_function('(n) => Reveal.getIndices().h === n', arg=index)
@@ -204,7 +204,7 @@ with ExitStack() as servers:
             page.goto(base + path)
             page.wait_for_selector('.lean-run[data-enhanced]')
             if genre == 'Slides':
-                page.wait_for_function('Reveal.isReady() && globalThis.versoVirState === "ready"')
+                page.wait_for_function('Reveal.isReady()')
                 page.evaluate('Reveal.slide(10, 0)')
                 page.wait_for_function('Reveal.getIndices().h === 10')
             form = page.locator('.lean-run[data-experiment*="LeanRunSequence.Examples.stackView"]')
@@ -229,7 +229,7 @@ with ExitStack() as servers:
             page.goto(base + path)
             page.wait_for_selector('.lean-run[data-enhanced]')
             if genre == 'Slides':
-                page.wait_for_function('Reveal.isReady() && globalThis.versoVirState === "ready"')
+                page.wait_for_function('Reveal.isReady()')
             form = page.locator('.lean-run[data-experiment*="LeanRunSequence.Life.lifeView"]')
             if genre == 'Slides':
                 form.evaluate('e => {const sections=[...document.querySelectorAll(".reveal .slides > section")];Reveal.slide(sections.indexOf(e.closest(".reveal .slides > section")),0);}')

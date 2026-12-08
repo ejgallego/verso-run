@@ -26,15 +26,14 @@ command(['lake', 'exe', 'lean-run-slides-demo', '--output', str(site)], 'generat
 plan = json.loads((site/'lean-run/publication.json').read_text())
 assert set(plan['programs']) == {'LeanRunSlides.Deck'}
 assert len(plan['programs']['LeanRunSlides.Deck']) == 13
-assert plan['runtimeModule'].startswith('lib/vir/')
+assert plan['runtimeModule'].startswith('lean-run/resources/')
 assert len(list(site.rglob('runtime.js'))) == 1
-assert len(list(site.rglob('bundle.json'))) == 4  # runtime, formatter, document callables, DOM presenter
-record('typed deck collection composes one runtime with formatter and document-selected callables')
+assert len(list(site.rglob('bundle.json'))) == 3  # runtime, document callables, DOM presenter
+record('typed deck collection composes one runtime with document-selected callables and DOM presenter')
 (output/'lean-toolchain').write_text((ROOT/'lean-toolchain').read_text())
 command([str(ROOT/'.lake/build/bin/lean-run-slides-demo'), '--output', str(output/'native-only')],
         'native-only', cwd=output)
 assert plan == json.loads((output/'native-only/lean-run/publication.json').read_text())
-assert inventory(site/'lib/vir') == inventory(output/'native-only/lib/vir')
 assert inventory(site/'lean-run') == inventory(output/'native-only/lean-run')
 record('Slides native generator runs outside checkout with embedded code and assets')
 accepted = (site/'lean-run/publication.json').read_bytes()
@@ -94,7 +93,7 @@ with serve_directory(served) as base:
         for prefix in ['root', 'nested/prefix/slides']:
             page.goto(base+prefix+'/')
             page.wait_for_selector('.lean-run[data-enhanced]', state='attached')
-            page.wait_for_function('Reveal.isReady() && globalThis.versoVirState === "ready"')
+            page.wait_for_function('Reveal.isReady()')
             assert len(page.workers) == 0
             selected = form('LeanRunGate.Helper.twice')
             assert selected.locator('.lean-run-source .hl.lean').count() > 0

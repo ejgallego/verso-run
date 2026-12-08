@@ -127,7 +127,7 @@ with serve_directory(served) as base:
             assert not {'shape', 'output', 'multiline', 'signature'} & description.keys()
             assert '@[vir_export]' not in selected.locator('.lean-run-source').text_content()
             if genre == 'slides':
-                page.wait_for_function('Reveal.isReady() && globalThis.versoVirState === "ready"')
+                page.wait_for_function('Reveal.isReady()')
                 index = {'flip': 4, 'increment': 5, 'lines': 6}[role]
                 page.evaluate('(n) => Reveal.slide(n, 0)', index)
                 page.wait_for_function('(n) => Reveal.getIndices().h === n', arg=index)

@@ -125,7 +125,7 @@ with serve_directory(served) as base:
                 page.goto(base+prefix+'/'+genre+'/'+path)
                 page.wait_for_selector('.lean-run[data-enhanced]')
                 if genre == 'slides':
-                    page.wait_for_function('Reveal.isReady() && globalThis.versoVirState === "ready"')
+                    page.wait_for_function('Reveal.isReady()')
                     slide(7, fragment=True)
                 first, second = form(owner, 'greet'), form(owner, 'greet', 1)
                 data = json.loads(first.get_attribute('data-experiment'))

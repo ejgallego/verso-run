@@ -2,10 +2,10 @@ import Lake
 open Lake DSL
 
 -- VIR's source revision also selects its matching browser runtime.
-require verso from git "https://github.com/leanprover/verso.git" @ "d0a5f92ee585a92d2cd4c4904469c123f5ae5f10"
-require lean_vir from git "https://github.com/ejgallego/lean-vir" @ "de184e6565d47d3e8d085d397e67c8f048d8d9f0"
-require illuminate from git "https://github.com/leanprover/illuminate" @ "d22e76ef3d2a925132315af902ea432233b4a44a"
-require «verso-slides» from git "https://github.com/ejgallego/verso-slides" @ "e7705d546f7432bd8a32adda035310376db79839"
+require verso from git "https://github.com/leanprover/verso.git" @ "c0fce8ca212d6a33d010c3be09bec07dfa3b9ed4"
+require lean_vir from git "https://github.com/leanprover/lean-vir" @ "1a7ce9a1110dcb79f175d9405fc102534d855c8f"
+require illuminate from git "https://github.com/leanprover/illuminate" @ "4e249858218b92b0fe8860eadfa59e97b0f37f2a"
+require «verso-slides» from git "https://github.com/leanprover/verso-slides" @ "ad0402e4d76c6efc8a397a3782ac4f652739264e"
 
 package verso_run
 
