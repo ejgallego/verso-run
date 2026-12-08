@@ -11,11 +11,12 @@ module.
 | Library | Source directory | Owned modules |
 | --- | --- | --- |
 | `VersoLeanRunViews` | `src/views/` | `Views`, `Frame`, `Sequence`, `Automaton`, `Result` |
-| `VersoLeanRunAuthoring` | `src/authoring/` | `Model`, `Callable`, `Anchored`, `Inline`, `Render`, `Collect` |
+| `VersoLeanRunAuthoring` | `src/authoring/` | `Model`, `Callable`, `Anchored`, `Inline`, `Render`, `Collect`, `Contract` |
 | `VersoLeanRun` | `src/manual/` | Manual facade and `Manual` |
 | `VersoLeanRunPublish` | `src/publication/` | `Publish`, `Publication`, `ResultPresenter` |
 | `VersoLeanRunBlog` | `src/blog/` | `Blog`, `Blog.Publish` |
 | `VersoLeanRunSlides` | `src/slides/` | `Slides`, `Slides.Publish` |
+| `VersoLeanRunCast` | `src/cast/` | `Cast`, `Cast.Server` (optional infoview preview) |
 | `VersoLeanRunPresenter` | `src/presenter/` | `VersoLeanRunPresenter`, `Preview` |
 | `VersoLeanRunPresenterResources` | `src/presenter-resources/` | Native presenter resource carrier |
 
@@ -256,6 +257,7 @@ highlighted source without interactive controls.
 | VIR | `1a7ce9a1110dcb79f175d9405fc102534d855c8f` |
 | Illuminate | `4e249858218b92b0fe8860eadfa59e97b0f37f2a` |
 | Slides | `ad0402e4d76c6efc8a397a3782ac4f652739264e` |
+| Cast | `6777ed557bd7c6bc55f93efe1142f7b29bb4c3fb` (optional infoview preview) |
 | Runtime | `bb3aaf703204ce62b8120897e07d6e92514a05b1b496109365c3aa713d960084` |
 
 Lake acquires and verifies VIR's matching runtime; authors do not need a separate

@@ -28,10 +28,7 @@ private def check (condition : Bool) (message : String) : IO Unit :=
 Use real embedded program manifests to distinguish those conflicts. -/
 private def checkBindings : IO Unit := do
   let rendered ← IO.ofExcept <| VersoLeanRun.experiments
-    (fun (block : Manual.Block) => do
-      if block.name == `VersoLeanRun.Block.leanRun then
-        return some (← Lean.fromJson? block.data)
-      return none) (%doc LeanRunGate.Chapter)
+    VersoLeanRun.Block.leanRun.decode? (%doc LeanRunGate.Chapter)
   let some original := rendered.find? (·.declaration == "LeanRunGate.greet")
     | throw <| IO.userError "binding fixture requires the greeting entry"
   let first := { original with sourceLine := 101, sourceColumn := 1 }

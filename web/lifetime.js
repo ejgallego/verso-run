@@ -24,6 +24,58 @@ export function formatError(error) {
   return parts.join(": ");
 }
 
+// Ref-counted, abortable single-flight cache with optional deadline and eviction.
+// Pending work is shared only while at least one caller still needs it; aborting
+// one caller never cancels a peer's request, while aborting all callers cancels
+// the underlying load. Rejected loads evict themselves so explicit retries start fresh.
+export function singleFlight(load, { timeoutMs = 0, timeoutMessage = "Request timed out" } = {}) {
+  let current;
+  return {
+    acquire(signal) {
+      if (signal?.aborted) return Promise.reject(signal.reason);
+      if (!current) {
+        const controller = new AbortController();
+        const entry = { controller, users: 0, settled: false };
+        current = entry;
+        const deadline = timeoutMs > 0
+          ? setTimeout(() => controller.abort(new Error(timeoutMessage)), timeoutMs)
+          : null;
+        let started;
+        try { started = Promise.resolve(load(controller.signal)); }
+        catch (error) { started = Promise.reject(error); }
+        entry.promise = started.catch(error => {
+          // A late failure of abandoned work cannot evict a newer retry.
+          if (current === entry) current = undefined;
+          throw error;
+        }).finally(() => {
+          entry.settled = true;
+          if (deadline !== null) clearTimeout(deadline);
+        });
+      }
+      const entry = current;
+      ++entry.users;
+      let released = false;
+      const release = () => {
+        if (released) return;
+        released = true;
+        signal?.removeEventListener("abort", release);
+        if (--entry.users === 0 && !entry.settled) {
+          if (current === entry) current = undefined;
+          entry.controller.abort();
+        }
+      };
+      signal?.addEventListener("abort", release, { once: true });
+      const wait = signal ? waitForSignal(entry.promise, signal) : entry.promise;
+      return wait.finally(release);
+    },
+    evict() {
+      const entry = current;
+      current = undefined;
+      if (entry && !entry.settled) entry.controller.abort();
+    },
+  };
+}
+
 // RAII ownership scope: aborts its signal first, then runs cleanups in LIFO order at most once.
 export class Scope {
   constructor(parentSignal = null) {

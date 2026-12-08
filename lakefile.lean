@@ -6,6 +6,7 @@ require verso from git "https://github.com/leanprover/verso.git" @ "c0fce8ca212d
 require lean_vir from git "https://github.com/leanprover/lean-vir" @ "1a7ce9a1110dcb79f175d9405fc102534d855c8f"
 require illuminate from git "https://github.com/leanprover/illuminate" @ "4e249858218b92b0fe8860eadfa59e97b0f37f2a"
 require «verso-slides» from git "https://github.com/leanprover/verso-slides" @ "ad0402e4d76c6efc8a397a3782ac4f652739264e"
+require «verso-cast» from git "https://github.com/ejgallego/verso-cast" @ "6777ed557bd7c6bc55f93efe1142f7b29bb4c3fb"
 
 package verso_run
 
@@ -31,7 +32,8 @@ lean_lib VersoLeanRunAuthoring where
   roots := #[]
   globs := #[.one `VersoLeanRun.Model, .one `VersoLeanRun.Callable,
     .one `VersoLeanRun.Anchored, .one `VersoLeanRun.Inline,
-    .one `VersoLeanRun.Render, .one `VersoLeanRun.Collect]
+    .one `VersoLeanRun.Render, .one `VersoLeanRun.Collect,
+    .one `VersoLeanRun.Contract]
 
 -- Genre authoring and native publication retain their public imports.
 
@@ -247,3 +249,38 @@ script test (args) do
     args := #["run", "--with", "playwright", "python", "tests/acceptance.py"] ++ args.toArray
   }
   result.wait
+
+-- Optional Cast infoview preview; setup prepares its widget bundle and runtime assets.
+input_file castWidgetBundle where
+  path := ".vir-generated/CastWidget.mjs"
+
+input_file castRuntimeManifest where
+  path := ".vir/infoview-runtime.json"
+  text := true
+
+lean_lib VersoLeanRunCast where
+  srcDir := "src/cast"
+  roots := #[]
+  globs := #[.one `VersoLeanRun.Cast, .one `VersoLeanRun.Cast.Server]
+  requiresModuleSystem := true
+  needs := #[leanRunWeb, castWidgetBundle, castRuntimeManifest]
+
+lean_lib LeanRunInfoviewDemo where
+  srcDir := "demo/infoview"
+  roots := #[`LeanRunInfoview.Demo, `LeanRunInfoview.Helper]
+  requiresModuleSystem := true
+
+lean_lib LeanRunInfoviewSetup where
+  srcDir := "demo/infoview-resources"
+  roots := #[`LeanRunInfoview.Setup]
+  requiresModuleSystem := true
+  needs := #[castRuntimeManifest]
+
+lean_exe «lean-run-infoview-assets» where
+  srcDir := "demo/infoview"
+  root := `Prepare
+
+lean_lib LeanRunInfoviewSourceGate where
+  srcDir := "tests/cast"
+  roots := #[`CastEditorFixture, `CastMathDoc]
+  requiresModuleSystem := true

@@ -1,0 +1,127 @@
+/-
+Copyright (c) 2026 Lean FRO LLC. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Author: Emilio J. Gallego Arias
+-/
+module
+public import VersoCast.Manual.Preview
+public import VersoLeanRun.Manual
+public import Vir.Infoview.Widget
+public meta import VersoLeanRun.Cast.Server
+public meta import Vir.Infoview.Widget
+meta import all VersoCast.Manual.Preview
+meta import all VersoCast.Manual
+meta import all VersoCast.Highlighting
+meta import all VersoCast.Renderer
+meta import all VersoCast.Renderer.Style
+meta import all VersoCast.Renderer.Table
+meta import all VersoCast.JsStrings
+meta import all VersoLeanRun.Manual
+meta import all VersoLeanRun.Render
+meta import all VersoLeanRun.Model
+meta import Vir.Attributes
+
+set_option compiler.postponeCompile false
+
+public section
+namespace VersoLeanRun.Cast
+open Lean.Vir Lean.Vir.React
+open scoped Lean.Vir.Js Lean.Vir.ProofWidgets.Jsx
+
+private def nativeComponent (value : Js.Any) : FunctionComponent Props := by
+  unfold FunctionComponent Js.Function1 Js.Any Js at *
+  exact value
+
+private def create (placement math : FunctionComponent Props) :
+    RuntimeM VersoCast.Manual.Preview.Bridge :=
+  VersoCast.Manual.Preview.create {
+    createRenderers := fun styles => do
+      let manual ← VersoCast.Manual.createRenderers styles
+      pure fun page matchesSelection => { manual with
+        mathComponent? := some math
+        renderBlock? := fun key attributes block children => do
+          match Block.leanRun.decode? block with
+          | .ok none => return ← manual.renderBlock? key attributes block children
+          | .error error =>
+            let props ← attributes "lean-run" styles.part
+            return some (← jsx%{<section @props={props}>
+              <p role="alert">{ProofWidgets.Html.text s!"Invalid Lean Run block: {error}"}</p>
+            </section>})
+          | .ok (some entry) =>
+            let props ← attributes "lean-run" styles.part
+            let provenance ← js%{
+              "session" := page.session, "signal" := page.signal, "snapshotRef" := page.snapshotRef,
+              "uri" := (← JsValue.ofString page.uri),
+              "version" := (← JsValue.ofFloat page.version.toFloat),
+              "hasErrors" := (← JsValue.ofBool page.hasErrors) }
+            let input ← js%{
+              "page" := provenance,
+              "matchesSelection" := (← JsValue.ofBool matchesSelection),
+              "description" := (← JsValue.ofString entry.browserDescription.compress),
+              "controlsHtml" := (← JsValue.ofString (renderControls entry).render) }
+            let renderedChildren := Js.Array.ofArray (← children.render ())
+            let placementNode := Node.functionComponent placement input (← Js.Array.empty)
+            if entry.collapsed then
+              return some (← jsx%{<section @props={props}>
+                <details className="lean-run-source">
+                  <summary>View Lean implementation</summary>
+                  {renderedChildren}
+                </details>
+                {placementNode}
+              </section>})
+            else
+              return some (← jsx%{<section @props={props}>
+                {renderedChildren}
+                {placementNode}
+              </section>}) } }
+
+@[vir_export]
+def View : RuntimeM (FunctionComponent Infoview.PanelWidgetProps) := do
+  FunctionComponent.ofLean fun props => do
+    let bridgeRef ← Hooks.useRef (← Js.Nullable.null)
+    let bridgeObj ← match ← Js.Nullable.toOption (← React.Ref.get bridgeRef) with
+      | some existing => pure existing
+      | none => do
+        let placement := nativeComponent (← Js.Object.get props (← js#"runPlacement"))
+        let math := nativeComponent (← Js.Object.get props (← js#"mathComponent"))
+        let bridge ← create placement math
+        let obj ← js%{ "decode" := bridge.decode, "view" := bridge.view }
+        React.Ref.set bridgeRef (← Js.Nullable.ofJs obj)
+        pure obj
+    let decode ← Js.Object.get bridgeObj (← js#"decode")
+    let view ← Js.Object.get bridgeObj (← js#"view")
+    let pos ← Infoview.PanelWidgetProps.pos props
+    let uri ← Infoview.PanelPosition.uri pos
+    let host := nativeComponent (← Js.Object.get props (← js#"pageHost"))
+    let input ← js%{ "uri" := uri, "decode" := decode, "view" := view }
+    Node.functionComponent host input (← Js.Array.empty)
+
+-- Keep `vir_proof_widget`'s generated default `widgetProps` internal so callers
+-- always construct `VersoLeanRun.Cast.Props` with a validated `runRuntimeManifest`.
+namespace Internal
+vir_proof_widget View
+end Internal
+
+def irPackage : Infoview.IRPackage := Internal.irPackage
+
+open Lean Elab Term in
+elab "preparedCastWidget%" : term => do
+  let source := System.FilePath.mk (← readThe Core.Context).fileName
+  let script ← IO.FS.readFile (source.parent.getD "." / "../../../.vir-generated/CastWidget.mjs")
+  -- Resolve the registered shell once while preparing this module. Repeating
+  -- replacement over the embedded fonts during each document edit is costly.
+  return mkStrLit <| script.replace "__VIR_SHELL__"
+    ("widget_module:hash," ++ toString Lean.Vir.Infoview.widget.javascriptHash.val)
+
+@[widget_module]
+def widget : Lean.Widget.Module where
+  javascript := preparedCastWidget%
+
+structure Props where
+  wasmPath : String
+  irPackage : Infoview.IRPackage
+  setupHint : String
+  runRuntimeManifest : Lean.Json
+  deriving Lean.Server.RpcEncodable
+
+end VersoLeanRun.Cast

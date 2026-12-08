@@ -29,6 +29,12 @@ block_extension Block.leanRun (experiment : Experiment) where
   extraJs := [include_str "../../../web/bootstrap.js"]
   extraCss := [include_str "../../../web/lean-run.css"]
 
+/-- Decode a Manual Run block payload when `block` is `VersoLeanRun.Block.leanRun`. -/
+def Block.leanRun.decode? (block : Verso.Genre.Manual.Block) : Except String (Option Experiment) := do
+  if block.name == `VersoLeanRun.Block.leanRun then
+    return some (← fromJson? block.data)
+  return none
+
 /-- Elaborate ordinary retained commands, then resolve and classify the selected entry. -/
 @[code_block]
 meta def leanRun : CodeBlockExpanderOf Config

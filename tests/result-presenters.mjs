@@ -91,9 +91,9 @@ let runtime = moduleUrl(`export async function createProgram(options) {
   };
 }`);
 await import("../web/worker.js?custom-result-fixture");
-const publication = {runtimeModule:runtime, runtimeManifest:"https://fixture/runtime.json",
+const programRequest = {runtimeModule:runtime, runtimeManifest:"https://fixture/runtime.json",
   programManifest:"https://fixture/program.json", expectedExport:{independent:true},resultModule:normalizer};
-await globalThis.onmessage({data:{operation:"invoke",requestId:1,description,publication,input:"255"}});
+await globalThis.onmessage({data:{operation:"invoke",requestId:1,description,programRequest,input:"255"}});
 assert.deepEqual(globalThis.fixtureOptions.expectedExports, {"Fixture.packet":{independent:true}});
 assert.equal(messages.at(-1).state, "success");
 assert.deepEqual([...messages.at(-1).result.bytes], [255,0]);
@@ -101,10 +101,10 @@ assert.deepEqual([...original.bytes], [255,0]);
 // Reordered form keys still match the worker's experiment identity.
 await globalThis.onmessage({data:{operation:"invoke",requestId:2,
   description:{...description,form:{presentation:{resultType:"Fixture.Packet",kind:"custom"},input:{kind:"uint64"}}},
-  publication,input:"255"}});
+  programRequest,input:"255"}});
 assert.equal(messages.at(-1).state, "success");
 await globalThis.onmessage({data:{operation:"invoke",requestId:3,
-  description:{...description,form:{input:{kind:"uint64"},presentation:{kind:"custom",resultType:"Other"}}},publication,input:"1"}});
+  description:{...description,form:{input:{kind:"uint64"},presentation:{kind:"custom",resultType:"Other"}}},programRequest,input:"1"}});
 assert.equal(messages.at(-1).state, "failed");
 assert.match(messages.at(-1).error, /identity changed/);
 assert.equal(globalThis.fixtureDisposed, true);
@@ -113,7 +113,7 @@ for (const [label, literal] of [["string", "'raw string throw'"], ["null", "null
   globalThis.fixtureDisposeError = "dispose string throw";
   const throwingNormalizer = moduleUrl(`export function normalizeResult() { throw ${literal}; }`);
   await globalThis.onmessage({data:{operation:"invoke",requestId:10,description,
-    publication:{...publication,resultModule:throwingNormalizer},input:"1"}});
+    programRequest:{...programRequest,resultModule:throwingNormalizer},input:"1"}});
   assert.equal(messages.at(-1).state, "failed");
   assert.match(messages.at(-1).error, label === "null" ? /Details: null/ : /raw string throw/);
   assert.match(messages.at(-1).error, /Cleanup: dispose string throw/);
@@ -121,7 +121,7 @@ for (const [label, literal] of [["string", "'raw string throw'"], ["null", "null
 globalThis.fixtureDisposeError = null;
 // Worker with omitted resultModule uses defaultNormalizeResult cleanly without detaching runtime storage.
 await globalThis.onmessage({data:{operation:"invoke",requestId:11,description,
-  publication:{runtimeModule:runtime, runtimeManifest:"https://fixture/runtime.json",
+  programRequest:{runtimeModule:runtime, runtimeManifest:"https://fixture/runtime.json",
     programManifest:"https://fixture/program.json", expectedExport:{independent:true}}, input:"7"}});
 assert.equal(messages.at(-1).state, "success");
 assert.deepEqual([...messages.at(-1).result.bytes], [255, 0]);
