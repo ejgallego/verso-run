@@ -16,7 +16,7 @@ control and result display. The document build prepares it for browser execution
 
 # A runnable function
 %%%
-tag := "guide-authoring-a-basic-block"
+tag := "guide-authoring-basic-block"
 %%%
 
 A `leanRun` block pairs a function with an input field and a result display.
@@ -47,24 +47,24 @@ public def Demo.greet (name : String) : String :=
 ```
 ````
 
-{ref "guide-authoring-publishing-the-document"}[Project setup and publication]
+{ref "guide-authoring-setup"}[Project setup and publication]
 provides the remaining files and build commands for this chapter.
 {ref "guide-blog"}[Blog] and {ref "guide-slides"}[Slides] use the same block syntax
 with their own adapter imports.
 
 # Inline and imported functions
 %%%
-tag := "guide-authoring-choose-where-the-code-lives"
+tag := "guide-authoring-code-placement"
 %%%
 
 A function can be defined inside `leanRun`, as above, or
-{ref "guide-authoring-reuse-a-function-from-an-imported-module"}[imported from a Lean module].
+{ref "guide-authoring-imported-functions"}[imported from a Lean module].
 Definitions, namespaces, and open declarations in Run blocks remain available
 in later Run blocks. Several blocks can call the same function with different
 initial inputs; each embedded example runs independently.
 
 The code displayed with the controls is the content of the block. For an
-imported function, {ref "guide-authoring-run-an-anchored-example-from-an-imported-module"}[`leanRunAnchor`]
+imported function, {ref "guide-authoring-source-quotations"}[`leanRunAnchor`]
 can display a checked quotation of its implementation. This uses source from
 the document's own project and checks that the quotation still matches it.
 Both block types provide the same input controls and result displays.
@@ -72,7 +72,7 @@ Ordinary `lean` blocks display code without Run controls.
 
 # Block arguments
 %%%
-tag := "guide-authoring-arguments-and-defaults"
+tag := "guide-authoring-block-arguments"
 %%%
 
 :::table +header
@@ -117,7 +117,7 @@ Run blocks reject `-keep`, `+error`, and unknown arguments.
 
 # Result types and displays
 %%%
-tag := "guide-authoring-the-result-type-chooses-the-display"
+tag := "guide-authoring-result-types"
 %%%
 
 A `String` result appears as plain text, even when it contains markup. Return
@@ -175,7 +175,7 @@ Structured results also have node and depth limits; see
 
 # Imported functions
 %%%
-tag := "guide-authoring-reuse-a-function-from-an-imported-module"
+tag := "guide-authoring-imported-functions"
 %%%
 
 Shared functions can live in ordinary Lean modules. For example,
@@ -213,15 +213,15 @@ Publish the *document module's* resource bundle for both imported and inline fun
 It includes the selected function and its compiled dependencies; the source
 module needs no VIR export marker or separate bundle registration. Imported
 functions use the same controls and result displays as inline definitions.
-See {ref "guide-authoring-publishing-the-document"}[Project setup and publication] for the project setup
+See {ref "guide-authoring-setup"}[Project setup and publication] for the project setup
 and the publishers for each genre.
 
 # Project setup and publication
 %%%
-tag := "guide-authoring-publishing-the-document"
+tag := "guide-authoring-setup"
 %%%
 
-The {ref "guide-authoring-a-basic-block"}[greeting chapter] can become a small
+The {ref "guide-authoring-basic-block"}[greeting chapter] can become a small
 standalone project. Install
 [elan](https://github.com/leanprover/elan) and create a directory for these five
 files. The toolchain and dependency are pinned together in this recipe;
@@ -230,7 +230,7 @@ copy these values into the project as shown.
 `lean-toolchain`:
 
 ```
-leanprover/lean4:v4.36.0-rc1
+leanprover/lean4:v4.36.0-rc2
 ```
 
 `lakefile.lean`:
@@ -241,7 +241,7 @@ open Lake DSL
 
 require verso_run from git
   "https://github.com/ejgallego/verso-run" @
-  "2365399b99a140a3caff690fa1b00ced58dc0b73"
+  "96551169243fb04887d22f3daa25a34bf4227ccc"
 
 package my_manual
 
@@ -257,7 +257,7 @@ lean_exe «my-manual» where
   root := `Main
 ```
 
-Save the complete chapter from {ref "guide-authoring-a-basic-block"}[A runnable function]
+Save the complete chapter from {ref "guide-authoring-basic-block"}[A runnable function]
 as `MyChapter.lean`, beside the Lake file. It contains the imports, `#doc`
 declaration, and greeting function. Keep `compiler.postponeCompile false` in
 runnable document modules.
@@ -322,7 +322,7 @@ explain how the build and publication steps fit together.
 
 # Checked source quotations
 %%%
-tag := "guide-authoring-run-an-anchored-example-from-an-imported-module"
+tag := "guide-authoring-source-quotations"
 %%%
 
 `leanRunAnchor` displays a checked quotation of an imported implementation. It
@@ -378,7 +378,7 @@ Each genre retains native source styling and links. See
 
 # Recorded sequences
 %%%
-tag := "guide-authoring-present-a-sequence-of-states"
+tag := "guide-authoring-sequences"
 %%%
 
 A sequence records labelled states that readers can browse in either direction.
@@ -398,7 +398,7 @@ For example, this function records two text frames:
 
 ```lean -keep
 public def Demo.greetingSteps
-    (name : String) : VersoLeanRun.Sequence String :=
+    (name : String) : Sequence String :=
   { initial := { label := "Start", content := name }
     steps := #[{ label := "Greeting",
                  content := "Hello, " ++ name }] }
@@ -431,15 +431,15 @@ produce a recording.
 
 # Live automata
 %%%
-tag := "guide-authoring-run-an-automaton-continuously"
+tag := "guide-authoring-automata"
 %%%
 
 An `Automaton α` holds an initial state and a pure transition `α → α`. This
 counter adds one whenever the reader advances:
 
 ```lean -keep
-public def counter
-    (seed : Nat) : VersoLeanRun.Automaton Nat :=
+public def Demo.counter
+    (seed : Nat) : Automaton Nat :=
   { initial := seed, step := (· + 1) }
 ```
 
@@ -447,13 +447,13 @@ In a document that imports the counter's module, this block provides playback
 controls:
 
 ````
-```leanRun (entry := counter) (input := "10")
-#check counter
+```leanRun (entry := Demo.counter) (input := "10")
+#check Demo.counter
 ```
 ````
 
 The numeric state uses the default text display. No call to `.view` is needed.
-For custom HTML or SVG, return `(counter seed).view render` from a separate entry.
+For custom HTML or SVG, return `(Demo.counter seed).view render` from a separate entry.
 The [Live automata reference](../api/VersoLeanRun/Automaton/)
 shows rendering, step labels, and error reporting.
 
@@ -506,7 +506,7 @@ suitable when readers need to revisit earlier states.
 
 # Rendering and model operations
 %%%
-tag := "guide-authoring-map-and-replay-observations"
+tag := "guide-authoring-view-operations"
 %%%
 
 The [View API reference](../api/) covers operations for adapting these models:
@@ -524,7 +524,7 @@ animation compiler is not qualified on the current runtime; see the
 
 # Migration notes
 %%%
-tag := "guide-authoring-updating-older-examples"
+tag := "guide-authoring-migration"
 %%%
 
 For documents written against older versions:

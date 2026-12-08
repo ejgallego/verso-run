@@ -20,16 +20,27 @@ output = Path(args.output).resolve()
 output.mkdir(parents=True, exist_ok=True)
 
 
+EXPECTED_FILES = ('MyChapter.lean', 'lean-toolchain', 'lakefile.lean', 'MyResources.lean', 'Main.lean')
+
+
+def section(source, tag):
+    marker = f'tag := "{tag}"'
+    assert source.count(marker) == 1, f'Expected one section tagged {tag}'
+    return source.split(marker, 1)[1].split('\n# ', 1)[0]
+
+
 def guide_files():
     source = (ROOT / 'doc/VersoRunGuide/Authoring.lean').read_text()
-    basic = source.split('tag := "guide-authoring-a-basic-block"', 1)[1].split('\n# ', 1)[0]
+    basic = section(source, 'guide-authoring-basic-block')
     chapter = re.findall(r'^````\n(.*?)^````$', basic, re.M | re.S)
-    assert len(chapter) == 1
+    assert len(chapter) == 1, 'Expected one chapter block in guide-authoring-basic-block'
+    setup = section(source, 'guide-authoring-setup')
     files = {'MyChapter.lean': chapter[0]}
-    for name in ['lean-toolchain', 'lakefile.lean', 'MyResources.lean', 'Main.lean']:
-        blocks = re.findall(r'^`' + re.escape(name) + r'`:\n\n```\n(.*?)^```$', source, re.M | re.S)
-        assert len(blocks) == 1, name
+    for name in EXPECTED_FILES[1:]:
+        blocks = re.findall(r'^`' + re.escape(name) + r'`:\n\n```\n(.*?)^```$', setup, re.M | re.S)
+        assert len(blocks) == 1, f'Expected one {name} block in guide-authoring-setup'
         files[name] = blocks[0]
+    assert tuple(files) == EXPECTED_FILES
     return files
 
 
@@ -99,8 +110,15 @@ try:
                                            arg=form.element_handle(), timeout=60000)
                     assert form.get_attribute('data-state') == 'success', form.inner_text()
                     assert form.locator('.lean-run-output').text_content() == 'Hello, Ada'
+                    form.locator('input').fill('世界 🌍')
+                    expect(form.locator('.lean-run-output')).to_have_text('')
+                    form.locator('[type=submit]').click()
+                    page.wait_for_function('e => ["success", "failed"].includes(e.dataset.state)',
+                                           arg=form.element_handle(), timeout=60000)
+                    assert form.get_attribute('data-state') == 'success', form.inner_text()
+                    assert form.locator('.lean-run-output').text_content() == 'Hello, 世界 🌍'
                     page.screenshot(path=str(output / (label + '.png')), full_page=True)
-                    record(label + ': copied site runs the guide greeting in a real worker')
+                    record(label + ': copied site runs preset and edited guide greetings in a real worker')
                 assert not errors, errors
                 browser.close()
         finally:

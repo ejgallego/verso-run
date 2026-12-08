@@ -121,8 +121,10 @@ for path, page in parsed.items():
 record('all generated local navigation and declaration links resolve to files and real anchors')
 
 served = output / 'served'
+if served.exists():
+    shutil.rmtree(served)
 for prefix in ['root/api', 'nested/docs/api']:
-    shutil.copytree(site, served / prefix, dirs_exist_ok=True)
+    shutil.copytree(site, served / prefix)
 with serve_directory(served) as base, sync_playwright() as playwright:
     browser = playwright.chromium.launch(headless=True, executable_path=shutil.which('google-chrome'))
     page = browser.new_page()
@@ -174,7 +176,7 @@ with serve_directory(served) as base, sync_playwright() as playwright:
             selection.removeAllRanges();
             selection.addRange(range);
         }''')
-        page.keyboard.press('Control+C')
+        page.keyboard.press('ControlOrMeta+C')
         assert page.evaluate('navigator.clipboard.readText()').strip() == error_example
         page.evaluate('getSelection().removeAllRanges()')
         record(prefix + ': copying the checked error example preserves the exact Lean source')

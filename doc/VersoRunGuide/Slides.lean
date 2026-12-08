@@ -1,7 +1,6 @@
 module
-public import VersoLeanRun
-open Verso Genre Manual InlineLean VersoLeanRun
-set_option compiler.postponeCompile false
+public import VersoManual
+open Verso Genre Manual
 
 #doc (Manual) "Runnable slide presentations" =>
 
@@ -41,7 +40,7 @@ accessible. Reveal's scroll view retains its usual navigation.
 
 Shared functions can be imported and selected with `leanRun`, displaying a
 reference such as `#check MyExamples.greet`. See
-{ref "guide-authoring-reuse-a-function-from-an-imported-module"}[reusing an imported function]
+{ref "guide-authoring-imported-functions"}[reusing an imported function]
 for a complete code example, then {ref "guide-slides-publish-a-deck"}[publish the deck].
 
 # Deck publication
@@ -88,7 +87,7 @@ disclosure panel.
 Without JavaScript, the deck becomes a readable static document with visible
 source and disabled controls. Slides has no TeX backend here.
 
-Slides supports the same {ref "guide-authoring-the-result-type-chooses-the-display"}[function types and controls]
+Slides supports the same {ref "guide-authoring-result-types"}[function types and controls]
 as Manual. `+multiline` gives String inputs a textarea; Enter adds a newline
 without changing slides, and Ctrl+Enter or ⌘+Enter runs the example. `Html` results
 appear in an isolated preview; String results remain text. No `output` argument
@@ -116,7 +115,7 @@ public def MyExamples.greet (name : String) : String :=
 that region. Verso checks that the displayed code matches the source and suggests
 a replacement when it does not. Anchored proof states can be hidden with
 `-showProofStates`; definition links follow native Slides policy. See
-{ref "guide-authoring-run-an-anchored-example-from-an-imported-module"}[anchor authoring].
+{ref "guide-authoring-source-quotations"}[anchor authoring].
 
 # Compatibility and demo
 %%%
@@ -133,5 +132,5 @@ and links all three genres from the landing page. The demo uses shared functions
 to show exact numbers, Unicode greetings, HTML results, and Stop behavior.
 
 Run functions can also return recorded or live views; see
-{ref "guide-authoring-present-a-sequence-of-states"}[sequences] and
-{ref "guide-authoring-run-an-automaton-continuously"}[automata].
+{ref "guide-authoring-sequences"}[sequences] and
+{ref "guide-authoring-automata"}[automata].

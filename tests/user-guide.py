@@ -32,9 +32,11 @@ else:
     command(['python3', 'scripts/build-user-guide.py'], 'generate')
     command(['python3', 'scripts/build-api-reference.py'], 'reference')
     site = output / 'site'
+    if site.exists():
+        shutil.rmtree(site)
     for source, target in [(ROOT / '_out/guide/html-multi', site / 'guide'),
                            (ROOT / '.lake/build/literate-html', site / 'api')]:
-        shutil.copytree(source, target, dirs_exist_ok=True)
+        shutil.copytree(source, target)
 
 guide = site / 'guide'
 expected = {'index.html', 'find/index.html', 'search/index.html', *[
@@ -82,8 +84,10 @@ for path, page in parsed.items():
 record('guide and API navigation links resolve across both sites, including section and declaration anchors')
 
 served = output / 'served'
+if served.exists():
+    shutil.rmtree(served)
 for prefix in ['root', 'nested/prefix']:
-    shutil.copytree(site, served / prefix, dirs_exist_ok=True)
+    shutil.copytree(site, served / prefix)
 with serve_directory(served) as base, sync_playwright() as p:
     browser = p.chromium.launch(headless=True, executable_path=shutil.which('google-chrome'))
     page = browser.new_page()
@@ -111,21 +115,19 @@ with serve_directory(served) as base, sync_playwright() as p:
                 preview = form.frame_locator('iframe')
                 assert preview.locator('h2').inner_text() == 'Hello, <b>& Ada!'
                 assert preview.locator('b').count() == 0
-            if form.locator('.lean-run-stop').is_enabled():
-                form.locator('.lean-run-stop').click()
         # Follow both sides of the guide/reference boundary after relocation.
         page.get_by_role('link', name='Live automata reference', exact=True).click()
         page.wait_for_url(base + prefix + '/api/VersoLeanRun/Automaton/')
         page.get_by_role('link', name="authoring guide's playback table", exact=True).click()
-        page.wait_for_url(home + 'authoring/#guide-authoring-run-an-automaton-continuously')
-        assert page.locator('[id="guide-authoring-run-an-automaton-continuously"]').is_visible()
+        page.wait_for_url(home + 'authoring/#guide-authoring-automata')
+        assert page.locator('[id="guide-authoring-automata"]').is_visible()
         search = page.get_by_role('searchbox', name='Search', exact=True)
         page.wait_for_load_state('networkidle')
         search.press_sequentially('Project setup and publication')
         result = page.locator('#cb1-listbox').get_by_role('option').filter(has_text='Project setup and publication').first
         result.click()
-        page.wait_for_url('**/*guide-authoring-publishing-the-document*')
-        page.wait_for_function('document.getElementById("guide-authoring-publishing-the-document") !== null')
+        page.wait_for_url('**/*guide-authoring-setup*')
+        page.wait_for_function('document.getElementById("guide-authoring-setup") !== null')
         for chapter in ['authoring', 'blog', 'slides', 'hosting', 'troubleshooting']:
             page.goto(home + chapter + '/')
             for width in [1280, 390]:

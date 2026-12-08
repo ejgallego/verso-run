@@ -125,7 +125,7 @@ number and the current state. This example labels each step and reports an error
 once the value exceeds 100:
 
 ```lean
-open VersoLeanRun
+open Lean VersoLeanRun
 
 public def watched (seed : Nat) : AutomatonView :=
   (counter seed).observe fun index state =>
@@ -158,7 +158,7 @@ data; cyclic replay retains its recording. Each run starts from the model's
 initial state and advances independently of other copies, with no fixed step
 limit.
 
-The [authoring guide's playback table](../guide/authoring/#guide-authoring-run-an-automaton-continuously)
+The [authoring guide's playback table](../guide/authoring/#guide-authoring-automata)
 describes Run, Play, Pause, Stop, input edits, and Restart, including what happens
 when a tab is hidden or the example is left.
 -/

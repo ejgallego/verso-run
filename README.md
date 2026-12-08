@@ -61,11 +61,14 @@ The guide covers authoring, imported functions, HTML results, sequences and
 automata, genre setup, hosting, and troubleshooting. Lean examples remain
 readable without JavaScript; Manual also retains TeX output.
 
-To start a document of your own, copy the [Manual starter](examples/manual-starter/README.md)
-and follow its version-pinned instructions. It currently uses Lean 4.35 and an
-earlier verso-run API, including `Verso.Output.Html`. Its
+To start a new document, follow the
+[Authoring guide](https://ejgallego.github.io/verso-run/guide/authoring/#guide-authoring-setup)
+(or the local guide above) for the current project setup and publication steps.
+The separate [Manual starter](examples/manual-starter/README.md) remains as an
+older pinned Lean 4.35 baseline with an earlier API (`Verso.Output.Html`); follow
+its README and
 [version-specific authoring guide](https://github.com/ejgallego/verso-run/blob/f2a1491257b8ad0c71b0468abf909c6dcfda9459/docs/authoring.md)
-applies to that project; the guide and API reference here describe the current checkout.
+when using that project.
 
 ## Contributing
 

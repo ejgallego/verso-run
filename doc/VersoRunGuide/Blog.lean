@@ -1,7 +1,6 @@
 module
-public import VersoLeanRun
-open Verso Genre Manual InlineLean VersoLeanRun
-set_option compiler.postponeCompile false
+public import VersoManual
+open Verso Genre Manual
 
 #doc (Manual) "Runnable Blog pages and posts" =>
 
@@ -40,7 +39,7 @@ A runnable function must be defined in the document or imported from a module.
 
 Shared functions can be imported and selected with `leanRun`, displaying a
 reference such as `#check MyExamples.greet`. See
-{ref "guide-authoring-reuse-a-function-from-an-imported-module"}[reusing an imported function]
+{ref "guide-authoring-imported-functions"}[reusing an imported function]
 for a complete code example, then {ref "guide-blog-publish-a-site"}[publish the site].
 
 # Site publication
@@ -67,7 +66,7 @@ def main : IO UInt32 := do
   VersoLeanRun.Blog.blogMain Theme.default mySite resources (destination := "_site")
 ```
 
-`blogMain` takes a Blog `Site`, a theme, a complete `ResourceSet`, and a destination.
+`blogMain` takes a theme, a Blog `Site`, a complete `ResourceSet`, and a destination.
 Optional arguments control draft visibility, components, and link targets.
 Resource sets with different runtime identities cannot be combined. The wrapper
 validates the resources before generating the site, then writes its execution
@@ -83,7 +82,7 @@ Blog has no TeX backend.
 tag := "guide-blog-html-and-interaction"
 %%%
 
-Blog supports the same {ref "guide-authoring-the-result-type-chooses-the-display"}[function types and controls]
+Blog supports the same {ref "guide-authoring-result-types"}[function types and controls]
 as Manual. `+multiline` gives String inputs a textarea; Enter adds a newline,
 and Ctrl+Enter or ⌘+Enter runs the example. `Html` results appear in an isolated
 preview, while String results remain plain text. No `output` argument or VIR
@@ -115,7 +114,7 @@ match. The function named by `entry` must be defined within that region. Verso's
 usual highlighting, proof states, and hover information remain available.
 If the quotation no longer matches the source, Verso reports an error and
 suggests a replacement. See
-{ref "guide-authoring-run-an-anchored-example-from-an-imported-module"}[anchor authoring].
+{ref "guide-authoring-source-quotations"}[anchor authoring].
 
 # Repository demo
 %%%
@@ -129,5 +128,5 @@ under `blog/`, Slides lives under `slides/`, and existing Manual chapter URLs
 remain available. The landing links to runnable examples in all three genres.
 
 Run functions can also return recorded or live views; see
-{ref "guide-authoring-present-a-sequence-of-states"}[sequences] and
-{ref "guide-authoring-run-an-automaton-continuously"}[automata].
+{ref "guide-authoring-sequences"}[sequences] and
+{ref "guide-authoring-automata"}[automata].

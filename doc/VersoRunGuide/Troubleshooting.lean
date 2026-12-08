@@ -1,7 +1,6 @@
 module
-public import VersoLeanRun
-open Verso Genre Manual InlineLean VersoLeanRun
-set_option compiler.postponeCompile false
+public import VersoManual
+open Verso Genre Manual
 
 #doc (Manual) "When an example cannot run" =>
 
@@ -110,7 +109,7 @@ Add the document's module resource facet (for example,
 `` `+MyChapter:virResourcePack ``) to the asset library's `needs`, and embed with
 `include_vir_assets (modules := #[Module])`. Pass the complete returned
 `ResourceSet` to the publisher for the document's genre:
-{ref "guide-authoring-publishing-the-document"}[`publish` for Manual],
+{ref "guide-authoring-setup"}[`publish` for Manual],
 {ref "guide-blog-publish-a-site"}[`blogMain` for Blog], or
 {ref "guide-slides-publish-a-deck"}[`slidesMain` for Slides].
 Publication reports the declaration,
@@ -123,7 +122,7 @@ including wrappers for imported functions. The source modules supply the compile
 dependencies. Before calling Lean, the browser checks that the published program
 contains the selected function with the expected signature. A missing function
 or a signature mismatch is reported during program validation.
-The [starter](https://github.com/ejgallego/verso-run/blob/main/examples/manual-starter/README.md) shows complete wiring.
+See {ref "guide-authoring-setup"}[Project setup and publication] for complete project wiring.
 
 If native registration fails, no new `publication.json` is accepted. An existing
 output directory keeps its last successful publication plan.

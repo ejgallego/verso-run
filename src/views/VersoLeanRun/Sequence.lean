@@ -120,8 +120,9 @@ Sequences also support the standard {name}`Functor` notation {lit}`<$>` used by
 {lit}`doubled` above. The new sequence contains 0, 2, 4, 6, and 8, with the
 original labels and error messages. Mapping does not run the computation again.
 
-{lit}`Sequence.cycleView` replays the recorded frames continuously, returning
-to the first after the last. The Live automata page describes this helper.
+[Sequence.cycleView](VersoLeanRun/Automaton/#VersoLeanRun___Sequence___cycleView)
+replays the recorded frames continuously, returning to the first after the last.
+The [Live automata](VersoLeanRun/Automaton/) page describes this helper.
 
 ## Sequence length
 
@@ -148,7 +149,7 @@ message when the input cannot produce a recording:
 ```lean
 open VersoLeanRun
 
-def invalidInput : SequenceView :=
+public def invalidInput : SequenceView :=
   SequenceView.error "The input could not be parsed."
 ```
 

@@ -1,7 +1,8 @@
 # Contributing to verso-run
 
 Start with the [README](README.md) to run the demo and the
-[author starter](examples/manual-starter/README.md) to build a document of your own.
+[authoring guide](https://ejgallego.github.io/verso-run/guide/authoring/)
+(`doc/VersoRunGuide/Authoring.lean`) to set up a new document.
 Repository-specific constraints are in [AGENTS.md](AGENTS.md).
 
 ## Development lanes

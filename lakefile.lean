@@ -86,6 +86,7 @@ lean_lib VersoRunGuideResources where
 lean_exe «verso-run-guide» where
   srcDir := "doc"
   root := `GuideMain
+  needs := #[leanRunWeb]
 
 lean_lib LeanRunGateProgram where
   srcDir := "demo/chapters"

@@ -58,16 +58,16 @@ heading. For example, a simulation can label its board with a generation number.
 Here the value is simply a number:
 
 ```lean
-open VersoLeanRun Lean
+open VersoLeanRun
 
-def snapshot (generation : Nat) (value : Nat) : Frame Nat :=
+public def snapshot (generation : Nat) (value : Nat) : Frame Nat :=
   { label := s!"Generation {generation}"
     content := value }
 ```
 
-The {lit}`content` field has the type you choose: {lit}`Nat` in this example.
+The {lit}`content` field holds the chosen state type: {lit}`Nat` in this example.
 A displayed frame has type {lit}`Frame Html`; its content can include SVG elements.
-If you omit the type argument, {lit}`Frame` means {lit}`Frame Html`.
+Omitting the type argument makes {lit}`Frame` default to {lit}`Frame Html`.
 
 ## Errors
 
@@ -87,7 +87,9 @@ running the compiled program are reported separately by verso-run.
 the label and error message. Here the number becomes displayed text:
 
 ```lean
-def displayedSnapshot (generation value : Nat) : Frame :=
+open VersoLeanRun
+
+public def displayedSnapshot (generation value : Nat) : Frame :=
   (snapshot generation value).map fun n => Lean.Html.text s!"Value: {n}"
 ```
 
