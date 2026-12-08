@@ -168,6 +168,12 @@ other states need a `ToString` instance and appear as escaped text. The model ty
 must be fixed, rather than depend on the input value. Use `.view render` for a
 custom HTML or SVG display, including model types without `ToString`.
 
+Document extensions can also display other concrete, unparameterized Lean result
+types through the same `leanRun` controls by adding a `CustomResult` instance and
+registering a `ResultPresenter` in the native publisher. See the
+[Custom results reference](../api/VersoLeanRun/Result/) for the marker and
+extension contract.
+
 Text results are limited to 65,536 UTF-16 code units. In HTML and frame results,
 the strings share that limit, including labels, content, and errors.
 Structured results also have node and depth limits; see

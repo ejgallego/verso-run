@@ -171,18 +171,29 @@ await test("Automaton advance reuses the worker; Stop settles held work and igno
   assert.equal(await next, "next"); assert.equal(workers.length, 2);
   h.dispose();
 });
-await test("Custom result registration supplies worker and renderer modules; missing or malformed registration creates no worker", async () => {
+await test("Custom result registration supplies renderer and optional worker modules via callback meta; missing or malformed registration creates no worker", async () => {
   const experiment = {...description, form: customForm};
   const first = await fixture({experiment});
-  const h = first.host(), pending = h.invoke("input");
-  assert.equal(h.resultRendererUrl, null);
+  let receivedMeta = null;
+  const h = first.host((state, _value, meta) => { if (state === "success") receivedMeta = meta; }), pending = h.invoke("input");
   first.requests[0].reply({...plan, resultPresenters:{"Fixture.Packet":{
     workerModule:"lean-run/packet/normalize.js", rendererModule:"lean-run/packet/render.js"}}});
   assert.equal(await promptly(pending), "input");
   assert.match(first.workers[0].messages[0].publication.resultModule, /lean-run\/packet\/normalize.js$/);
-  assert.match(h.resultRendererUrl, /lean-run\/packet\/render.js$/);
+  assert.match(receivedMeta?.rendererUrl ?? "", /lean-run\/packet\/render.js$/);
   assert.deepEqual(first.workers[0].messages[0].publication.expectedExport, signature);
   h.dispose();
+  // Optional workerModule omitted: succeeds with no resultModule and delivers rendererUrl in callback meta.
+  const rendererOnly = await fixture({experiment});
+  let roMeta = null;
+  const hRo = rendererOnly.host((state, _value, meta) => { if (state === "success") roMeta = meta; });
+  const roPending = hRo.invoke("input");
+  rendererOnly.requests[0].reply({...plan, resultPresenters:{"Fixture.Packet":{
+    rendererModule:"lean-run/packet/render.js"}}});
+  assert.equal(await promptly(roPending), "input");
+  assert.equal(rendererOnly.workers[0].messages[0].publication.resultModule, undefined);
+  assert.match(roMeta?.rendererUrl ?? "", /lean-run\/packet\/render.js$/);
+  hRo.dispose();
   const missing = await fixture({experiment});
   const no = missing.host(), failed = outcome(no.invoke("input"));
   missing.requests[0].reply();
@@ -193,8 +204,8 @@ await test("Custom result registration supplies worker and renderer modules; mis
     null,
     {},
     { workerModule: "lean-run/packet/normalize.js" },
-    { rendererModule: "lean-run/packet/render.js" },
     { workerModule: "", rendererModule: "lean-run/packet/render.js" },
+    { workerModule: 42, rendererModule: "lean-run/packet/render.js" },
     { workerModule: "lean-run/packet/normalize.js", rendererModule: 42 },
   ]) {
     const bad = await fixture({experiment});

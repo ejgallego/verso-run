@@ -46,6 +46,13 @@ export class ViewHost {
     this.commit = null;
     this.controller = null;
   }
+  get hasValue() { return this.program !== null; }
+  get shown() { return this.program !== null && !this.element.hidden; }
+  get paused() { return false; }
+  get stoppable() { return false; }
+  pause() {}
+  resume() { return Promise.resolve(false); }
+  dispose() { this.clear(); }
   clear() {
     ++this.generation;
     this.controller?.abort();

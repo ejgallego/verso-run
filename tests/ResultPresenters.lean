@@ -17,6 +17,9 @@ def packetUInt64 (input : UInt64) : Packet := ⟨toString input, ⟨#[]⟩⟩
 structure Secondary where
   count : Nat
 instance : CustomResult Secondary := ⟨⟩
+
+structure Unmarked where
+  count : Nat
 end PresenterFixture
 
 private def result : ResultType := resultType% PresenterFixture.Packet
@@ -24,25 +27,41 @@ private def secondaryResult : ResultType := resultType% PresenterFixture.Seconda
 private def file (path : String) (contents : String := "") : File := ⟨path, contents.toUTF8⟩
 private def presenter : ResultPresenter := {
   resultType := result
-  workerModule := file "lean-run/packet/normalize.js" "export function normalizeResult(v){return {result:v}}"
+  workerModule := some (file "lean-run/packet/normalize.js" "export function normalizeResult(v){return {result:v}}")
   rendererModule := file "lean-run/packet/render.js" "export function mount(){}"
+}
+private def rendererOnly : ResultPresenter := {
+  resultType := secondaryResult
+  rendererModule := file "lean-run/secondary/render.js" "export function mount(){}"
 }
 
 #eval show IO Unit from do
   unless result.name == "PresenterFixture.Packet" do throw <| IO.userError "Wrong type key"
-  for scalar in #[ScalarKind.string, .nat, .bool, .uint64] do
+  for scalar in ScalarKind.all do
     let contract ← IO.ofExcept <| result.expectedExport scalar
     unless (← IO.ofExcept <| contract.getObjValAs? String "effect") == "pure" do
       throw <| IO.userError s!"Expected a pure call for {repr scalar}"
   let (files, registry) ← IO.ofExcept <| ResultPresenter.inventory #[presenter] #[]
   unless files.size == 2 do throw <| IO.userError "Missing presenter assets"
-  discard <| IO.ofExcept <| registry.getObjVal? result.name
+  let entry ← IO.ofExcept <| registry.getObjVal? result.name
+  discard <| IO.ofExcept <| entry.getObjValAs? String "workerModule"
+  discard <| IO.ofExcept <| entry.getObjValAs? String "rendererModule"
+
+  -- Optional workerModule: omits workerModule in publication.json and emits only renderer assets.
+  let (roFiles, roRegistry) ← IO.ofExcept <| ResultPresenter.inventory #[rendererOnly] #[]
+  unless roFiles.size == 1 do
+    throw <| IO.userError s!"Expected 1 asset for renderer-only presenter, got {roFiles.size}"
+  let roEntry ← IO.ofExcept <| roRegistry.getObjVal? secondaryResult.name
+  discard <| IO.ofExcept <| roEntry.getObjValAs? String "rendererModule"
+  match roEntry.getObjVal? "workerModule" with
+  | .ok _ => throw <| IO.userError "Renderer-only presenter must omit workerModule"
+  | .error _ => pure ()
 
   -- Identical (path, bytes) deduplicates within one presenter and across presenters.
   let shared := file "lean-run/packet/shared.js" "export const shared = 1;"
   let singleFile : ResultPresenter := {
     resultType := result
-    workerModule := shared
+    workerModule := some shared
     rendererModule := shared
   }
   let (dedupSingle, _) ← IO.ofExcept <| ResultPresenter.inventory #[singleFile] #[]
@@ -50,7 +69,7 @@ private def presenter : ResultPresenter := {
     throw <| IO.userError s!"Expected single-file presenter deduplication, got {dedupSingle.size}"
   let secondPresenter : ResultPresenter := {
     resultType := secondaryResult
-    workerModule := file "lean-run/secondary/normalize.js" "export function normalizeResult(v){return {result:v}}"
+    workerModule := some (file "lean-run/secondary/normalize.js" "export function normalizeResult(v){return {result:v}}")
     rendererModule := file "lean-run/secondary/render.js" "export function mount(){}"
     files := #[shared]
   }
@@ -65,7 +84,8 @@ private def presenter : ResultPresenter := {
     | .ok _ => throw <| IO.userError s!"Expected rejection: {message}"
   reject "Duplicate" #[presenter, presenter]
   for path in #["../escape", "lean-run/../escape", "lean-run//empty", "lean-run/a?x", "outside.js"] do
-    reject "Unsafe" #[{ presenter with workerModule := file path }]
+    reject "Unsafe" #[{ presenter with workerModule := some (file path) }]
+    reject "Unsafe" #[{ rendererOnly with rendererModule := file path }]
   reject "Colliding" #[{ presenter with files := #[file "lean-run/packet/normalize.js" "different bytes"] }]
   for path in #["lean-run/PACKET/RENDER.js", "lean-run/packet", "lean-run/packet/render.js/child"] do
     reject "Colliding" #[{ presenter with files := #[file path] }]
@@ -106,10 +126,17 @@ private def presenter : ResultPresenter := {
   match reg.getObjVal? secondaryResult.name with
   | .ok _ => throw <| IO.userError "Unused presenter should not be emitted in resultPresenters"
   | .error _ => pure ()
-  unless published.files.any (·.path == presenter.workerModule.path) do
+  unless published.files.any (·.path == "lean-run/packet/normalize.js") do
     throw <| IO.userError "Referenced presenter asset missing from publication files"
-  if published.files.any (·.path == secondPresenter.workerModule.path) then
+  if published.files.any (·.path == "lean-run/secondary/normalize.js") then
     throw <| IO.userError "Unused presenter asset should not be emitted in publication files"
+  -- Invalid unused presenter is still rejected upfront in the single validation pass.
+  match preparePublication #[customExperiment] VersoLeanRunPresenterResources.resources
+      (presenters := #[presenter, { secondPresenter with files := #[file "outside.js"] }]) with
+  | .ok _ => throw <| IO.userError "Expected upfront rejection of invalid unused presenter"
+  | .error error =>
+    unless (error.splitOn "Unsafe").length > 1 do
+      throw <| IO.userError s!"Unexpected upfront validation error: {error}"
   for stock in #["lean-run/publication.json", "lean-run/renderer.js", "lean-run/slides.js"] do
     match preparePublication #[] VersoLeanRunPresenterResources.resources
         (presenters := #[{ presenter with files := #[file stock] }]) with
@@ -117,7 +144,7 @@ private def presenter : ResultPresenter := {
     | .error error =>
       unless (error.splitOn "Colliding").length > 1 do
         throw <| IO.userError s!"Unexpected collision error for {stock}: {error}"
-  IO.println "PASS typed presenter contracts, inventory, publication filtering and metadata"
+  IO.println "PASS typed presenter contracts, optional workerModule, inventory, publication filtering and metadata"
 
 run_cmd Lean.Elab.Command.liftTermElabM do
   for (name, scalar) in #[
@@ -134,3 +161,21 @@ run_cmd Lean.Elab.Command.liftTermElabM do
       | throwError "Invalid publication contract for {name}"
     unless classified == published do
       throwError "Publisher contract differs from actual call for {name}"
+
+-- Negative compile-time guards on resultType%.
+run_cmd Lean.Elab.Command.liftTermElabM do
+  let checkReject (label : String) (stx : Term) (needle : String) : Elab.Term.TermElabM Unit := do
+    let failed ← try
+      discard <| Elab.Term.withoutErrToSorry <| Elab.Term.elabTerm stx (some (mkConst ``ResultType))
+      pure none
+    catch e =>
+      pure (some (← e.toMessageData.toString))
+    match failed with
+    | none => throwError "Expected resultType% to reject {label}"
+    | some msg =>
+      unless (msg.splitOn needle).length > 1 do
+        throwError "Unexpected resultType% rejection for {label}: {msg}"
+  checkReject "built-in scalar Nat" (← `(resultType% Nat)) "built-in Lean Run display"
+  checkReject "built-in view Lean.Html" (← `(resultType% Lean.Html)) "built-in Lean Run display"
+  checkReject "unmarked struct" (← `(resultType% PresenterFixture.Unmarked)) "CustomResult instance"
+  checkReject "parameterized type" (← `(resultType% Option)) "concrete, unparameterized"

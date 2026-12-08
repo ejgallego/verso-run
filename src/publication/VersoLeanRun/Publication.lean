@@ -11,23 +11,14 @@ public import Std.Data.TreeMap.Basic
 public import Vir.Resources
 public import Vir.Compiler.Interface.Encode
 public import VersoLeanRun.Views
-public meta import Vir.Compiler.Interface.Classify.Signature
-public meta import Vir.Compiler.Interface.Encode
-public meta import Lean.Elab.Term
 public import VersoLeanRunPresenterResources
 public section
 open Vir.Resources
 namespace VersoLeanRun
 
-open Lean Elab Term in
-elab "renderedCallableExpected%" input:ident result:ident : term => do
-  let input ← resolveGlobalConstNoOverload input
-  let result ← resolveGlobalConstNoOverload result
-  let type := mkForall `input .default (mkConst input) (mkConst result)
-  let signature ← match ← Vir.Interface.analyzeExportInterface type with
-    | .ok signature => pure signature
-    | .error error => throwError "Cannot classify the rendered callable: {error.toMessageData}"
-  return mkStrLit signature.toExpectedSignatureJson
+private def htmlSignatures : ScalarSignatures := builtinResultSignatures% Lean.Html
+private def sequenceSignatures : ScalarSignatures := builtinResultSignatures% SequenceView
+private def automatonSignatures : ScalarSignatures := builtinResultSignatures% AutomatonView
 
 /-- Complete validated inventory, ready for a genre's output or asset planner. -/
 structure Publication where
@@ -48,15 +39,17 @@ def combineResources (resources additional : ResourceSet) : Except String Resour
     throw s!"RUNTIME_CONTENT_ID_CONFLICT: cannot combine resource sets with runtimes {resources.runtime.contentId} and {additional.runtime.contentId}"
   return { resources with programs := resources.programs ++ additional.programs }
 
-/-- Encode the admitted input/result pair through VIR, independently of the
-program bundle. Structured results use the compiled payload layout. -/
-def FormKind.expectedExport (form : FormKind)
-    (presenters : Array ResultPresenter := #[]) : Except String Lean.Json := do
+private inductive ExportContractError where
+  | missingPresenter (name : String)
+  | invalidSignature (detail : String)
+
+private def FormKind.expectedExportContract (form : FormKind)
+    (presenters : Array ResultPresenter := #[]) : Except ExportContractError Lean.Json := do
   match form.presentation with
   | .custom name =>
-    let some presenter := presenters.find? (fun presenter => presenter.resultType.name == name)
-      | throw s!"No registered result presenter for type '{name}'"
-    presenter.resultType.expectedExport form.scalar
+    let some presenter := presenters.find? (·.resultType.name == name)
+      | throw (.missingPresenter name)
+    (presenter.resultType.expectedExport form.scalar).mapError .invalidSignature
   | .text =>
     let type : Vir.Interface.InterfaceType := match form.scalar with
       | .string => .string
@@ -65,22 +58,18 @@ def FormKind.expectedExport (form : FormKind)
       | .uint64 => .uint64
     let signature : Vir.Interface.ClassifiedSignature := {
       args := #[{ name := "input", type }], result := type, effect := .pure }
-    Lean.Json.parse signature.toExpectedSignatureJson
-  | .html => Lean.Json.parse <| match form.scalar with
-    | .string => (renderedCallableExpected% String Lean.Html)
-    | .nat => (renderedCallableExpected% Nat Lean.Html)
-    | .bool => (renderedCallableExpected% Bool Lean.Html)
-    | .uint64 => (renderedCallableExpected% UInt64 Lean.Html)
-  | .sequence => Lean.Json.parse <| match form.scalar with
-    | .string => (renderedCallableExpected% String SequenceView)
-    | .nat => (renderedCallableExpected% Nat SequenceView)
-    | .bool => (renderedCallableExpected% Bool SequenceView)
-    | .uint64 => (renderedCallableExpected% UInt64 SequenceView)
-  | .automaton => Lean.Json.parse <| match form.scalar with
-    | .string => (renderedCallableExpected% String AutomatonView)
-    | .nat => (renderedCallableExpected% Nat AutomatonView)
-    | .bool => (renderedCallableExpected% Bool AutomatonView)
-    | .uint64 => (renderedCallableExpected% UInt64 AutomatonView)
+    (Lean.Json.parse signature.toExpectedSignatureJson).mapError .invalidSignature
+  | .html => (htmlSignatures.expectedExport form.scalar).mapError .invalidSignature
+  | .sequence => (sequenceSignatures.expectedExport form.scalar).mapError .invalidSignature
+  | .automaton => (automatonSignatures.expectedExport form.scalar).mapError .invalidSignature
+
+/-- Encode the admitted input/result pair through VIR, independently of the
+program bundle. Structured results use the compiled payload layout. -/
+def FormKind.expectedExport (form : FormKind)
+    (presenters : Array ResultPresenter := #[]) : Except String Lean.Json :=
+  (form.expectedExportContract presenters).mapError fun
+    | .missingPresenter name => s!"No registered result presenter for type '{name}'"
+    | .invalidSignature detail => detail
 
 private structure RegisteredBinding where
   source : Experiment
@@ -127,15 +116,11 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
     -- Preserve the original index-to-manifest mapping for identical repetitions.
     let some i := programs.findIdx? (fun bundle => bundle.descriptor.logicalId == producer)
       | throw s!"{provenance}: no published program bundle for {experiment.declaration} (producer module {producer}). Add +Module:virResourcePack to the asset library needs, embed with include_vir_assets (modules := #[Module]), and supply its ResourceSet to VersoLeanRun.publish."
-    let signature ← match experiment.form.presentation with
-      | .custom name =>
-        let some presenter := presenters.find? (·.resultType.name == name)
-          | throw s!"{provenance}: no registered result presenter for {experiment.declaration} (result type '{name}'). Register a ResultPresenter for {name} in the publisher's presenters array."
-        (presenter.resultType.expectedExport experiment.form.scalar).mapError fun error =>
-          s!"{provenance}: invalid compiled VIR signature: {error}"
-      | _ =>
-        (experiment.form.expectedExport presenters).mapError fun error =>
-          s!"{provenance}: invalid compiled VIR signature: {error}"
+    let signature ← (experiment.form.expectedExportContract presenters).mapError fun
+      | .missingPresenter name =>
+        s!"{provenance}: no registered result presenter for {experiment.declaration} (result type '{name}'). Register a ResultPresenter for {name} in the publisher's presenters array."
+      | .invalidSignature detail =>
+        s!"{provenance}: invalid compiled VIR signature: {detail}"
     let binding := Lean.Json.mkObj [
       ("manifest", .str site.programManifests[i]!),
       ("expectedExport", signature)]
@@ -183,14 +168,12 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
     files := files.push { path := "lean-run/" ++ name, bytes := contents.toUTF8 }
   let reserved := #["publication.json", "bootstrap.js", "console.css", "slides.js", "slides.css"]
     |>.map (fun name => ({ path := "lean-run/" ++ name, bytes := ⟨#[]⟩ } : File))
-  -- Validate every registered presenter up front, then emit only those referenced by this document.
-  let _ ← ResultPresenter.inventory presenters (files ++ reserved)
   let usedCustom : Array String := rendered.filterMap (·.form.customResult?)
-  let activePresenters := presenters.filter fun presenter => usedCustom.contains presenter.resultType.name
-  let (inventory, registry) ← ResultPresenter.inventory activePresenters (files ++ reserved)
+  let (inventory, registry) ← ResultPresenter.inventory presenters (files ++ reserved)
+    (activeNames := some usedCustom)
   -- Genre adapters supply their reserved assets; they are not empty output files.
   files := inventory.filter fun file => !(reserved.any (·.path == file.path))
-  if !activePresenters.isEmpty then fields := fields ++ [("resultPresenters", registry)]
+  if !usedCustom.isEmpty then fields := fields ++ [("resultPresenters", registry)]
   let plan := Lean.Json.mkObj fields
   files := files.push { path := "lean-run/publication.json", bytes := plan.compress.toUTF8 }
   return { files, plan }

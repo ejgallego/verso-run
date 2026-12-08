@@ -29,4 +29,15 @@ def packet (seed : UInt64) : Packet :=
 def textPacket (text : String) : Packet :=
   { label := text, bytes := ⟨#[text.length.toUInt8, 0]⟩ }
 
+structure BarChart where
+  title : String
+  bars : ByteArray
+
+instance : CustomResult BarChart := ⟨⟩
+
+def barChart (count : Nat) : BarChart :=
+  let clamped := min count 8
+  { title := s!"Bars ({clamped})",
+    bars := ⟨Array.ofFn (n := clamped) fun i => ((i.1 + 1) * 10).toUInt8⟩ }
+
 end Consumer

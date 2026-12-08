@@ -44,3 +44,7 @@ The model, document, carrier, and publisher belong to this project.
 ```leanRun (entry := Consumer.textPacket) +multiline (input := "initial text")
 #check Consumer.textPacket
 ```
+
+```leanRun (entry := Consumer.barChart) (input := "3")
+#check Consumer.barChart
+```

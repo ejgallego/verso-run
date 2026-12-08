@@ -1,7 +1,7 @@
 // One worker owns one VIR program. Terminating this worker cancels synchronous calls.
 import { decodeInput, formatPublishedResult, scalarKind, presentationKind, sameForm } from "./contract.js";
 import { formatError } from "./lifetime.js";
-import { normalizeResult } from "./result.js";
+import { normalizeResult, defaultNormalizeResult } from "./result.js";
 let program = null;
 let description = null;
 let creating = null;
@@ -57,9 +57,10 @@ onmessage = async ({ data }) => {
       }
     }
     if (presentationKind(description.form) === "custom") {
-      if (!resultModule) throw new Error("No published result normalizer");
       normalizing = true;
-      const packet = await normalizeResult(resultModule, result, description);
+      const packet = resultModule
+        ? await normalizeResult(resultModule, result, description)
+        : defaultNormalizeResult(result);
       normalizing = false;
       postMessage({ requestId, state: "success", result: packet.result }, packet.transfer);
     } else postMessage({ requestId, state: "success", result: formatPublishedResult(description.form, result) });

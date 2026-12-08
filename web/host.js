@@ -44,7 +44,6 @@ export class ExperimentHost {
     this.generation = 0;
     this.request = 0;
     this.pending = null;
-    this.resultRendererUrl = null;
     this.disposed = false;
   }
   async invoke(input) {
@@ -66,7 +65,7 @@ export class ExperimentHost {
     let resolve, reject;
     const promise = new Promise((ok, fail) => { resolve = ok; reject = fail; });
     const acquisition = acquirePublication();
-    this.pending = { requestId, operation, resolve, reject, release: acquisition.release };
+    this.pending = { requestId, operation, resolve, reject, release: acquisition.release, rendererUrl: null };
     this.onState(operation === "advance" ? "advancing" : "loading");
     void (async () => {
       try {
@@ -85,14 +84,13 @@ export class ExperimentHost {
             throw new Error(`No registered result presenter for type '${key}'`);
           const presenter = plan.resultPresenters[key];
           if (!presenter || typeof presenter !== "object" ||
-              typeof presenter.workerModule !== "string" || !presenter.workerModule.length ||
-              typeof presenter.rendererModule !== "string" || !presenter.rendererModule.length) {
+              typeof presenter.rendererModule !== "string" || !presenter.rendererModule.length ||
+              (presenter.workerModule != null &&
+                (typeof presenter.workerModule !== "string" || !presenter.workerModule.length))) {
             throw new Error(`Malformed result presenter registration for type '${key}'`);
           }
-          publication.resultModule = url(presenter.workerModule);
-          this.resultRendererUrl = url(presenter.rendererModule);
-        } else {
-          this.resultRendererUrl = null;
+          if (presenter.workerModule != null) publication.resultModule = url(presenter.workerModule);
+          this.pending.rendererUrl = url(presenter.rendererModule);
         }
         if (!this.worker) {
           const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
@@ -103,7 +101,7 @@ export class ExperimentHost {
             const pending = this.pending;
             this.pending = null;
             if (data.state === "success") {
-              this.onState("success", data.result);
+              this.onState("success", data.result, pending.rendererUrl ? { rendererUrl: pending.rendererUrl } : null);
               pending.resolve(data.result);
             } else {
               this.worker = null;

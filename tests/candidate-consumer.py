@@ -101,14 +101,18 @@ try:
     plan = json.loads((site / 'lean-run/publication.json').read_text())
     report['publication'] = plan
     bindings = plan['programs']['Consumer.Chapter']
-    assert set(bindings) == {'Consumer.finite', 'Consumer.live', 'Consumer.increment', 'Consumer.packet', 'Consumer.textPacket'}
+    assert set(bindings) == {'Consumer.finite', 'Consumer.live', 'Consumer.increment',
+                             'Consumer.packet', 'Consumer.textPacket', 'Consumer.barChart'}
     assert bindings['Consumer.finite']['expectedExport']['effect'] == 'pure'
     assert bindings['Consumer.live']['expectedExport']['effect'] == 'runtime'
     assert bindings['Consumer.increment']['expectedExport']['effect'] == 'pure'
     assert set(plan['presenters']) == {'sequence', 'automaton'}
-    assert set(plan['resultPresenters']) == {'Consumer.Packet'}
+    assert set(plan['resultPresenters']) == {'Consumer.Packet', 'Consumer.BarChart'}
+    assert 'workerModule' in plan['resultPresenters']['Consumer.Packet']
+    assert 'workerModule' not in plan['resultPresenters']['Consumer.BarChart']
     assert bindings['Consumer.packet']['expectedExport']['effect'] == 'pure'
     assert bindings['Consumer.textPacket']['expectedExport']['effect'] == 'pure'
+    assert bindings['Consumer.barChart']['expectedExport']['effect'] == 'pure'
     vir = project / '.lake/packages/lean_vir'
     runtime = json.loads((site / plan['runtimeManifest']).read_text())
     vir_revision = next(p['rev'] for p in manifest['packages'] if p['name'] == 'lean_vir')
@@ -124,7 +128,8 @@ try:
     for genre in ['blog', 'slides']:
         command(['lake', 'exe', 'consumer-' + genre, str(project / '_out' / genre)], 'generate-' + genre)
         genre_plan = json.loads((project / '_out' / genre / 'lean-run/publication.json').read_text())
-        assert genre_plan['resultPresenters'] == plan['resultPresenters']
+        assert genre_plan['resultPresenters'] == {'Consumer.Packet': plan['resultPresenters']['Consumer.Packet']}
+        assert not (project / '_out' / genre / 'lean-run/chart/render.js').exists()
         report[genre + 'Publication'] = genre_plan
     record('independent Blog and Slides adapters publish the same typed registration through their own resource carriers')
     served = output / 'served'

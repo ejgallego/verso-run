@@ -14,6 +14,9 @@ inductive ScalarKind where
   | string | nat | bool | uint64
   deriving BEq, Repr
 
+def ScalarKind.all : Array ScalarKind :=
+  #[.string, .nat, .bool, .uint64]
+
 inductive StringInputMode where
   | line | multiline
   deriving BEq, Repr

@@ -5,6 +5,7 @@ Author: Emilio J. Gallego Arias
 -/
 module
 public import VersoLeanRun.Model
+public meta import VersoLeanRun.Model
 public import VersoLeanRun.Views
 public import Vir.Resources
 public import Lean.Data.Json.Parser
@@ -14,22 +15,73 @@ public meta import Lean.Elab.Term
 public section
 namespace VersoLeanRun
 
+/-- Compiled VIR call contracts indexed by supported `ScalarKind` inputs. -/
+structure ScalarSignatures where private mk ::
+  entries : Array (ScalarKind × String)
+
+def ScalarSignatures.expectedExport (signatures : ScalarSignatures) (input : ScalarKind) :
+    Except String Lean.Json := do
+  let some (_, raw) := signatures.entries.find? (·.1 == input)
+    | throw s!"Missing compiled VIR signature for scalar input {repr input}"
+  Lean.Json.parse raw
+
 /-- A concrete result type and its independently compiled call contracts.
 Construct with `resultType% My.Result` in the native publisher.
 -/
 structure ResultType where private mk ::
   name : String
-  stringSignature : String
-  natSignature : String
-  boolSignature : String
-  uint64Signature : String
+  signatures : ScalarSignatures
 
 def ResultType.expectedExport (type : ResultType) (input : ScalarKind) : Except String Lean.Json :=
-  Lean.Json.parse <| match input with
-    | .string => type.stringSignature
-    | .nat => type.natSignature
-    | .bool => type.boolSignature
-    | .uint64 => type.uint64Signature
+  type.signatures.expectedExport input
+
+open Lean Elab Term in
+private meta def scalarTypeName : ScalarKind → Name
+  | .string => ``String
+  | .nat => ``Nat
+  | .bool => ``Bool
+  | .uint64 => ``UInt64
+
+open Lean Elab Term in
+private meta def scalarCtorName : ScalarKind → Name
+  | .string => ``ScalarKind.string
+  | .nat => ``ScalarKind.nat
+  | .bool => ``ScalarKind.bool
+  | .uint64 => ``ScalarKind.uint64
+
+open Lean Elab Term in
+private meta def classifyScalarSignatures (ref : Syntax) (result : Expr)
+    (requireCustom : Bool) : TermElabM Expr := do
+  let mut pairExprs : Array Expr := #[]
+  let pairType := mkApp2 (mkConst ``Prod [Level.zero, Level.zero])
+    (mkConst ``ScalarKind) (mkConst ``String)
+  for kind in ScalarKind.all do
+    let signature ← match ← Vir.Interface.analyzeExportInterface
+        (mkForall `input .default (mkConst (scalarTypeName kind)) result) with
+      | .ok signature => pure signature
+      | .error error =>
+        if requireCustom then
+          throwErrorAt ref "Cannot classify result presenter: {error.toMessageData}"
+        else
+          throwErrorAt ref "Cannot classify rendered callable: {error.toMessageData}"
+    if requireCustom then
+      unless signature.effect == .pure do
+        throwErrorAt ref "A result presenter needs a pure result interface"
+      match signature.result with
+      | .structure .. | .customInductive .. => pure ()
+      | _ => throwErrorAt ref "A result presenter needs a concrete structure or inductive result"
+    let pair := mkApp4 (mkConst ``Prod.mk [Level.zero, Level.zero])
+      (mkConst ``ScalarKind) (mkConst ``String)
+      (mkConst (scalarCtorName kind)) (mkStrLit signature.toExpectedSignatureJson)
+    pairExprs := pairExprs.push pair
+  let arrayExpr ← Meta.mkArrayLit pairType pairExprs.toList
+  return mkApp (mkConst ``ScalarSignatures.mk) arrayExpr
+
+open Lean Elab Term in
+/-- Classify scalar calls returning one of the built-in rendered view types. -/
+elab "builtinResultSignatures%" type:ident : term => do
+  let resolved ← resolveGlobalConstNoOverload type
+  classifyScalarSignatures type (mkConst resolved) (requireCustom := false)
 
 open Lean Elab Term in
 /-- Classify scalar calls returning the given concrete type, without inspecting
@@ -47,33 +99,26 @@ elab "resultType%" type:ident : term => do
     | throwErrorAt type "A result presenter needs a concrete, unparameterized result type"
   if builtIn.contains name then
     throwErrorAt type "Result type '{name}' already has a built-in Lean Run display and cannot be registered as a ResultPresenter"
+  let info ← getConstInfo name
+  unless info.levelParams.isEmpty do
+    throwErrorAt type "A result presenter needs a concrete, unparameterized result type"
+  unless ← Meta.isDefEq (← Meta.inferType result) (mkSort (Level.succ Level.zero)) do
+    throwErrorAt type "A result presenter needs a concrete, unparameterized result type"
   if (← Meta.synthInstance? (mkApp (mkConst ``CustomResult) result)).isNone then
     throwErrorAt type "Result type '{name}' needs a CustomResult instance before registering a ResultPresenter"
-  let classify (input : Name) : TermElabM String := do
-    let signature ← match ← Vir.Interface.analyzeExportInterface
-        (mkForall `input .default (mkConst input) result) with
-      | .ok signature => pure signature
-      | .error error => throwErrorAt type "Cannot classify result presenter: {error.toMessageData}"
-    unless signature.effect == .pure do
-      throwErrorAt type "A result presenter needs a pure result interface"
-    match signature.result with
-    | .structure .. | .customInductive .. => pure signature.toExpectedSignatureJson
-    | _ => throwErrorAt type "A result presenter needs a concrete structure or inductive result"
-  let string ← classify ``String
-  let nat ← classify ``Nat
-  let bool ← classify ``Bool
-  let uint64 ← classify ``UInt64
-  return mkAppN (mkConst ``ResultType.mk) #[
-    mkStrLit name.toString, mkStrLit string, mkStrLit nat, mkStrLit bool, mkStrLit uint64]
+  let signatures ← classifyScalarSignatures type result (requireCustom := true)
+  return mkApp2 (mkConst ``ResultType.mk) (mkStrLit name.toString) signatures
 
-/-- Publish a worker normalizer and a result-only renderer for one concrete Lean
-result type. Module and auxiliary paths are site-relative, beneath `lean-run/`.
-The stock host retains controls, execution, cancellation and placement ownership.
+/-- Publish a result-only renderer (and optional worker normalizer) for one concrete
+Lean result type. Module and auxiliary paths are site-relative, beneath `lean-run/`.
+When `workerModule` is `none`, the stock worker clones the decoded Lean value and
+transfers reachable `ArrayBuffer`s automatically. The stock host retains controls,
+execution, cancellation and placement ownership.
 -/
 structure ResultPresenter where
   resultType : ResultType
-  workerModule : Vir.Resources.File
   rendererModule : Vir.Resources.File
+  workerModule : Option Vir.Resources.File := none
   files : Array Vir.Resources.File := #[]
 
 private def safePath (path : String) : Bool :=
@@ -92,14 +137,18 @@ private def reservedResultTypes : Array String := #[
   "Lean.Html", "VersoLeanRun.SequenceView", "VersoLeanRun.AutomatonView",
   "VersoLeanRun.AutomatonSession"]
 
-/-- Validate custom files against the complete reserved inventory before writes.
-Allow identical `(path, bytes)` deduplication across custom presenter assets,
-while rejecting collisions with reserved/stock paths, case aliases, distinct
-bytes at one path, and file/directory prefix collisions.
+/-- Validate every supplied presenter against the complete reserved inventory in one pass.
+Allow identical `(path, bytes)` deduplication across custom presenter assets, while
+rejecting collisions with reserved/stock paths, case aliases, distinct bytes at one
+path, and file/directory prefix collisions. When `activeNames` is supplied, only
+referenced presenters are emitted into the returned files and registry JSON.
 -/
 def ResultPresenter.inventory (presenters : Array ResultPresenter)
-    (existing : Array Vir.Resources.File) : Except String (Array Vir.Resources.File × Lean.Json) := do
-  let mut custom : Array Vir.Resources.File := #[]
+    (existing : Array Vir.Resources.File)
+    (activeNames : Option (Array String) := none) :
+    Except String (Array Vir.Resources.File × Lean.Json) := do
+  let mut validated : Array Vir.Resources.File := #[]
+  let mut emitted : Array Vir.Resources.File := #[]
   let mut registry := #[]
   let mut names : Array String := #[]
   for presenter in presenters do
@@ -108,18 +157,29 @@ def ResultPresenter.inventory (presenters : Array ResultPresenter)
       throw s!"Invalid or reserved result presenter type '{name}'"
     if names.contains name then throw s!"Duplicate result presenter for type '{name}'"
     names := names.push name
-    for file in #[presenter.workerModule, presenter.rendererModule] ++ presenter.files do
+    let isActive := match activeNames with
+      | some active => active.contains name
+      | none => true
+    let presenterFiles :=
+      (match presenter.workerModule with | some worker => #[worker] | none => #[]) ++
+      #[presenter.rendererModule] ++ presenter.files
+    for file in presenterFiles do
       unless safePath file.path do throw s!"Unsafe result presenter path '{file.path}'"
       if existing.any (fun prior => pathCollides prior.path file.path) then
         throw s!"Colliding result presenter path '{file.path}'"
-      if let some prior := custom.find? (fun prior => pathCollides prior.path file.path) then
-        if prior.path == file.path && prior.bytes == file.bytes then
-          continue
-        throw s!"Colliding result presenter path '{file.path}'"
-      custom := custom.push file
-    registry := registry.push (name, Lean.Json.mkObj [
-      ("workerModule", .str presenter.workerModule.path),
-      ("rendererModule", .str presenter.rendererModule.path)])
-  return (existing ++ custom, Lean.Json.mkObj registry.toList)
+      if let some prior := validated.find? (fun prior => pathCollides prior.path file.path) then
+        unless prior.path == file.path && prior.bytes == file.bytes do
+          throw s!"Colliding result presenter path '{file.path}'"
+      else
+        validated := validated.push file
+      if isActive && !emitted.any (fun prior => prior.path == file.path) then
+        emitted := emitted.push file
+    if isActive then
+      let mut entry : List (String × Lean.Json) := [
+        ("rendererModule", .str presenter.rendererModule.path)]
+      if let some worker := presenter.workerModule then
+        entry := ("workerModule", .str worker.path) :: entry
+      registry := registry.push (name, Lean.Json.mkObj entry)
+  return (existing ++ emitted, Lean.Json.mkObj registry.toList)
 
 end VersoLeanRun

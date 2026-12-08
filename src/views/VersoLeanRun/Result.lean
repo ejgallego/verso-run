@@ -54,9 +54,12 @@ def samples (caption : String) : Samples :=
 ```
 
 An instance alone does not supply a renderer. The document's native publisher
-also needs the result type's compiler-derived contract, a worker normalizer and
-a result renderer. The
+also registers the result type's compiler-derived contract, a result renderer,
+and an optional worker normalizer (when omitted, the stock worker clones the
+decoded Lean value and transfers reachable {lit}`ArrayBuffer`s automatically).
+See the [authoring guide](../guide/authoring/#guide-authoring-result-types) for
+built-in result displays and the
 [extension interface](https://github.com/ejgallego/verso-run/blob/main/docs/internals.md#custom-result-presenters)
-describes that registration and its lifecycle. This module imports no document,
+for registration and lifecycle details. This module imports no document,
 compiler or browser machinery, so the producer can also be used natively.
 -/

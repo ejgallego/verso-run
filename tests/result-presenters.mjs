@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { normalizeResult } from "../web/result.js";
+import { normalizeResult, defaultNormalizeResult } from "../web/result.js";
 import { ResultView } from "../web/result-view.js";
 import { scalarKind, presentationKind, presenterKey, sameForm } from "../web/contract.js";
 
@@ -66,7 +66,14 @@ const graph = await normalizeResult(moduleUrl(`export function normalizeResult(v
 }`), original, description);
 assert.equal(graph.result.self, graph.result);
 assert.equal(graph.transfer.length, 1);
-console.log("PASS custom input projection, owned clone of value and description, signal, error handling and reachable unique transfers");
+// Default worker normalization (when workerModule is omitted) clones and transfers reachable buffers without detaching runtime storage.
+const defaultPacket = defaultNormalizeResult(original);
+assert.equal(defaultPacket.transfer.length, 1);
+const defaultPosted = structuredClone(defaultPacket.result, {transfer: defaultPacket.transfer});
+assert.deepEqual([...defaultPosted.bytes], [255, 0]);
+assert.deepEqual([...original.bytes], [255, 0]);
+assert.equal(defaultPacket.result.bytes.buffer.byteLength, 0);
+console.log("PASS custom input projection, default & custom normalization, owned clone, signal, error handling and reachable unique transfers");
 
 const messages = [];
 globalThis.onmessage = null;
@@ -112,7 +119,14 @@ for (const [label, literal] of [["string", "'raw string throw'"], ["null", "null
   assert.match(messages.at(-1).error, /Cleanup: dispose string throw/);
 }
 globalThis.fixtureDisposeError = null;
-console.log("PASS stock worker forwards independent signatures, enforces key-order-independent identity, and formats primitive/null errors safely");
+// Worker with omitted resultModule uses defaultNormalizeResult cleanly without detaching runtime storage.
+await globalThis.onmessage({data:{operation:"invoke",requestId:11,description,
+  publication:{runtimeModule:runtime, runtimeManifest:"https://fixture/runtime.json",
+    programManifest:"https://fixture/program.json", expectedExport:{independent:true}}, input:"7"}});
+assert.equal(messages.at(-1).state, "success");
+assert.deepEqual([...messages.at(-1).result.bytes], [255, 0]);
+assert.deepEqual([...original.bytes], [255, 0]);
+console.log("PASS stock worker forwards independent signatures, supports optional workerModule, enforces key-order-independent identity, and formats primitive/null errors safely");
 
 const counters = globalThis.fixtureRenderer = {
   mounts:0, shows:0, clear:0, pause:0, resume:0, dispose:0, signals:[], slotHiddenDuringShow:[],
@@ -136,7 +150,8 @@ const renderer = moduleUrl(`export function mount(slot, {signal}) {
 const slot = {hidden:true, replaceChildren(){}};
 const lifetime = new AbortController(), errors = [];
 const view = new ResultView(slot, lifetime.signal, error => errors.push(error));
-assert.equal(await view.show({bytes:[1]}, renderer), true);
+assert.equal(await view.show({bytes:[1]}, {rendererUrl: renderer}), true);
+assert.equal(view.stoppable, true);
 assert.equal(counters.slotHiddenDuringShow.at(-1), false);
 assert.equal(slot.hidden, false);
 const shownSignal = counters.signals.at(-1);
@@ -152,7 +167,7 @@ assert.equal(shownSignal.aborted, false);
 // Pausing during an in-flight show() DOES abort and resume() re-triggers show().
 let release;
 counters.pending = new Promise(resolve => {release=resolve});
-const inflight = view.show({bytes:[2]}, renderer);
+const inflight = view.show({bytes:[2]}, {rendererUrl: renderer});
 await until(() => counters.signals.length === 2);
 view.pause();
 assert.equal(await inflight, false);
@@ -176,11 +191,40 @@ assert.equal(counters.dispose, 1);
 assert.deepEqual(errors, []);
 console.log("PASS stable slot visibility before show, pause/resume shown vs in-flight semantics, and non-duplicated clear on dispose");
 
-// Mount failures: throw, incomplete hooks (scope aborted before dispose), and synchronous reentrant disposal during mount().
+// Minimal { show, clear }-only presenter: stoppable is false once shown; pause/resume/dispose work via Scope RAII.
+{
+  let slotCleared = 0;
+  const minSlot = {hidden:true, replaceChildren(){ ++slotCleared; }};
+  const minLife = new AbortController();
+  const minErrors = [];
+  globalThis.minState = {mountSignal: null, shownValues: [], cleared: 0};
+  const minimalUrl = moduleUrl(`export function mount(slot, {signal}) {
+    globalThis.minState.mountSignal = signal;
+    return {
+      show(value) { globalThis.minState.shownValues.push(value); },
+      clear() { ++globalThis.minState.cleared; }
+    };
+  }`);
+  const minView = new ResultView(minSlot, minLife.signal, e => minErrors.push(e));
+  assert.equal(await minView.show({bars:[1,2,3]}, {rendererUrl: minimalUrl}), true);
+  assert.equal(minView.stoppable, false);
+  assert.deepEqual(globalThis.minState.shownValues, [{bars:[1,2,3]}]);
+  minView.pause();
+  assert.equal(await minView.resume(), false);
+  minLife.abort();
+  minView.dispose();
+  assert.equal(globalThis.minState.mountSignal.aborted, true);
+  assert.equal(globalThis.minState.cleared, 0);
+  assert.ok(slotCleared >= 1);
+  assert.deepEqual(minErrors, []);
+  console.log("PASS minimal { show, clear } presenter has stoppable=false once shown and cleans up via Scope RAII");
+}
+
+// Mount failures: throw, incomplete hooks (scope aborted before dispose), invalid optional hook, and synchronous reentrant disposal during mount().
 {
   const mountErrors = [];
   const vThrow = new ResultView({hidden:true, replaceChildren(){}}, new AbortController().signal, e => mountErrors.push(e));
-  assert.equal(await vThrow.show({}, moduleUrl(`export function mount(){ throw new Error("mount failed"); }`)), false);
+  assert.equal(await vThrow.show({}, {rendererUrl: moduleUrl(`export function mount(){ throw new Error("mount failed"); }`)}), false);
   assert.match(mountErrors.at(-1).message, /mount failed/);
   vThrow.dispose();
 
@@ -189,10 +233,15 @@ console.log("PASS stable slot visibility before show, pause/resume shown vs in-f
   const incompleteUrl = moduleUrl(`export function mount(slot, {signal}) {
     return { dispose() { globalThis.incompleteOrder.push(signal.aborted); } };
   }`);
-  assert.equal(await vIncomplete.show({}, incompleteUrl), false);
+  assert.equal(await vIncomplete.show({}, {rendererUrl: incompleteUrl}), false);
   assert.deepEqual(globalThis.incompleteOrder, [true]);
-  assert.match(mountErrors.at(-1).message, /show, clear, pause and dispose/);
+  assert.match(mountErrors.at(-1).message, /show and clear/);
   vIncomplete.dispose();
+
+  const vBadOpt = new ResultView({hidden:true, replaceChildren(){}}, new AbortController().signal, e => mountErrors.push(e));
+  assert.equal(await vBadOpt.show({}, {rendererUrl: moduleUrl(`export function mount(){ return { show(){}, clear(){}, pause: 123 }; }`)}), false);
+  assert.match(mountErrors.at(-1).message, /optional hooks/);
+  vBadOpt.dispose();
 
   globalThis.reentrantDisposed = [];
   const reentrantLife = new AbortController();
@@ -207,11 +256,11 @@ console.log("PASS stable slot visibility before show, pause/resume shown vs in-f
       dispose(){ globalThis.reentrantDisposed.push(signal.aborted); }
     };
   }`);
-  assert.equal(await vReentrant.show({}, reentrantUrl), false);
+  assert.equal(await vReentrant.show({}, {rendererUrl: reentrantUrl}), false);
   assert.equal(globalThis.reentrantShowed, undefined);
   assert.deepEqual(globalThis.reentrantDisposed, [true]);
   assert.equal(vReentrant.renderer, null);
-  console.log("PASS mount throw, incomplete-hook abort-before-dispose, and synchronous reentrant disposal during mount");
+  console.log("PASS mount throw, incomplete/invalid hooks with abort-before-dispose, and synchronous reentrant disposal during mount");
 }
 
 // renderer.show() throwing an Error and throwing a primitive string.
@@ -223,10 +272,10 @@ console.log("PASS stable slot visibility before show, pause/resume shown vs in-f
     return { show(v){ if (v === 1) throw new Error("show boom"); throw "primitive show boom"; },
       clear(){}, pause(){}, dispose(){} };
   }`);
-  assert.equal(await vErr.show(1, errUrl), false);
+  assert.equal(await vErr.show(1, {rendererUrl: errUrl}), false);
   assert.equal(showSlot.hidden, true);
   assert.match(showErrors.at(-1).message, /show boom/);
-  assert.equal(await vErr.show(2, errUrl), false);
+  assert.equal(await vErr.show(2, {rendererUrl: errUrl}), false);
   assert.equal(showSlot.hidden, true);
   assert.match(showErrors.at(-1).message, /primitive show boom/);
   vErr.dispose();
@@ -241,7 +290,7 @@ try {
   globalThis.fixtureImport = new Promise(resolve => {finish=resolve});
   const held = moduleUrl(`await globalThis.fixtureImport; export function mount(){ globalThis.lateMount=true; }`);
   const v = new ResultView(slot, new AbortController().signal, error => errors.push(error));
-  const showing = v.show({}, held);
+  const showing = v.show({}, {rendererUrl: held});
   await tick();
   timers.at(-1)();
   assert.equal(await showing, false);
@@ -263,7 +312,7 @@ try {
   const slowSlot = {hidden:true, replaceChildren(){}};
   const slowErrors = [];
   const vSlow = new ResultView(slowSlot, new AbortController().signal, e => slowErrors.push(e));
-  const slowShowing = vSlow.show({}, slowShowUrl);
+  const slowShowing = vSlow.show({}, {rendererUrl: slowShowUrl});
   await until(() => globalThis.fixtureSlowShowSignal !== null);
   timers.at(-1)();
   assert.equal(await slowShowing, false);
@@ -278,7 +327,7 @@ try {
   globalThis.fixtureHiddenImport = new Promise(resolve => {makeVisible=resolve});
   const delayed = moduleUrl(`await globalThis.fixtureHiddenImport; export {mount} from ${JSON.stringify(renderer)};`);
   const hidden = new ResultView(slot, new AbortController().signal, error => errors.push(error));
-  const initial = hidden.show({bytes:[3]}, delayed);
+  const initial = hidden.show({bytes:[3]}, {rendererUrl: delayed});
   await tick();
   hidden.pause();
   assert.equal(await initial, false);

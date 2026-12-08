@@ -181,5 +181,10 @@
       "CustomResult",
       "Packet"
     ]
+  },
+  "ParameterizedCustomResult": {
+    "contains": [
+      "concrete, unparameterized"
+    ]
   }
 }

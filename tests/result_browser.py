@@ -28,12 +28,24 @@ def qualify_result_presenters(page, base, prefixes, route, native, record):
         success(form)
 
     def packets():
-        return page.locator('.lean-run').filter(has=page.locator('input'))
+        return page.locator('.lean-run[data-experiment*="Consumer.packet"]')
 
     for prefix in prefixes:
         url = base + prefix + '/' + route
         page.goto(url)
         page.wait_for_selector('.lean-run[data-enhanced]')
+        # Static non-audio presenter: workerModule omitted, minimal { show, clear } hooks,
+        # measurable non-zero slot width during show(), and Stop disabled once shown.
+        chart = page.locator('.lean-run[data-experiment*="Consumer.barChart"]')
+        run(chart, '4')
+        expect(chart.locator('.chart-view')).to_have_text('Bars (4): 10,20,30,40')
+        measured = int(chart.locator('.chart-view').get_attribute('data-measured-width') or '0')
+        assert measured > 0, f'Expected visible slot width during show(), got {measured}'
+        assert chart.locator('.lean-run-stop').is_disabled()
+        chart.locator('input').fill('2')
+        expect(chart.locator('.lean-run-result')).to_be_hidden()
+        record(prefix + ': static renderer-only presenter measures visible slot during show, disables Stop on completion, and clears on edit')
+
         first, second = packets().nth(0), packets().nth(1)
         for case in native:
             run(first, case['seed'])

@@ -16,16 +16,12 @@ function hasElementMutation(nodes) {
 }
 function reconcile(records) {
   let removed = false, added = false;
-  if (records) {
-    for (const record of records) {
-      if (!removed && hasElementMutation(record.removedNodes)) removed = true;
-      if (!added && hasElementMutation(record.addedNodes)) added = true;
-      if (removed && added) break;
-    }
-    if (!removed && !added) return;
-  } else {
-    removed = added = true;
+  for (const record of records) {
+    if (!removed && hasElementMutation(record.removedNodes)) removed = true;
+    if (!added && hasElementMutation(record.addedNodes)) added = true;
+    if (removed && added) break;
   }
+  if (!removed && !added) return;
   if (removed) {
     for (const [element, owner] of owners) {
       if (!element.isConnected) {
@@ -119,7 +115,7 @@ export function enhance(element) {
     element.dataset.state = state;
     busy = ["loading", "running", "loading view", "advancing"].includes(state);
     run.disabled = busy && !(automatonElement && ready);
-    stop.disabled = !busy && !(automatonElement && ready) && !(resultElement && view.hasValue);
+    stop.disabled = !busy && !(automatonElement && ready) && !(view?.stoppable);
     status.textContent = automatonElement && ready && (state === "success" || state === "advancing") ?
       (player.playing ? "Playing" : state === "advancing" ? "Advancing" : "Paused") :
       state === "idle" ? "Ready" :
@@ -143,7 +139,7 @@ export function enhance(element) {
     viewControls = null;
     view?.clear();
   };
-  const host = new ExperimentHost(description, (state, value = "") => {
+  const host = new ExperimentHost(description, (state, value = "", meta = null) => {
     if (lifetime.signal.aborted) return;
     if (["idle", "stopped", "failed"].includes(state)) resumeAfterStart = false;
     if (automatonElement && state === "advancing") {
@@ -165,12 +161,12 @@ export function enhance(element) {
     if (automatonElement) { ready = false; player.reset(); }
     clearResult();
     if (state === "success" && view) {
-      if (resultElement && view.paused) {
-        void view.show(value, host.resultRendererUrl);
+      if (view.paused) {
+        view.stash(value, meta);
         setState("paused");
       } else {
         setState("loading view");
-        void view.show(value, host.resultRendererUrl).then(shown => {
+        void view.show(value, meta).then(shown => {
           if (!shown || lifetime.signal.aborted) return;
           setState("success");
           emit("success", value);
@@ -210,7 +206,7 @@ export function enhance(element) {
   const owner = {
     signal: lifetime.signal,
     stop: state => { if (!lifetime.signal.aborted) host.stop(state); },
-    dispose: (notify = true) => {
+    dispose: () => {
       if (lifetime.signal.aborted) return;
       lifetime.abort();
       try { host.dispose(); }
@@ -218,34 +214,28 @@ export function enhance(element) {
         if (automatonElement) { ready = false; player.reset(); }
         viewControls?.abort();
         viewControls = null;
-        if (resultElement) view.dispose();
-        else view?.clear();
+        view?.dispose();
         owners.delete(element);
         delete element.dataset.enhanced;
         run.disabled = true;
         stop.disabled = true;
-        if (notify) element.dispatchEvent(new Event("lean-run-dispose", { bubbles: true }));
       }
     },
     pause: () => {
       if (lifetime.signal.aborted) return;
       resumeAfterStart = false;
       player?.pause();
-      if (resultElement) {
-        view.pause();
-        if (element.dataset.state === "loading view") setState("paused");
-      }
+      view?.pause();
+      if (element.dataset.state === "loading view" && view?.paused) setState("paused");
     },
     resume: () => {
-      if (!lifetime.signal.aborted && resultElement) {
-        const wasShown = view.shown;
-        if (view.hasValue && !view.shown) setState("loading view");
-        void view.resume().then(shown => {
-          if (!shown || lifetime.signal.aborted) return;
-          setState("success");
-          if (!wasShown) emit("success", view.value);
-        });
-      }
+      if (lifetime.signal.aborted || !view) return;
+      if (view.hasValue && !view.shown) setState("loading view");
+      void view.resume().then(shown => {
+        if (!shown || lifetime.signal.aborted) return;
+        setState("success");
+        emit("success", view.value);
+      });
     },
   };
   setState("idle");
@@ -269,7 +259,7 @@ export function enhance(element) {
   }, binding);
   stop.addEventListener("click", () => owner.stop(), binding);
   element.addEventListener("lean-run-stop", () => owner.stop(), binding);
-  element.addEventListener("lean-run-dispose", () => owner.dispose(false), binding);
+  element.addEventListener("lean-run-dispose", () => owner.dispose(), binding);
   input.addEventListener("input", () => {
     if (automatonElement) inputState();
     else host.stop("idle");
