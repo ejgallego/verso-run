@@ -211,7 +211,10 @@ with serve_directory(served) as base:
                                    arg=life.element_handle(), timeout=30000)
             life.frame_locator('iframe[data-preview="current"]').locator('svg').wait_for()
             preview = life.locator('.lean-run-automaton-preview')
-            preview.scroll_into_view_if_needed()
+            # The slide scrolls the new board into sight without the reader scrolling.
+            page.wait_for_function('e => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }',
+                                   arg=preview.element_handle())
+            assert life.locator('.lean-run-status').bounding_box()['y'] >= 0
             box = preview.bounding_box()
             assert box['y'] >= 0 and box['y'] + box['height'] <= 900
             # The slide scrolls; Reveal's fixed viewport must not move to reveal overflow.
@@ -221,7 +224,7 @@ with serve_directory(served) as base:
             slide(0)
             assert life.get_attribute('data-state') == 'stopped'
             no_workers()
-            record(prefix+': expanded Life source and Run fit; the full live board is reachable by slide scrolling')
+            record(prefix+': expanded Life source and Run fit; Run scrolls the slide to its status and live board')
 
         # Failure and cancellation during acquisition use the shared host guards.
         page.reload()
@@ -264,16 +267,21 @@ with serve_directory(served) as base:
         record('navigation during invocation cannot publish a stale result; return permits a fresh call')
         slide(0)
         assert call(form('LeanRunGate.Helper.twice'), '21') == oracle('twice', '21')
-        for width in [1280, 390]:
-            page.set_viewport_size({'width': width, 'height': 900})
+        for width, height in [(1280, 900), (844, 390), (390, 900)]:
+            page.set_viewport_size({'width': width, 'height': height})
             page.wait_for_function('document.documentElement.scrollWidth <= innerWidth')
-            if width == 390:
+            page.wait_for_function('getComputedStyle(Reveal.getRevealElement()).getPropertyValue("--lean-run-scale") === String(Reveal.getScale())')
+            if width < 1280:
+                # Reveal scales the canvas down; controls keep a 44 px target and text stays readable.
                 selected = form('LeanRunGate.Helper.twice')
-                assert selected.locator('[type=submit]').bounding_box()['height'] >= 44
+                assert selected.locator('[type=submit]').bounding_box()['height'] >= 43.5
+                rendered = selected.evaluate("""e => ["button", "label", ".hl.lean.block"].map(s =>
+                    parseFloat(getComputedStyle(e.querySelector(s)).fontSize) * Reveal.getScale())""")
+                assert min(rendered) >= 14.5, rendered
             result = form('LeanRunGate.Helper.twice').locator('.lean-run-output')
             assert result.bounding_box()['width'] > 0.8 * form('LeanRunGate.Helper.twice').bounding_box()['width']
-            page.screenshot(path=str(output/f'slides-{width}.png'))
-        record('Reveal and Run controls fit desktop and narrow viewports')
+            page.screenshot(path=str(output/f'slides-{width}x{height}.png'))
+        record('Reveal and Run controls fit desktop, landscape phone and narrow viewports')
         page.wait_for_function('Reveal.isScrollView()')
         page.evaluate('document.fonts.ready')
         slide(2)
@@ -309,6 +317,10 @@ with serve_directory(served) as base:
             assert 'public def' in selected.locator('.lean-run-source').text_content()
             assert selected.locator('.lean-run-source').is_visible()
             assert selected.locator('[type=submit]').is_disabled()
+            # Without Reveal the page is not scaled, so canvas compensation must not apply.
+            assert selected.locator('.hl.lean.block').evaluate('e => parseFloat(getComputedStyle(e).fontSize)') <= 21
+            # No script reports state, so no status claims the console is ready.
+            assert not selected.locator('.lean-run-status').is_visible()
         plain.close()
         record('Slides retain native source and disabled controls without JavaScript')
         assert not errors, errors

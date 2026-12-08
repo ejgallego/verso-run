@@ -9,7 +9,35 @@ function consumesKey({ target, key }) {
   return false;
 }
 
+// States that end a Run with something to show.
+const pending = new Set(["loading", "running", "loading view"]);
+const resultStates = new Set(["success", "failed", "invalid input"]);
+
+// A view can be taller than its slide, which scrolls. Once a result appears,
+// scroll the slide to show the console's end, but never past the status line,
+// so a reader sees the state and as much of the result as fits.
+function showResult(element) {
+  const slide = element.closest(".slides > section");
+  if (!slide?.classList.contains("present") || Reveal.isScrollView?.()) return;
+  const frame = slide.getBoundingClientRect();
+  const scale = frame.height / slide.offsetHeight || 1;
+  const end = element.querySelector(".lean-run-console").getBoundingClientRect().bottom;
+  const start = element.querySelector(".lean-run-status").getBoundingClientRect().top;
+  const below = (end - frame.bottom) / scale;
+  if (below <= 0) return;
+  const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+  // A status line already above the slide's top leaves the scroll where it is.
+  slide.scrollBy({ top: Math.min(below, Math.max(0, (start - frame.top) / scale)), behavior });
+}
+
 addEventListener("DOMContentLoaded", () => {
+  // Stylesheets size controls from this factor so they stay readable and
+  // tappable after Reveal scales the canvas down.
+  const publishScale = () =>
+    Reveal.getRevealElement().style.setProperty("--lean-run-scale", String(Reveal.getScale()));
+  for (const name of ["ready", "resize"]) Reveal.on(name, publishScale);
+  if (Reveal.isReady()) publishScale();
+
   const forms = new Map();
   const visible = element => {
     const slide = element.closest(".slides section");
@@ -45,6 +73,12 @@ addEventListener("DOMContentLoaded", () => {
     element.addEventListener("keydown", event => {
       if (consumesKey(event)) event.stopPropagation();
     }, { signal: owner.signal });
+    const watcher = new MutationObserver(records => {
+      if (records.some(record => pending.has(record.oldValue)) && resultStates.has(element.dataset.state))
+        requestAnimationFrame(() => { if (!owner.signal.aborted && element.isConnected) showResult(element); });
+    });
+    watcher.observe(element, { attributes: true, attributeFilter: ["data-state"], attributeOldValue: true });
+    owner.signal.addEventListener("abort", () => watcher.disconnect());
     element.addEventListener("submit", event => {
       if (!visible(element)) {
         event.preventDefault();

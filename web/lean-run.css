@@ -137,6 +137,14 @@
   line-height: 1.5;
 }
 
+/* The status describes the script's controls. Without JavaScript there is
+   nothing to report; keep its line so enhancing the page does not shift it.
+   Writing "Ready" from the script instead would announce every console on
+   load to screen readers. */
+.lean-run:not([data-enhanced]) .lean-run-status {
+  visibility: hidden;
+}
+
 .lean-run-status::before {
   width: .4rem;
   height: .4rem;

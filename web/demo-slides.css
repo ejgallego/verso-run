@@ -5,7 +5,9 @@
   --r-heading2-size: 1.4em;
   --r-heading-color: #1e2936;
   color: #1e2936;
-  font-size: 30px;
+  /* Keep prose readable once Reveal scales the canvas down; slides.js
+     publishes the factor. Without JavaScript the page is not scaled. */
+  font-size: max(30px, calc(17px / var(--lean-run-scale, 1)));
 }
 
 .reveal h1,
@@ -39,7 +41,7 @@
   border-radius: 8px;
   background: #f7f9fb;
   box-shadow: none;
-  font-size: 21px;
+  font-size: max(21px, calc(16px / var(--lean-run-scale, 1)));
   line-height: 1.5;
   text-align: left;
 }
@@ -49,9 +51,4 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-}
-
-@media (max-width: 540px) {
-  .reveal { font-size: 44px; }
-  .reveal .slides code.hl.lean.block { font-size: 42px; }
 }
