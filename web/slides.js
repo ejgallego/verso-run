@@ -1,4 +1,4 @@
-import { enhance } from "./renderer.js";
+import { enhance, busyStates } from "./renderer.js";
 
 const deckKeys = new Set(["Escape", "PageUp", "PageDown"]);
 function consumesKey({ target, key }) {
@@ -94,8 +94,7 @@ addEventListener("DOMContentLoaded", () => {
       if (!shown && element.dataset.state && !["idle", "stopped"].includes(element.dataset.state)) {
         owner.stop();
       }
-      element.querySelector('[type="submit"]').disabled = !shown ||
-        ["loading", "running", "loading view", "advancing"].includes(element.dataset.state);
+      element.querySelector('[type="submit"]').disabled = !shown || busyStates.has(element.dataset.state);
     }
   };
   const refresh = () => {

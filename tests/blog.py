@@ -105,6 +105,11 @@ with serve_directory(served) as base:
             assert selected.get_attribute('data-lean-run-renderer') == '../lean-run/renderer.js'
             assert selected.locator('.lean-run-source .hl.lean').count() > 0
             assert selected.locator('[data-verso-hover]').count() > 0
+            # The source panel frames the code; the blog's own code-block box must not nest inside it.
+            assert selected.locator('.lean-run-source .hl.lean.block').evaluate(
+                'e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).borderTopStyle]') == ['rgba(0, 0, 0, 0)', 'none']
+            # Placeholder text meets 4.5:1 on the white field.
+            assert selected.locator('input').evaluate('e => getComputedStyle(e, "::placeholder").color') == 'rgb(102, 115, 131)'
             for value in ['0', '9007199254740993', '9'*128]:
                 assert call(selected, value) == oracle('twice', value)
             record(prefix+': Page retains native highlighting, lazy loading, and exact Nat execution')

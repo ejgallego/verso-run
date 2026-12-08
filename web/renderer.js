@@ -53,6 +53,8 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 let instance = 0;
+// States in which a placement is working and Run must not start another call.
+export const busyStates = new Set(["loading", "running", "loading view", "advancing"]);
 export function enhance(element, backend = siteBackend) {
   // Reveal can clone the marker without cloning a placement's ownership.
   const existing = owners.get(element);
@@ -148,7 +150,7 @@ export function enhance(element, backend = siteBackend) {
   const setState = (state, value = "") => {
     const focused = document.activeElement;
     element.dataset.state = state;
-    busy = ["loading", "running", "loading view", "advancing"].includes(state);
+    busy = busyStates.has(state);
     run.disabled = busy && !(automatonElement && ready);
     stop.disabled = !busy && !(automatonElement && ready) && !(view?.stoppable);
     showStatus();

@@ -280,6 +280,10 @@ with serve_directory(served) as base:
                 assert min(rendered) >= 14.5, rendered
             result = form('LeanRunGate.Helper.twice').locator('.lean-run-output')
             assert result.bounding_box()['width'] > 0.8 * form('LeanRunGate.Helper.twice').bounding_box()['width']
+            # The console's result box, not Reveal's centred and shadowed pre.
+            assert result.evaluate('e => getComputedStyle(e).boxShadow') == 'none'
+            empty = page.evaluate('[...document.querySelectorAll(".reveal .lean-run-output:empty")].map(e => getComputedStyle(e).display)')
+            assert empty and set(empty) == {'none'}, empty
             page.screenshot(path=str(output/f'slides-{width}x{height}.png'))
         record('Reveal and Run controls fit desktop, landscape phone and narrow viewports')
         page.wait_for_function('Reveal.isScrollView()')

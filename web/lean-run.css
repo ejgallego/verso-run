@@ -1,6 +1,23 @@
+/* Colours used by the console. A host page or a dark theme can override these
+   on .lean-run. Text colours meet 4.5:1 and control borders 3:1 against both
+   the field and console backgrounds. */
 .lean-run {
+  --lean-run-ink: #1e2936;
+  --lean-run-muted: #536273;
+  --lean-run-control-ink: #40546a;
+  --lean-run-placeholder: #667383;
+  --lean-run-surface: #f7f9fb;
+  --lean-run-field: white;
+  --lean-run-line: #dce3e9;
+  --lean-run-control-line: #7b8a99;
+  --lean-run-accent: #285575;
+  --lean-run-accent-strong: #1e415b;
+  --lean-run-hover: #edf2f7;
+  --lean-run-focus: #4777ff;
+  --lean-run-success: #26613f;
+  --lean-run-error: #9c3b31;
   margin: 1.25rem 0 1.75rem;
-  border: 1px solid #dce3e9;
+  border: 1px solid var(--lean-run-line);
   border-radius: 8px;
   font-family: var(--verso-text-font-family, sans-serif);
 }
@@ -10,7 +27,7 @@
 }
 
 .lean-run-source summary {
-  color: #40546a;
+  color: var(--lean-run-control-ink);
   font-size: .85rem;
   font-weight: 600;
   cursor: pointer;
@@ -21,14 +38,19 @@
 }
 
 .lean-run-source summary:focus-visible {
-  outline: 2px solid #4777ff;
+  outline: 2px solid var(--lean-run-focus);
   outline-offset: 4px;
 }
 
+/* Hosts style standalone code blocks as panels; inside a console the source
+   panel already frames the code. */
 .lean-run .lean-run-source .hl.lean.block {
   display: block;
   margin: 0;
   padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   font-size: .9rem;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -37,9 +59,9 @@
 
 .lean-run-console {
   padding: 1rem;
-  border-top: 1px solid #e1e7ed;
+  border-top: 1px solid var(--lean-run-line);
   border-radius: 0 0 8px 8px;
-  background: #f7f9fb;
+  background: var(--lean-run-surface);
 }
 
 .lean-run form {
@@ -56,7 +78,7 @@
   flex-direction: column;
   gap: .4rem;
   min-width: 0;
-  color: #536273;
+  color: var(--lean-run-muted);
   font-size: .8rem;
   font-weight: 600;
 }
@@ -67,8 +89,7 @@
 .lean-run button {
   box-sizing: border-box;
   min-height: 44px;
-  /* At least 3:1 against white and the console background (WCAG 1.4.11). */
-  border: 1px solid #7b8a99;
+  border: 1px solid var(--lean-run-control-line);
   border-radius: 5px;
   font-family: inherit;
   font-size: .95rem;
@@ -81,37 +102,38 @@
   width: 100%;
   min-width: 0;
   padding: .6rem .75rem;
-  background: white;
-  color: #1e2936;
+  background: var(--lean-run-field);
+  color: var(--lean-run-ink);
 }
 .lean-run textarea { resize: vertical; line-height: 1.5; }
 
-.lean-run input::placeholder {
-  color: #738191;
+.lean-run :is(input, textarea)::placeholder {
+  color: var(--lean-run-placeholder);
   font-weight: 400;
 }
 
 .lean-run button {
   padding: .6rem 1rem;
-  background: white;
-  color: #40546a;
+  background: var(--lean-run-field);
+  color: var(--lean-run-control-ink);
   font-weight: 600;
   cursor: pointer;
 }
 
-.lean-run button[type="submit"] {
-  border-color: #285575;
-  background: #285575;
+.lean-run button[type="submit"],
+.lean-run button.lean-run-sequence-step[aria-pressed="true"] {
+  border-color: var(--lean-run-accent);
+  background: var(--lean-run-accent);
   color: white;
 }
 
 .lean-run button:not(:disabled):hover {
-  border-color: #285575;
-  background: #edf2f7;
+  border-color: var(--lean-run-accent);
+  background: var(--lean-run-hover);
 }
 
 .lean-run button[type="submit"]:not(:disabled):hover {
-  background: #1e415b;
+  background: var(--lean-run-accent-strong);
 }
 
 .lean-run button:disabled {
@@ -123,7 +145,7 @@
 .lean-run select:focus-visible,
 .lean-run textarea:focus-visible,
 .lean-run button:focus-visible {
-  outline: 2px solid #4777ff;
+  outline: 2px solid var(--lean-run-focus);
   outline-offset: 3px;
 }
 
@@ -132,7 +154,7 @@
   align-items: center;
   gap: .45rem;
   margin: .85rem 0 0;
-  color: #536273;
+  color: var(--lean-run-muted);
   font-size: .8rem;
   line-height: 1.5;
 }
@@ -145,9 +167,10 @@
   visibility: hidden;
 }
 
+/* Sized in em so the dot scales with the status text, including on slides. */
 .lean-run-status::before {
-  width: .4rem;
-  height: .4rem;
+  width: .5em;
+  height: .5em;
   border-radius: 50%;
   background: currentcolor;
   content: "";
@@ -156,21 +179,21 @@
 /* Playback alternates between advancing and success on every generation;
    both are healthy, so the status keeps one colour. */
 .lean-run:is([data-state="success"], [data-state="advancing"]):not([data-stale]) .lean-run-status {
-  color: #26613f;
+  color: var(--lean-run-success);
 }
 
 .lean-run[data-state="failed"] .lean-run-status,
 .lean-run[data-state="invalid input"] .lean-run-status {
-  color: #9c3b31;
+  color: var(--lean-run-error);
 }
 
 .lean-run .lean-run-output {
   margin: .7rem 0 0;
   padding: .75rem;
-  border: 1px solid #dce3e9;
+  border: 1px solid var(--lean-run-line);
   border-radius: 5px;
-  background: white;
-  color: #1e2936;
+  background: var(--lean-run-field);
+  color: var(--lean-run-ink);
   font-family: var(--verso-code-font-family, monospace);
   font-size: .9rem;
   line-height: 1.5;
@@ -195,27 +218,25 @@
   width: 100%;
   height: 190px;
   margin-top: .7rem;
-  border: 1px solid #dce3e9;
+  border: 1px solid var(--lean-run-line);
   border-radius: 5px;
-  background: white;
-}
-
-.lean-run .lean-run-preview[hidden] {
-  display: none;
+  background: var(--lean-run-field);
 }
 
 .lean-run .lean-run-result {
   margin-top: .7rem;
 }
 
-.lean-run .lean-run-result[hidden] {
-  display: none;
+/* Console rules set display on many parts; the hidden attribute must still
+   remove them. */
+.lean-run [hidden] {
+  display: none !important;
 }
 
 .lean-run noscript {
   display: block;
   margin-top: .75rem;
-  color: #536273;
+  color: var(--lean-run-muted);
   font-size: .85rem;
 }
 
@@ -237,14 +258,13 @@
 .lean-run-automaton-controls, .lean-run-sequence-controls { display: grid; gap: .65rem; }
 .lean-run-sequence-strip { display: flex; gap: .35rem; flex-wrap: wrap; }
 .lean-run .lean-run-sequence-step { padding: .25rem .5rem; font-size: .85rem; }
-.lean-run button.lean-run-sequence-step[aria-pressed="true"] { background: #285575; color: white; }
 .lean-run-sequence-navigation { display: flex; align-items: center; gap: .5rem; }
 .lean-run-sequence-navigation label { flex: 1; min-width: 0; }
 .lean-run .lean-run-sequence-range { width: 100%; min-width: 0; }
-.lean-run-sequence-position { margin: 0; color: #536273; font-size: .9rem; }
-.lean-run-sequence-error { margin: 0; color: #9f3030; }
+.lean-run-sequence-position { margin: 0; color: var(--lean-run-muted); font-size: .9rem; }
+.lean-run-sequence-error { margin: 0; color: var(--lean-run-error); }
 .lean-run-sequence-error:empty { display: none; }
-.lean-run-sequence-frame { width: 100%; height: 240px; border: 0; background: white; }
+.lean-run-sequence-frame { width: 100%; height: 240px; border: 0; background: var(--lean-run-field); }
 .lean-run-sequence-navigation [aria-disabled="true"] { opacity: .5; }
 
 .lean-run-automaton-preview { position: relative; height: 240px; }
@@ -252,9 +272,11 @@
 .lean-run[data-state="invalid input"] .lean-run-automaton-controls > :not(.lean-run-sequence-error) { display: none; }
 .lean-run-automaton-preview iframe { position: absolute; inset: 0; }
 .lean-run-automaton-preview [data-preview="next"] { visibility: hidden; pointer-events: none; }
-.lean-run-input-note { margin: .4rem 0; color: #536273; font-size: .9rem; }
+.lean-run-input-note { margin: .4rem 0; color: var(--lean-run-muted); font-size: .9rem; }
 .lean-run-input-note:empty { display: none; }
 
 /* Checked source excerpts also appear outside a Run console. Keep their
-   original indentation and scroll long lines within the available width. */
-code.hl.lean.block { display: block; max-width: 100%; overflow-x: auto; }
+   original indentation and scroll long lines within the available width.
+   :where() gives this page-wide default no specificity, so any host rule for
+   code blocks takes precedence. */
+:where(code.hl.lean.block) { display: block; max-width: 100%; overflow-x: auto; }
