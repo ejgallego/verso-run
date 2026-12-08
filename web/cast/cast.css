@@ -1,0 +1,171 @@
+/* Scoped styles for scalar Run controls inside VS Code's Lean infoview.
+   Uses VS Code theme variables with light-dark() fallbacks and never styles
+   code blocks outside .lean-run. */
+.lean-run-source {
+  margin: 0;
+  padding: .75rem 1rem;
+  border: 1px solid var(--vscode-panel-border, light-dark(#dce3e9, #30363d));
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+}
+
+.lean-run-source summary {
+  color: var(--vscode-descriptionForeground, light-dark(#40546a, #8b949e));
+  font-size: .85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lean-run-source[open] summary {
+  margin-bottom: .75rem;
+}
+
+.lean-run-source summary:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #4777ff);
+  outline-offset: 4px;
+}
+
+.lean-run[data-lean-run-context="infoview"] {
+  color-scheme: light dark;
+  margin: .75rem 0 1.5rem;
+  border: 1px solid var(--vscode-panel-border, light-dark(#dce3e9, #30363d));
+  border-radius: 8px;
+  font-family: var(--vscode-font-family, sans-serif);
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-console {
+  padding: .9rem 1rem;
+  border-radius: 7px;
+  background: var(--vscode-sideBar-background, light-dark(#f7f9fb, #161b22));
+}
+
+.lean-run[data-lean-run-context="infoview"] form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  align-items: flex-end;
+  margin: 0;
+}
+
+.lean-run[data-lean-run-context="infoview"] label {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  gap: .35rem;
+  min-width: 0;
+  color: var(--vscode-descriptionForeground, light-dark(#536273, #8b949e));
+  font-size: .8rem;
+  font-weight: 600;
+}
+
+.lean-run[data-lean-run-context="infoview"] input,
+.lean-run[data-lean-run-context="infoview"] select,
+.lean-run[data-lean-run-context="infoview"] textarea,
+.lean-run[data-lean-run-context="infoview"] button {
+  box-sizing: border-box;
+  min-height: 36px;
+  border: 1px solid var(--vscode-input-border, light-dark(#b9c6d2, #30363d));
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: .9rem;
+  line-height: 1.25;
+}
+
+.lean-run[data-lean-run-context="infoview"] input,
+.lean-run[data-lean-run-context="infoview"] select,
+.lean-run[data-lean-run-context="infoview"] textarea {
+  width: 100%;
+  min-width: 0;
+  padding: .45rem .65rem;
+  background: var(--vscode-input-background, light-dark(#ffffff, #0d1117));
+  color: var(--vscode-input-foreground, light-dark(#1e2936, #e6edf3));
+}
+
+.lean-run[data-lean-run-context="infoview"] textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.lean-run[data-lean-run-context="infoview"] button {
+  padding: .45rem .9rem;
+  background: var(--vscode-button-secondaryBackground, light-dark(#ffffff, #21262d));
+  color: var(--vscode-button-secondaryForeground, light-dark(#40546a, #c9d1d9));
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lean-run[data-lean-run-context="infoview"] button[type="submit"] {
+  border-color: var(--vscode-button-background, #285575);
+  background: var(--vscode-button-background, #285575);
+  color: var(--vscode-button-foreground, #ffffff);
+}
+
+.lean-run[data-lean-run-context="infoview"] button:not(:disabled):hover {
+  background: var(--vscode-button-secondaryHoverBackground, light-dark(#edf2f7, #30363d));
+}
+
+.lean-run[data-lean-run-context="infoview"] button[type="submit"]:not(:disabled):hover {
+  background: var(--vscode-button-hoverBackground, #1e415b);
+}
+
+.lean-run[data-lean-run-context="infoview"] button:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+.lean-run[data-lean-run-context="infoview"] input:focus-visible,
+.lean-run[data-lean-run-context="infoview"] select:focus-visible,
+.lean-run[data-lean-run-context="infoview"] textarea:focus-visible,
+.lean-run[data-lean-run-context="infoview"] button:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #4777ff);
+  outline-offset: 2px;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-status {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  margin: .75rem 0 0;
+  color: var(--vscode-descriptionForeground, light-dark(#536273, #8b949e));
+  font-size: .8rem;
+  line-height: 1.5;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-status::before {
+  width: .4rem;
+  height: .4rem;
+  border-radius: 50%;
+  background: currentcolor;
+  content: "";
+}
+
+.lean-run[data-lean-run-context="infoview"][data-state="success"] .lean-run-status {
+  color: var(--vscode-testing-iconPassed, light-dark(#26613f, #3fb950));
+}
+
+.lean-run[data-lean-run-context="infoview"][data-state="failed"] .lean-run-status,
+.lean-run[data-lean-run-context="infoview"][data-state="invalid input"] .lean-run-status {
+  color: var(--vscode-errorForeground, light-dark(#9c3b31, #f85149));
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-output {
+  margin: .65rem 0 0;
+  padding: .65rem .75rem;
+  border: 1px solid var(--vscode-panel-border, light-dark(#dce3e9, #30363d));
+  border-radius: 5px;
+  background: var(--vscode-editor-background, light-dark(#ffffff, #0d1117));
+  color: var(--vscode-editor-foreground, light-dark(#1e2936, #e6edf3));
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: .9rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-output:empty {
+  display: none;
+}
+
+.lean-run[data-lean-run-context="infoview"] noscript {
+  display: none;
+}

@@ -13,10 +13,7 @@ import Vir.Hash
 open Verso Genre Manual
 
 private def rendered : Except String (Array VersoLeanRun.Experiment) :=
-  VersoLeanRun.experiments (fun (block : Verso.Genre.Manual.Block) => do
-    if block.name == `VersoLeanRun.Block.leanRun then
-      return some (← Lean.fromJson? block.data)
-    return none) (%doc LeanRunGate.Chapter)
+  VersoLeanRun.experiments VersoLeanRun.Block.leanRun.decode? (%doc LeanRunGate.Chapter)
 
 /-- A valid, compatible alternative runtime with a different complete inventory. -/
 private def alternateRuntime (original : Vir.Resources.Bundle) : Vir.Resources.Bundle := Id.run do

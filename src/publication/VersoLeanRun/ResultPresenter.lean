@@ -5,25 +5,13 @@ Author: Emilio J. Gallego Arias
 -/
 module
 public import VersoLeanRun.Model
-public meta import VersoLeanRun.Model
+public import VersoLeanRun.Contract
+public meta import VersoLeanRun.Contract
 public import VersoLeanRun.Views
 public import Vir.Resources
-public import Lean.Data.Json.Parser
-public meta import Vir.Compiler.Interface.Classify.Signature
-public meta import Vir.Compiler.Interface.Encode
 public meta import Lean.Elab.Term
 public section
 namespace VersoLeanRun
-
-/-- Compiled VIR call contracts indexed by supported `ScalarKind` inputs. -/
-structure ScalarSignatures where private mk ::
-  entries : Array (ScalarKind × String)
-
-def ScalarSignatures.expectedExport (signatures : ScalarSignatures) (input : ScalarKind) :
-    Except String Lean.Json := do
-  let some (_, raw) := signatures.entries.find? (·.1 == input)
-    | throw s!"Missing compiled VIR signature for scalar input {repr input}"
-  Lean.Json.parse raw
 
 /-- A concrete result type and its independently compiled call contracts.
 Construct with `resultType% My.Result` in the native publisher.
@@ -34,54 +22,6 @@ structure ResultType where private mk ::
 
 def ResultType.expectedExport (type : ResultType) (input : ScalarKind) : Except String Lean.Json :=
   type.signatures.expectedExport input
-
-open Lean Elab Term in
-private meta def scalarTypeName : ScalarKind → Name
-  | .string => ``String
-  | .nat => ``Nat
-  | .bool => ``Bool
-  | .uint64 => ``UInt64
-
-open Lean Elab Term in
-private meta def scalarCtorName : ScalarKind → Name
-  | .string => ``ScalarKind.string
-  | .nat => ``ScalarKind.nat
-  | .bool => ``ScalarKind.bool
-  | .uint64 => ``ScalarKind.uint64
-
-open Lean Elab Term in
-private meta def classifyScalarSignatures (ref : Syntax) (result : Expr)
-    (requireCustom : Bool) : TermElabM Expr := do
-  let mut pairExprs : Array Expr := #[]
-  let pairType := mkApp2 (mkConst ``Prod [Level.zero, Level.zero])
-    (mkConst ``ScalarKind) (mkConst ``String)
-  for kind in ScalarKind.all do
-    let signature ← match ← Vir.Interface.analyzeExportInterface
-        (mkForall `input .default (mkConst (scalarTypeName kind)) result) with
-      | .ok signature => pure signature
-      | .error error =>
-        if requireCustom then
-          throwErrorAt ref "Cannot classify result presenter: {error.toMessageData}"
-        else
-          throwErrorAt ref "Cannot classify rendered callable: {error.toMessageData}"
-    if requireCustom then
-      unless signature.effect == .pure do
-        throwErrorAt ref "A result presenter needs a pure result interface"
-      match signature.result with
-      | .structure .. | .customInductive .. => pure ()
-      | _ => throwErrorAt ref "A result presenter needs a concrete structure or inductive result"
-    let pair := mkApp4 (mkConst ``Prod.mk [Level.zero, Level.zero])
-      (mkConst ``ScalarKind) (mkConst ``String)
-      (mkConst (scalarCtorName kind)) (mkStrLit signature.toExpectedSignatureJson)
-    pairExprs := pairExprs.push pair
-  let arrayExpr ← Meta.mkArrayLit pairType pairExprs.toList
-  return mkApp (mkConst ``ScalarSignatures.mk) arrayExpr
-
-open Lean Elab Term in
-/-- Classify scalar calls returning one of the built-in rendered view types. -/
-elab "builtinResultSignatures%" type:ident : term => do
-  let resolved ← resolveGlobalConstNoOverload type
-  classifyScalarSignatures type (mkConst resolved) (requireCustom := false)
 
 open Lean Elab Term in
 /-- Classify scalar calls returning the given concrete type, without inspecting
@@ -106,7 +46,14 @@ elab "resultType%" type:ident : term => do
     throwErrorAt type "A result presenter needs a concrete, unparameterized result type"
   if (← Meta.synthInstance? (mkApp (mkConst ``CustomResult) result)).isNone then
     throwErrorAt type "Result type '{name}' needs a CustomResult instance before registering a ResultPresenter"
-  let signatures ← classifyScalarSignatures type result (requireCustom := true)
+  let signatures ← classifyScalarSignatures type result
+    (errorPrefix := "Cannot classify result presenter")
+    (validate := fun ref signature => do
+      unless signature.effect == .pure do
+        throwErrorAt ref "A result presenter needs a pure result interface"
+      match signature.result with
+      | .structure .. | .customInductive .. => pure ()
+      | _ => throwErrorAt ref "A result presenter needs a concrete structure or inductive result")
   return mkApp2 (mkConst ``ResultType.mk) (mkStrLit name.toString) signatures
 
 /-- Publish a result-only renderer (and optional worker normalizer) for one concrete

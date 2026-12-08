@@ -1,0 +1,186 @@
+/-
+Copyright (c) 2026 Lean FRO LLC. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Author: Emilio J. Gallego Arias
+-/
+module
+public import CastEditorFixture
+public import CastMathDoc
+public import VersoLeanRun.Collect
+public import VersoLeanRun.Contract
+public import VersoManual.ExternalLean
+public import Verso.Code.External.Config
+public import Verso.Code.Highlighted
+public meta import CastEditorFixture
+public meta import CastMathDoc
+public meta import VersoLeanRun.Cast.Server
+public meta import Vir.Infoview.Package
+public meta import Lean.Elab.Command
+
+open Lean Lean.Elab.Command Lean.Vir.Infoview Verso Genre Manual VersoLeanRun
+
+private partial def externalBlocks (node : Verso.Doc.Block Verso.Genre.Manual) :
+    Array Verso.Genre.Manual.Block :=
+  match node with
+  | .other container children =>
+    let own : Array Verso.Genre.Manual.Block :=
+      if container.name == `Verso.Genre.Manual.Block.lean then #[container] else #[]
+    children.foldl (fun found child => found ++ externalBlocks child) own
+  | .concat children => children.foldl (fun found child => found ++ externalBlocks child) #[]
+  | _ => #[]
+
+private meta def emitWidgetPackage (source : String) (env : Environment) (root : Name)
+    (path : System.FilePath) : CommandElabM Unit := do
+  let (_, package) ← match ← liftIO <| prepareWidgetPackage source env root with
+    | .ok package => pure package
+    | .error error => throwError "Cannot prepare {root}: {error}"
+  let bytes ← match Vir.GeneratePackage.emitPackage package.closure package.manifest with
+    | .ok bytes => pure bytes
+    | .error error => throwError "Cannot emit {root}: {error}"
+  liftIO <| IO.FS.writeBinFile path bytes
+  logInfo m!"PASS compiled {root} ({bytes.size} bytes)"
+
+private meta def expectAdmissionError (label : String)
+    (result : Except Lean.Server.RequestError VersoLeanRun.Cast.Server.ProgramReply)
+    (expectedCode : Lean.JsonRpc.ErrorCode) (needle : String) : CommandElabM Unit := do
+  match result with
+  | .ok _ => throwError "Expected admission failure for {label}, but prepareProgram succeeded"
+  | .error err =>
+    unless err.code == expectedCode do
+      throwError "Unexpected error code for {label}: got {toJson err.code}, expected {toJson expectedCode} ({err.message})"
+    unless (err.message.splitOn needle).length > 1 do
+      throwError "Unexpected error message for {label}: expected '{needle}' in '{err.message}'"
+
+private meta def mkRunBlock (entry : Experiment) : Verso.Doc.Block Verso.Genre.Manual :=
+  .other (VersoLeanRun.Block.leanRun entry) #[]
+
+private meta def mkDocWith (blocks : Array (Verso.Doc.Block Verso.Genre.Manual)) :
+    Verso.Doc.Part Verso.Genre.Manual :=
+  { title := #[.text "Synthetic"], titleString := "Synthetic", metadata := none, content := blocks, subParts := #[] }
+
+-- Emit compiled VIR packages for the Cast view and real inline/anchor/Stop callables,
+-- and exercise every admission branch of `VersoLeanRun.Cast.Server.prepareProgram`.
+run_cmd do
+  liftIO <| IO.FS.createDirAll "_out/cast-placement"
+  liftIO <| IO.FS.createDirAll "_out/cast-math"
+  let env ← getEnv
+  emitWidgetPackage "tests/CastSources.lean" env `VersoLeanRun.Cast.View "_out/cast-placement/view.irpkg"
+  liftIO <| IO.FS.writeBinFile "_out/cast-math/view.irpkg"
+    (← IO.FS.readBinFile "_out/cast-placement/view.irpkg")
+  emitWidgetPackage "tests/cast/CastEditorFixture.lean" env `greet "_out/cast-placement/greet.irpkg"
+  emitWidgetPackage "tests/cast/CastEditorFixture.lean" env `CastEditorFixture.LeanRunInfoview.double.leanRun "_out/cast-placement/double.irpkg"
+  emitWidgetPackage "tests/cast/CastEditorFixture.lean" env `count "_out/cast-placement/count.irpkg"
+
+  let doc := %doc CastEditorFixture
+  let metaInfo : Lean.Server.DocumentMeta := {
+    uri := "file:///CastEditorFixture.lean"
+    mod := `CastEditorFixture
+    version := 7
+    text := .ofString ""
+    dependencyBuildMode := .never
+  }
+  let basePage : VersoCast.Manual.Preview.Server.Page := {
+    «meta» := metaInfo
+    env := env
+    options := {}
+    document := doc
+    hasErrors := false
+  }
+  -- 1. Happy path: inline and anchored entries prepare cleanly.
+  for (decl, callable) in #[("greet", "greet"),
+      ("LeanRunInfoview.double", "CastEditorFixture.LeanRunInfoview.double.leanRun")] do
+    match ← liftIO <| VersoLeanRun.Cast.Server.prepareProgram basePage "CastEditorFixture" decl with
+    | .error err => throwError "Server admission rejected valid entry {decl}: {err.message}"
+    | .ok reply =>
+      unless reply.uri == metaInfo.uri && reply.version == metaInfo.version &&
+          reply.callable == callable && !reply.packageBase64.isEmpty do
+        throwError "Server admission returned malformed reply for {decl}"
+  -- 2. Valid single-line + multiline placements of the same String entry succeed.
+  let entries ← match experiments Block.leanRun.decode? doc with
+    | .ok xs => pure xs
+    | .error err => throwError "{err}"
+  let some greetEntry := entries.find? (·.declaration == "greet")
+    | throwError "Missing greet entry in CastEditorFixture"
+  let multilineGreet := { greetEntry with form := ⟨.string .multiline, .text⟩ }
+  let pairPage := { basePage with document := mkDocWith #[mkRunBlock greetEntry, mkRunBlock multilineGreet] }
+  match ← liftIO <| VersoLeanRun.Cast.Server.prepareProgram pairPage "CastEditorFixture" "greet" with
+  | .error err => throwError "Single-line + multiline String placements were wrongly rejected: {err.message}"
+  | .ok _ => pure ()
+  -- 3. Whole-page errors rejected.
+  expectAdmissionError "hasErrors"
+    (← liftIO <| VersoLeanRun.Cast.Server.prepareProgram { basePage with hasErrors := true } "CastEditorFixture" "greet")
+    .invalidParams "has errors"
+  -- 4. Missing entry rejected.
+  expectAdmissionError "missing entry"
+    (← liftIO <| VersoLeanRun.Cast.Server.prepareProgram basePage "CastEditorFixture" "noSuchDecl")
+    .invalidParams "no such Run entry"
+  -- 5. Conflicting duplicate placements (distinct callable or distinct scalar contract) rejected.
+  let conflictCallable := { greetEntry with callable := "count" }
+  expectAdmissionError "conflicting callable"
+    (← liftIO <| VersoLeanRun.Cast.Server.prepareProgram
+      { basePage with document := mkDocWith #[mkRunBlock greetEntry, mkRunBlock conflictCallable] }
+      "CastEditorFixture" "greet")
+    .invalidParams "Conflicting Run placements"
+  let conflictForm := { greetEntry with form := ⟨.nat, .text⟩ }
+  expectAdmissionError "conflicting form"
+    (← liftIO <| VersoLeanRun.Cast.Server.prepareProgram
+      { basePage with document := mkDocWith #[mkRunBlock greetEntry, mkRunBlock conflictForm] }
+      "CastEditorFixture" "greet")
+    .invalidParams "Conflicting Run placements"
+  -- 6. Non-scalar presentation rejected up front.
+  let htmlEntry := { greetEntry with form := ⟨.string .line, .html⟩ }
+  expectAdmissionError "non-scalar html"
+    (← liftIO <| VersoLeanRun.Cast.Server.prepareProgram
+      { basePage with document := mkDocWith #[mkRunBlock htmlEntry] }
+      "CastEditorFixture" "greet")
+    .invalidParams "Only scalar Run examples"
+  -- 7. Unregistered callable rejected.
+  let unregistered := { greetEntry with callable := "Nat.succ" }
+  expectAdmissionError "unregistered vir_export"
+    (← liftIO <| VersoLeanRun.Cast.Server.prepareProgram
+      { basePage with document := mkDocWith #[mkRunBlock unregistered] }
+      "CastEditorFixture" "greet")
+    .invalidParams "not registered"
+  -- 8. Signature mismatch rejected.
+  let wrongSig := { greetEntry with form := ⟨.nat, .text⟩ }
+  expectAdmissionError "signature mismatch"
+    (← liftIO <| VersoLeanRun.Cast.Server.prepareProgram
+      { basePage with document := mkDocWith #[mkRunBlock wrongSig] }
+      "CastEditorFixture" "greet")
+    .invalidParams "no longer has the admitted Run signature"
+  -- 9. Cancellation checkpoint aborts cleanly with contentModified (.fileChanged).
+  expectAdmissionError "checkpoint cancellation"
+    (← liftIO <| VersoLeanRun.Cast.Server.prepareProgram basePage "CastEditorFixture" "greet"
+      (onCheckpoint := pure (.error Lean.Server.RequestError.fileChanged)))
+    .contentModified "File changed"
+  logInfo m!"PASS VersoLeanRun.Cast.Server.prepareProgram admission suite (9 branches)"
+
+#eval show IO Unit from do
+  IO.FS.createDirAll "_out/cast-placement"
+  IO.FS.createDirAll "_out/cast-math"
+  let part := %doc CastEditorFixture
+  let entries ← IO.ofExcept <| experiments Block.leanRun.decode? part
+  unless entries.size == 4 do
+    throw <| IO.userError s!"Expected 4 Run entries in CastEditorFixture, found {entries.size}"
+  let blocks := part.content.flatMap externalBlocks
+  unless blocks.size == 4 do
+    throw <| IO.userError s!"Expected 4 external source blocks in CastEditorFixture, found {blocks.size}"
+  let mut namedBlocks := 0
+  for block in blocks do
+    let .arr #[config, highlighted, names] := block.data
+      | throw <| IO.userError "Expected the producer's flat external-source payload"
+    discard <| IO.ofExcept <| Lean.fromJson? (α := Verso.Code.External.CodeConfig) config
+    discard <| IO.ofExcept <| Lean.fromJson? (α := SubVerso.Highlighting.Highlighted) highlighted
+    let .arr names := names | throw <| IO.userError "Expected producer names"
+    if !names.isEmpty then namedBlocks := namedBlocks + 1
+  unless namedBlocks == 3 do
+    throw <| IO.userError s!"Expected 3 highlighted producer blocks (inline greet, anchor double, inline count), found {namedBlocks}"
+  let contracts ← entries.mapM fun entry => do
+    let expected ← IO.ofExcept entry.form.expectedBuiltInExport
+    pure <| Lean.Json.mkObj [
+      ("description", entry.browserDescription),
+      ("expectedExport", expected)]
+  IO.FS.writeFile "_out/cast-placement/document.json" (Lean.toJson part).compress
+  IO.FS.writeFile "_out/cast-placement/contracts.json" (Lean.Json.arr contracts).compress
+  IO.FS.writeFile "_out/cast-math/document.json" (Lean.toJson (%doc CastMathDoc)).compress
+  IO.println "PASS actual leanRun and leanRunAnchor external source layouts and contracts"

@@ -5,20 +5,15 @@ Author: Emilio J. Gallego Arias
 -/
 module
 public import VersoLeanRun.Model
+public import VersoLeanRun.Contract
 public import VersoLeanRun.ResultPresenter
-public import Lean.Data.Json.Parser
 public import Std.Data.TreeMap.Basic
 public import Vir.Resources
-public import Vir.Compiler.Interface.Encode
 public import VersoLeanRun.Views
 public import VersoLeanRunPresenterResources
 public section
 open Vir.Resources
 namespace VersoLeanRun
-
-private def htmlSignatures : ScalarSignatures := builtinResultSignatures% Lean.Html
-private def sequenceSignatures : ScalarSignatures := builtinResultSignatures% SequenceView
-private def automatonSignatures : ScalarSignatures := builtinResultSignatures% AutomatonView
 
 /-- Complete validated inventory, ready for a genre's output or asset planner. -/
 structure Publication where
@@ -44,24 +39,13 @@ private inductive ExportContractError where
   | invalidSignature (detail : String)
 
 private def FormKind.expectedExportContract (form : FormKind)
-    (presenters : Array ResultPresenter := #[]) : Except ExportContractError Lean.Json := do
+    (presenters : Array ResultPresenter := #[]) : Except ExportContractError Lean.Json :=
   match form.presentation with
-  | .custom name =>
+  | .custom name => do
     let some presenter := presenters.find? (·.resultType.name == name)
       | throw (.missingPresenter name)
     (presenter.resultType.expectedExport form.scalar).mapError .invalidSignature
-  | .text =>
-    let type : Vir.Interface.InterfaceType := match form.scalar with
-      | .string => .string
-      | .nat => .nat
-      | .bool => .bool
-      | .uint64 => .uint64
-    let signature : Vir.Interface.ClassifiedSignature := {
-      args := #[{ name := "input", type }], result := type, effect := .pure }
-    (Lean.Json.parse signature.toExpectedSignatureJson).mapError .invalidSignature
-  | .html => (htmlSignatures.expectedExport form.scalar).mapError .invalidSignature
-  | .sequence => (sequenceSignatures.expectedExport form.scalar).mapError .invalidSignature
-  | .automaton => (automatonSignatures.expectedExport form.scalar).mapError .invalidSignature
+  | _ => form.expectedBuiltInExport.mapError .invalidSignature
 
 /-- Encode the admitted input/result pair through VIR, independently of the
 program bundle. Structured results use the compiled payload layout. -/
@@ -158,7 +142,10 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
     fields := fields ++ [("presenters", Lean.Json.mkObj viewPresenters)]
   let mut files := site.files
   for (name, contents) in [("renderer.js", include_str "../../../web/renderer.js"),
-      ("host.js", include_str "../../../web/host.js"), ("worker.js", include_str "../../../web/worker.js"),
+      ("backend.js", include_str "../../../web/backend.js"),
+      ("host.js", include_str "../../../web/host.js"),
+      ("worker-core.js", include_str "../../../web/worker-core.js"),
+      ("worker.js", include_str "../../../web/worker.js"),
       ("contract.js", include_str "../../../web/contract.js"),
       ("presenter.js", include_str "../../../web/presenter.js"),
       ("result.js", include_str "../../../web/result.js"),

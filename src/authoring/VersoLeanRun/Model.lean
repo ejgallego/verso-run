@@ -38,6 +38,16 @@ structure FormKind where
   presentation : PresentationKind := .text
   deriving BEq, Repr
 
+/-- Compare only the compiled call contract (scalar input type and result presentation),
+ignoring placement-only input modes such as single-line vs multiline text controls. -/
+def FormKind.sameContract (a b : FormKind) : Bool :=
+  let scalarOf : InputKind → ScalarKind
+    | .string _ => .string
+    | .nat => .nat
+    | .bool => .bool
+    | .uint64 => .uint64
+  scalarOf a.input == scalarOf b.input && a.presentation == b.presentation
+
 instance : ToJson InputKind where
   toJson
     | .string .line => .mkObj [("kind", .str "string"), ("multiline", .bool false)]

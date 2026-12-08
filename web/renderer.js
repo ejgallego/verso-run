@@ -1,4 +1,5 @@
 import { ExperimentHost } from "./host.js";
+import { siteBackend } from "./backend.js";
 import { AutomatonPlayer } from "./automaton.js";
 import { ViewHost } from "./presenter.js";
 import { ResultView } from "./result-view.js";
@@ -31,9 +32,9 @@ function reconcile(records) {
     }
   }
   if (added) {
-    // Slides discovers/rebinds its own controls. A reinserted Manual/Blog node
-    // gets a fresh idle owner; connected DOM moves keep the existing one.
-    for (const element of document.querySelectorAll(".lean-run:not(.lean-run-slides)")) {
+    // Slides and infoview placements own their own discovery/binding. A reinserted
+    // Manual/Blog node gets a fresh idle owner; connected DOM moves keep the existing one.
+    for (const element of document.querySelectorAll('.lean-run:not(.lean-run-slides):not([data-lean-run-context="infoview"])')) {
       if (retired.has(element) || !initialized.has(element)) { retired.delete(element); enhance(element); }
     }
   }
@@ -52,7 +53,7 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 let instance = 0;
-export function enhance(element) {
+export function enhance(element, backend = siteBackend) {
   // Reveal can clone the marker without cloning a placement's ownership.
   const existing = owners.get(element);
   if (!observing) {
@@ -132,7 +133,7 @@ export function enhance(element) {
     emit("failed");
   };
   const view = resultElement ? new ResultView(resultElement, lifetime.signal, displayError) :
-    pane ? new ViewHost(pane, automatonElement ? "automaton" : sequenceElement ? "sequence" : "html", displayError) : null;
+    pane ? new ViewHost(pane, automatonElement ? "automaton" : sequenceElement ? "sequence" : "html", displayError, backend) : null;
   let viewControls = null;
   const clearResult = () => {
     viewControls?.abort();
@@ -194,7 +195,7 @@ export function enhance(element) {
       setState(state, value);
       emit(state, state === "success" ? value : null);
     }
-  });
+  }, backend);
   if (automatonElement) {
     player = new AutomatonPlayer(async () => {
       await host.advance();

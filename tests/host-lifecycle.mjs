@@ -41,7 +41,9 @@ async function fixture({ honorAbort = true, holdWorker = false, experiment = des
     terminate() { this.terminated = true; }
   };
   const { ExperimentHost } = await import(`../web/host.js?lifecycle=${++caseId}`);
-  return { requests, workers, host: onState => new ExperimentHost(experiment, onState) };
+  const { createSiteBackend } = await import(`../web/backend.js?lifecycle=${caseId}`);
+  const backend = createSiteBackend();
+  return { requests, workers, host: onState => new ExperimentHost(experiment, onState, backend) };
 }
 async function test(name, run) { await run(); checks.push(name); console.log("PASS", name); }
 
@@ -109,6 +111,18 @@ await test("Disposal promptly rejects loading and prevents further invocation", 
   assert.equal(workers.length, 0);
   await assert.rejects(h.invoke("later"), /disposed/);
   await tick();
+});
+
+await test("Reentrant stop inside onState('loading') skips acquisition and spawns no worker", async () => {
+  const { requests, workers, host } = await fixture();
+  let h;
+  h = host(state => { if (state === "loading") h.stop(); });
+  const pending = outcome(h.invoke("reentrant"));
+  assert.equal((await promptly(pending)).error.name, "AbortError");
+  await tick();
+  assert.equal(requests.length, 0);
+  assert.equal(workers.length, 0);
+  h.dispose();
 });
 
 for (const failure of ["HTTP", "JSON"]) await test(`${failure} failure settles without a worker or automatic replay; explicit retry reacquires`, async () => {
@@ -179,9 +193,9 @@ await test("Custom result registration supplies renderer and optional worker mod
   first.requests[0].reply({...plan, resultPresenters:{"Fixture.Packet":{
     workerModule:"lean-run/packet/normalize.js", rendererModule:"lean-run/packet/render.js"}}});
   assert.equal(await promptly(pending), "input");
-  assert.match(first.workers[0].messages[0].publication.resultModule, /lean-run\/packet\/normalize.js$/);
+  assert.match(first.workers[0].messages[0].programRequest.resultModule, /lean-run\/packet\/normalize.js$/);
   assert.match(receivedMeta?.rendererUrl ?? "", /lean-run\/packet\/render.js$/);
-  assert.deepEqual(first.workers[0].messages[0].publication.expectedExport, signature);
+  assert.deepEqual(first.workers[0].messages[0].programRequest.expectedExport, signature);
   h.dispose();
   // Optional workerModule omitted: succeeds with no resultModule and delivers rendererUrl in callback meta.
   const rendererOnly = await fixture({experiment});
@@ -191,7 +205,7 @@ await test("Custom result registration supplies renderer and optional worker mod
   rendererOnly.requests[0].reply({...plan, resultPresenters:{"Fixture.Packet":{
     rendererModule:"lean-run/packet/render.js"}}});
   assert.equal(await promptly(roPending), "input");
-  assert.equal(rendererOnly.workers[0].messages[0].publication.resultModule, undefined);
+  assert.equal(rendererOnly.workers[0].messages[0].programRequest.resultModule, undefined);
   assert.match(roMeta?.rendererUrl ?? "", /lean-run\/packet\/render.js$/);
   hRo.dispose();
   const missing = await fixture({experiment});
