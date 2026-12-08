@@ -94,10 +94,10 @@ This example starts at zero, adds one four times, and displays the five values
 ```lean
 open VersoLeanRun
 
-def counting : Sequence Nat :=
+public def counting : Sequence Nat :=
   Sequence.iterate Nat.succ 0 4 (fun n => s!"Step {n}")
 
-def doubled : Sequence Nat := (fun n => 2 * n) <$> counting
+public def doubled : Sequence Nat := (fun n => 2 * n) <$> counting
 ```
 
 {name (full := VersoLeanRun.Sequence.view)}`Sequence.view` renders the recorded
@@ -120,8 +120,9 @@ Sequences also support the standard {name}`Functor` notation {lit}`<$>` used by
 {lit}`doubled` above. The new sequence contains 0, 2, 4, 6, and 8, with the
 original labels and error messages. Mapping does not run the computation again.
 
-{lit}`Sequence.cycleView` replays the recorded frames continuously, returning
-to the first after the last. The Live automata page describes this helper.
+[Sequence.cycleView](VersoLeanRun/Automaton/#VersoLeanRun___Sequence___cycleView)
+replays the recorded frames continuously, returning to the first after the last.
+The [Live automata](VersoLeanRun/Automaton/) page describes this helper.
 
 ## Sequence length
 
@@ -130,7 +131,8 @@ one frame. The browser displays at most 128 frames, including that initial frame
 An example built with {name (full := VersoLeanRun.Sequence.iterate)}`Sequence.iterate`
 can therefore display at most 127 transitions. This limit applies to the display;
 the model has no fixed length limit. Oversized results are rejected rather than
-shortened. Live views compute new states on demand without storing a full history.
+shortened. An automaton can compute states on demand without recording its
+history; cyclic replay instead retains an existing recording.
 
 ## Rendering
 
@@ -138,4 +140,20 @@ shortened. Live views compute new states on demand without storing a full histor
 Rendering changes the content of its frames while preserving their labels and
 error messages. Selecting a frame displays a recorded result; it does not run
 the computation again.
+
+## Errors
+
+{name (full := VersoLeanRun.SequenceView.error)}`SequenceView.error` displays a
+message when the input cannot produce a recording:
+
+```lean
+open VersoLeanRun
+
+public def invalidInput : SequenceView :=
+  SequenceView.error "The input could not be parsed."
+```
+
+For a problem at a particular step, use that frame's
+{name (full := VersoLeanRun.Frame.error)}`error` field. The other recorded frames
+remain available for inspection.
 -/

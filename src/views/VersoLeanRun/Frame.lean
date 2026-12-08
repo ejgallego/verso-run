@@ -58,16 +58,16 @@ heading. For example, a simulation can label its board with a generation number.
 Here the value is simply a number:
 
 ```lean
-open VersoLeanRun Lean
+open VersoLeanRun
 
-def snapshot (generation : Nat) (value : Nat) : Frame Nat :=
+public def snapshot (generation : Nat) (value : Nat) : Frame Nat :=
   { label := s!"Generation {generation}"
     content := value }
 ```
 
-The {lit}`content` field has the type you choose: {lit}`Nat` in this example.
+The {lit}`content` field holds the chosen state type: {lit}`Nat` in this example.
 A displayed frame has type {lit}`Frame Html`; its content can include SVG elements.
-If you omit the type argument, {lit}`Frame` means {lit}`Frame Html`.
+Omitting the type argument makes {lit}`Frame` default to {lit}`Frame Html`.
 
 ## Errors
 
@@ -76,8 +76,9 @@ such as a calculator instruction that needs more values on the stack. A live
 simulation displays the error and disables Play and Step. The reader can start
 a fresh run or use Stop to clear the view.
 
-{lit}`SequenceView.error` and {lit}`AutomatonView.error` report invalid input when
-there is no model state to display. Problems loading or
+[SequenceView.error](VersoLeanRun/Sequence/#VersoLeanRun___SequenceView___error)
+and [AutomatonView.error](VersoLeanRun/Automaton/#VersoLeanRun___AutomatonView___error)
+report invalid input when there is no model state to display. Problems loading or
 running the compiled program are reported separately by verso-run.
 
 ## Mapping values
@@ -86,7 +87,9 @@ running the compiled program are reported separately by verso-run.
 the label and error message. Here the number becomes displayed text:
 
 ```lean
-def displayedSnapshot (generation value : Nat) : Frame :=
+open VersoLeanRun
+
+public def displayedSnapshot (generation value : Nat) : Frame :=
   (snapshot generation value).map fun n => Lean.Html.text s!"Value: {n}"
 ```
 
