@@ -96,34 +96,65 @@ export function enhance(element, backend = siteBackend) {
     run.textContent = ready ? "Restart" : "Run";
     note.textContent = ready && input.value !== appliedInput ? "Edits apply on Restart." : "";
   };
+  // Live regions announce every write, even of unchanged text, and playback
+  // updates these elements on each generation.
+  const write = (target, text) => { if (target.textContent !== text) target.textContent = text; };
+  // A disabled control drops keyboard focus to the page. Hand focus to the
+  // control that takes over: Stop while work runs, otherwise Run. A stop can
+  // come from leaving the console, so moving focus must not scroll back to it.
+  const keepFocus = focused => {
+    if (!focused?.disabled || !element.contains(focused)) return;
+    (focused === run ? [stop] : [run, stop]).find(control => !control.disabled)?.focus({ preventScroll: true });
+  };
   let player;
   const liveControls = () => {
     if (!automatonElement) return;
     const play = automatonElement.querySelector(".lean-run-play");
     const step = automatonElement.querySelector(".lean-run-step");
     if (!play || !step) return;
-    play.textContent = player.playing ? "Pause" : "Play";
+    const focused = document.activeElement;
+    write(play, player.playing ? "Pause" : "Play");
     play.setAttribute("aria-pressed", String(player.playing));
     play.disabled = !ready;
-    step.disabled = !ready || player.playing || player.pending;
+    // The player ignores Step while a transition is pending; keeping the
+    // button enabled keeps keyboard focus on it.
+    step.disabled = !ready || player.playing;
     // An error observation is not playable, but its worker still belongs to
     // this placement and must remain explicitly stoppable.
     stop.disabled = !host.worker && !busy;
-    if (ready && !busy) status.textContent = player.playing ? "Playing" : "Paused";
+    // Announce the generation on Step and Pause, not on every played frame.
+    automatonElement.querySelector(".lean-run-sequence-position")
+      ?.setAttribute("aria-live", player.playing ? "off" : "polite");
+    if (ready && !busy) write(status, player.playing ? "Playing" : "Paused");
+    keepFocus(focused);
   };
   let busy = false;
-  const setState = (state, value = "") => {
-    element.dataset.state = state;
-    busy = ["loading", "running", "loading view", "advancing"].includes(state);
-    run.disabled = busy && !(automatonElement && ready);
-    stop.disabled = !busy && !(automatonElement && ready) && !(view?.stoppable);
-    status.textContent = automatonElement && ready && (state === "success" || state === "advancing") ?
+  const statusText = state =>
+    automatonElement && ready && (state === "success" || state === "advancing") ?
       (player.playing ? "Playing" : state === "advancing" ? "Advancing" : "Paused") :
       state === "idle" ? "Ready" :
       state === "success" && sequenceElement ? "Trace ready" :
       state[0].toUpperCase() + state.slice(1);
-    output.textContent = value;
+  // An edit keeps a built-in view's result for comparison, marked as stale
+  // until the next Run; restoring the input that produced it makes it current
+  // again. Custom presenters and automata handle edits themselves.
+  let resultInput = null;
+  const showStatus = () => {
+    const stale = !automatonElement && !resultElement && element.dataset.state === "success" &&
+      resultInput !== null && input.value !== resultInput;
+    element.toggleAttribute("data-stale", stale);
+    write(status, stale ? "Edited \u2014 Run to update" : statusText(element.dataset.state));
+  };
+  const setState = (state, value = "") => {
+    const focused = document.activeElement;
+    element.dataset.state = state;
+    busy = ["loading", "running", "loading view", "advancing"].includes(state);
+    run.disabled = busy && !(automatonElement && ready);
+    stop.disabled = !busy && !(automatonElement && ready) && !(view?.stoppable);
+    showStatus();
+    write(output, value);
     inputState();
+    keepFocus(focused);
   };
   const pane = automatonElement || sequenceElement || preview;
   const displayError = error => {
@@ -151,10 +182,11 @@ export function enhance(element, backend = siteBackend) {
     if (automatonElement && state === "success" && view.program) {
       presenting = view.update(value).then(shown => {
         if (!shown || lifetime.signal.aborted) return false;
+        // A later error frame ends the session; its last state stays visible.
         if (value.error.kind === "some") { ready = false; player.pause(); }
-        setState("success");
+        setState(ready ? "success" : "failed");
         liveControls();
-        emit("success", value);
+        emit(ready ? "success" : "failed", ready ? value : null);
         return true;
       });
       return;
@@ -169,10 +201,12 @@ export function enhance(element, backend = siteBackend) {
         setState("loading view");
         void view.show(value, meta).then(shown => {
           if (!shown || lifetime.signal.aborted) return;
-          setState("success");
-          emit("success", value);
+          if (automatonElement) ready = value.error.kind === "none";
+          // An error first frame means the input cannot start a session.
+          const shownState = automatonElement && !ready ? "invalid input" : "success";
+          setState(shownState);
+          emit(shownState, ready || !automatonElement ? value : null);
           if (automatonElement) {
-            ready = value.error.kind === "none";
             viewControls = new AbortController();
             const controls = { signal: viewControls.signal };
             const generation = view.generation;
@@ -218,6 +252,7 @@ export function enhance(element, backend = siteBackend) {
         view?.dispose();
         owners.delete(element);
         delete element.dataset.enhanced;
+        element.removeAttribute("data-stale");
         run.disabled = true;
         stop.disabled = true;
       }
@@ -256,6 +291,7 @@ export function enhance(element, backend = siteBackend) {
       resumeAfterStart = wasPlaying;
       appliedInput = input.value;
     }
+    resultInput = input.value;
     host.invoke(input.value).catch(() => {}); // Host owns all state/error reporting.
   }, binding);
   stop.addEventListener("click", () => owner.stop(), binding);
@@ -263,6 +299,10 @@ export function enhance(element, backend = siteBackend) {
   element.addEventListener("lean-run-dispose", () => owner.dispose(), binding);
   input.addEventListener("input", () => {
     if (automatonElement) inputState();
+    // A built-in view's success stays for comparison. Edits cancel running
+    // work, clear errors, which describe the previous input, and invalidate
+    // custom presenters, as their contract states.
+    else if (element.dataset.state === "success" && !resultElement) showStatus();
     else host.stop("idle");
   }, binding);
   if (input.tagName === "TEXTAREA") input.addEventListener("keydown", event => {

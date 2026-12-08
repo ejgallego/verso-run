@@ -105,6 +105,13 @@ with serve_directory(served) as base:
             assert call(selected, '21', keyboard=True) == oracle('twice', '21')
             assert page.evaluate('Reveal.getIndices().h') == 0
             record(prefix+': native highlighting, lazy Run worker, exact Nat, and keyboard submission')
+            # Remotes send PageDown or arrows; a focused button must not keep them from the deck.
+            selected.locator('[type=submit]').focus()
+            page.keyboard.press('PageDown')
+            page.wait_for_function('Reveal.getIndices().h === 1')
+            page.keyboard.press('PageUp')
+            page.wait_for_function('Reveal.getIndices().h === 0')
+            record(prefix+': deck navigation keys pass through focused buttons')
             # Reuse the actual DOM node, not a clone. Retired listeners must not
             # submit to disposed hosts or accumulate across observer refreshes.
             try:
@@ -232,6 +239,9 @@ with serve_directory(served) as base:
         page.unroute('**/'+program)
         assert call(count, '12') == oracle('count', '12')
         record('Slides program failure reports text and explicit retry recovers')
+        # An edit keeps the idle worker for the next Run; leaving the slide
+        # releases it, so this Run must acquire its program again.
+        slide(0); slide(2)
         count.locator('input').fill('1000000000000')
         held = []
         page.route('**/'+program, lambda route: held.append(route))

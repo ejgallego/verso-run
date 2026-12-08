@@ -128,9 +128,11 @@ with serve_directory(served) as base:
             assert frame.get_attribute('sandbox') == ''
             assert card.frame_locator('iframe').locator('b').count() == 0
             card.locator('input').fill('Grace')
-            assert frame.is_hidden()
+            assert frame.is_visible() and card.get_attribute('data-stale') == ''
             assert call(card, 'Grace') == ''
-            record(prefix+': document-owned typed Html adapter escapes text and clears its preview')
+            assert card.get_attribute('data-stale') is None
+            assert oracle('card', 'Grace') in frame.get_attribute('srcdoc')
+            record(prefix+': document-owned typed Html adapter escapes text and replaces its stale preview')
             count = form('LeanRunBlog.Examples.count')
             assert call(count, '10') == oracle('count', '10')
             count.locator('input').fill('1000000000000')

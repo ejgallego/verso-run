@@ -113,8 +113,9 @@ with serve_directory(served) as base:
         first.locator('input[type=text]').fill('changed')
         second.locator('.lean-run-sequence-next').click()
         assert 'Step 2 of 4' in second.locator('.lean-run-sequence-position').text_content()
-        assert first.locator('.lean-run-sequence').is_hidden()
-        record('two placements retain independent Lean selection and runtime state; clearing one preserves the other')
+        assert first.get_attribute('data-stale') == '' and second.get_attribute('data-stale') is None
+        assert 'Step 2 of 6' in first.locator('.lean-run-sequence-position').text_content()
+        record('two placements retain independent Lean selection and runtime state; editing one preserves the other')
 
         visit('root','manual','Stack-stepper/')
         expected=run('1 2');select(2,expected)
@@ -158,11 +159,16 @@ with serve_directory(served) as base:
         expected=run('2 +');select(2,expected)
         page.evaluate('globalThis.oldStep = document.querySelector(".lean-run-sequence-next")')
         form().locator('input[type=text]').fill('5 dup *')
-        assert form().locator('.lean-run-sequence').is_hidden()
+        # The stale trace stays navigable for comparison until Run replaces it.
+        assert form().get_attribute('data-stale') == ''
+        form().locator('.lean-run-sequence-prev').click()
+        assert f"Step 2 of {len(oracle('2 +')['frames'])}" in form().locator('.lean-run-sequence-position').text_content()
+        expected=run('5 dup *')
+        assert form().get_attribute('data-stale') is None
         page.evaluate('oldStep.click()')
-        assert form().get_attribute('data-state')=='idle'
-        expected=run('5 dup *');select(3,expected)
-        record('input edits remove native listeners and stale controls; new input gets a fresh presentation')
+        assert 'Step 1 of 4' in form().locator('.lean-run-sequence-position').text_content()
+        select(3,expected)
+        record('stale traces stay navigable until Run; replaced controls lose their listeners and new input gets a fresh presentation')
 
         # Stop while only the main-thread presenter is loading; the evaluator has finished.
         visit('root','manual','Stack-stepper/')
