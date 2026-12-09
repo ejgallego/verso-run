@@ -1,5 +1,5 @@
 """Exercise raw markup through VersoLeanRun.Preview.document and ViewHost."""
-import argparse, json, shutil, subprocess
+import argparse, json, subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from harness import chromium_executable, serve_directory

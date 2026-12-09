@@ -96,9 +96,7 @@ tag := "guide-troubleshooting-resource-sets-disagree-about-their-runtime"
 `combineResources`, `preparePublication`, and `slidesMain` reject
 `RUNTIME_CONTENT_ID_CONFLICT` when sets carry different runtime identities,
 even if their compiler compatibility matches. Build all carriers with the same
-pinned VIR runtime. When a document uses rendered views, publication also
-combines its resource set with the presenter carrier and requires the same
-runtime identity. Corrupt inventories retain VIR's original validation error
+pinned VIR runtime. Corrupt inventories retain VIR's original validation error
 rather than being silently discarded.
 
 # A program bundle or callable is missing

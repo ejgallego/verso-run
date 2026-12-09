@@ -1,7 +1,7 @@
-"""Typed Lean sequences and the Lean/VIR DOM player, with real worker/native agreement."""
+"""Typed Lean sequences and the thin native browser player, with real worker/native agreement."""
 from harness import chromium_executable, run_command, serve_directory, wait_until_still
 from signatures import scalar_descriptor, type_name
-import argparse, functools, json, shutil, subprocess, sys, time
+import argparse, functools, json, shutil, subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -88,7 +88,7 @@ with serve_directory(served) as base:
                 slider.evaluate('(e) => {e.value="0";e.dispatchEvent(new Event("input",{bubbles:true}));}')
                 assert 'Step 1 of 6' in form().locator('.lean-run-sequence-position').text_content()
                 if genre=='slides': assert page.evaluate('Reveal.getIndices().h')==10
-                record(prefix+'/'+genre+'/'+path+': Lean controls select every native frame, navigate and scrub without another worker call')
+                record(prefix+'/'+genre+'/'+path+': sequence controls select every native frame, navigate and scrub without another worker call')
                 for value in ['9007199254740993 2 *','2 +','2 unknown','', ' '.join(['1']*33)]:
                     expected=run(value)
                     for index in range(len(expected['frames'])): select(index,expected)

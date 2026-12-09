@@ -256,8 +256,9 @@ repeatedly addressing the author as “you”.
 Explain necessary technical terms where they first matter. State behavior and
 constraints when they affect a choice, or link to the relevant reference. Avoid
 both unqualified promises and an introductory catalogue of restrictions.
-Attribute behavior to the layer that provides it. For example, the compiled
-presenter uses DOM APIs, while entry functions execute in a worker; internal
+Attribute behavior to the layer that provides it. For example, thin native
+browser presenters manage DOM controls and canvases, while entry functions and
+`Preview` HTML/CSP serialization execute in a dedicated worker; internal
 renderer capabilities do not imply an arbitrary author-facing DOM interface.
 
 Show enough Lean code to make an example understandable. Keep examples beside
@@ -399,13 +400,12 @@ UV_CACHE_DIR="$PWD/.cache/uv" UV_PYTHON_INSTALL_DIR="$PWD/.cache/uv-python" \
 
 | Path | Purpose |
 | --- | --- |
-| `src/views/` | Pure models, observations, and VIR worker-session adapters |
-| `src/authoring/` | Shared block elaboration and console rendering |
+| `src/views/` | Pure models, observations, 2D canvas values, and VIR worker-session adapters |
+| `src/authoring/` | Shared block elaboration, contracts, `Preview` CSP wrapper, and console rendering |
 | `src/manual/`, `src/blog/`, `src/slides/` | Genre adapters and public authoring imports |
 | `src/publication/` | Shared resource planning and Manual publication |
-| `src/presenter/` | VIR DOM rendering and sandbox policy |
-| `src/presenter-resources/` | Native carrier for the prepared browser presenter |
-| `web/` | Input validation, UI state, worker ownership, and asynchronous invocation |
+| `src/cast/` | Optional Lean infoview preview via verso-cast |
+| `web/` | Input validation, thin native presenters, UI state, worker ownership, and invocation |
 | `doc/` | Verso user manual, checked examples, and native guide generator |
 | `demo/chapters/` | Manual, Blog, and Slides documents and their Lean functions |
 | `demo/generators/` | Native generators for the three demo genres |
@@ -424,7 +424,7 @@ artifacts; their earlier versions remain in Git history at `23f449e`. Keep only
 illustrations used by documentation in `docs/images/`.
 
 Within `src/authoring/`, `Model`, `Callable`, `Anchored`, `Inline`, `Render`,
-and `Collect` hold the common authoring machinery. `Publication` in
+`Collect`, `Contract`, and `Preview` hold the common authoring machinery. `Publication` in
 `src/publication/` holds the shared resource planner. `Manual` and `Publish`
 adapt it to Manual elaboration, native source blocks, and generator output.
 `VersoLeanRun` remains the Manual authoring facade. `Blog` and `Blog.Publish`

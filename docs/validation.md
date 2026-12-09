@@ -63,13 +63,17 @@ is checked again before Pages upload. Build and preview commands are in
 - Slides typed collection, one formatter/Run runtime inventory, asset collisions
   before output, native fragments, visibility cancellation, keyboard submission,
   pending-load guards, and readable static source.
-- Typed frames and sequences, imported forwarding exports, independently classified DOM
-  presenters, every native frame, exact stacks and errors, previous/next and
-  scrubbing, independent placements, stale listeners, and presenter-load Stop.
+- Typed frames and sequences, imported forwarding exports, independently classified
+  `Preview.RenderedSequence` contracts, every native frame, exact stacks and
+  errors, previous/next and scrubbing, independent placements, and stale
+  listeners.
 - Game of Life rules and parsing, exact native generations, SVG views, edited seeds,
   and invalid-input recovery.
-- Raw Html/sequence scripts, event handlers, external embedded resources, top
-  navigation and form submission under the shared sandbox document policy.
+- Built-in 2D `CanvasView` pixel buffers and vector overlays across Manual, Blog,
+  Slides, and the Cast infoview.
+- Raw Html/sequence/automaton scripts, event handlers, external embedded
+  resources, top navigation and form submission under Lean's `Preview.document`
+  CSP policy.
 
 The [contributor guide](../CONTRIBUTING.md) gives commands and explains mutation
 test isolation. CI also cold-builds the independently pinned
@@ -100,13 +104,14 @@ stack stepper, and Game of Life, along with binding conflicts and browser metada
 projection. Command logs and results go to the selected output directory. CI
 artifacts identify the source revision that passed the full qualification gates.
 
-Tests independently check the expected VIR contract for all 20 supported
+Tests independently check the expected VIR contract for all 25 supported
 input/presentation forms.
 Sequence frames use typed VIR transport for exact integers and share a 65,536
-UTF-16-code-unit output budget. Tests hold a runtime-module import open to check
-the deadline, Stop, retry of the same pending import, and handling of a late
-rejection. Raw-markup checks exercise the compiled HTML, sequence, and automaton
-presenters rather than relying only on interpolated-text escaping.
+UTF-16-code-unit output budget. Custom result presenter tests hold a renderer
+module import open to check the deadline, Stop, retry of the same pending
+import, and handling of a late rejection. Raw-markup checks exercise
+`VersoLeanRun.Preview.document` through the HTML, sequence, and automaton views
+rather than relying only on interpolated-text escaping.
 
 Life's known-pattern tests check still lifes, oscillation, extinction, glider
 translation, and dead boundaries. Browser tests compare exercised generations

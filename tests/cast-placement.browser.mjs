@@ -383,7 +383,7 @@ window.checkPlacement = async () => {
     // run in Cast infoview with zero extra presenter RPCs.
     await editAndFinish({ nextDoc: richDocumentJson });
     await until(() => slots().length === 5 && slots().every(slot => !slot.querySelector('[type="submit"]').disabled));
-    // 1. Html card with escaping check
+    // 1. Html card with escaping check and stale-edit marking
     const htmlInput = slots()[0].querySelector("input");
     htmlInput.value = "<b>& Ada";
     submit(0);
@@ -393,6 +393,10 @@ window.checkPlacement = async () => {
       "Html view renders inside sandboxed iframe");
     check(htmlFrame.getAttribute("srcdoc")?.includes("&lt;b&gt;&amp; Ada"),
       "Html view escapes user input in Lean Preview.document");
+    htmlInput.value = "edited card";
+    htmlInput.dispatchEvent(new Event("input", { bubbles: true }));
+    check(slots()[0].hasAttribute("data-stale"),
+      "editing input marks Html preview stale until Run");
     // 2. Illuminate SVG diagram
     submit(1);
     await until(() => slots()[1].dataset.state === "success");
@@ -408,15 +412,31 @@ window.checkPlacement = async () => {
     slots()[2].querySelector(".lean-run-sequence-next").click();
     check(slots()[2].querySelector(".lean-run-sequence-position")?.textContent.includes("Step 2 of 6"),
       "SequenceView Next button advances step without another worker call");
-    // 4. AutomatonView Game of Life
+    // 4. AutomatonView Game of Life: Step, Stop, and edit-invalidation Restart cleanup
     submit(3);
     await until(() => slots()[3].dataset.state === "success");
+    const lifeWorker1 = workers.at(-1);
     check(slots()[3].querySelector(".lean-run-sequence-position")?.textContent === "Generation 0",
       "AutomatonView mounts Generation 0");
     slots()[3].querySelector(".lean-run-step").click();
     await until(() => slots()[3].querySelector(".lean-run-sequence-position")?.textContent === "Generation 1");
     check(slots()[3].querySelector('iframe[data-preview="current"]')?.getAttribute("srcdoc")?.includes("Generation 1"),
       "AutomatonView Step advances to Generation 1");
+    slots()[3].querySelector(".lean-run-stop").click();
+    check(lifeWorker1.terminated && slots()[3].dataset.state === "stopped",
+      "Stop terminates live Automaton worker");
+    check(slots()[3].querySelector(".lean-run-automaton")?.hidden,
+      "Stop hides Automaton view");
+    // Restart automaton, edit seed to trigger Restart label + note, then simulate a Lean file edit
+    submit(3);
+    await until(() => slots()[3].dataset.state === "success");
+    const lifeTextarea = slots()[3].querySelector("textarea");
+    lifeTextarea.value = "##\n##";
+    lifeTextarea.dispatchEvent(new Event("input", { bubbles: true }));
+    check(slots()[3].querySelector('[type="submit"]').textContent === "Restart",
+      "editing active Automaton input updates submit button to Restart");
+    check(slots()[3].querySelector(".lean-run-input-note").textContent.includes("Restart"),
+      "editing active Automaton input shows Restart note");
     // 5. CanvasView 2D pixel buffer + vector overlay
     submit(4);
     await until(() => slots()[4].dataset.state === "success");
@@ -429,9 +449,29 @@ window.checkPlacement = async () => {
       `CanvasView pixel buffer and vector overlay match expected colors (corner=${corner}, center=${center})`);
     check(slots()[4].querySelector(".lean-run-canvas-caption")?.textContent === "64x64 RGB gradient with vector overlay",
       "CanvasView renders caption");
+    // Lean file edit while Automaton has Restart label/note must terminate workers and reset Restart UI cleanly.
+    await act(() => {
+      fixture.version++;
+      fixture.reference = Object.freeze({ __rpcref: `page-${fixture.version}` });
+      peer.notify("textDocument/didChange", {
+        textDocument: { uri, version: fixture.version },
+        contentChanges: [{ text: "edit rich" }],
+      });
+      check(workers.every(worker => worker.terminated),
+        "edit invalidation terminates active rich-view workers synchronously");
+    });
+    check(slots()[3].querySelector('[type="submit"]').textContent === "Run",
+      "edit invalidation resets Automaton submit button from Restart back to Run");
+    check(slots()[3].querySelector(".lean-run-input-note").textContent === "",
+      "edit invalidation clears Automaton Restart note");
+    await act(() => peer.notify("$/lean/fileProgress", {
+      textDocument: { uri, version: fixture.version },
+      processing: [],
+    }));
+    await until(() => slots().every(slot => !slot.querySelector('[type="submit"]').disabled));
     await editAndFinish({ nextDoc: documentJson });
     await until(() => slots().length === 4 && slots().every(slot => !slot.querySelector('[type="submit"]').disabled));
-    checks.push("all 5 built-in rich views (Html, Illuminate SVG, SequenceView, AutomatonView, CanvasView) execute in Cast infoview");
+    checks.push("all 5 built-in rich views (Html, Illuminate SVG, SequenceView, AutomatonView, CanvasView) execute, stop, and reset cleanly in Cast infoview");
 
     // Independent signature mismatch fails before execution and explicit retry succeeds.
     fixture.wrongSignature = true;

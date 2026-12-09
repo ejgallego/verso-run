@@ -29,9 +29,7 @@ abbrev RenderedSequence := Sequence String
 
 /-- Wire payload for a live `AutomatonView` session, with each observed frame
 pre-rendered and wrapped with Lean's CSP preview policy inside the worker. -/
-structure RenderedAutomatonSession where
-  initial : Frame String
-  advance : Lean.Vir.RuntimeM (Frame String)
+abbrev RenderedAutomatonSession := AutomatonSession String
 
 /-- Action that starts a wire-ready live automaton session. -/
 abbrev RenderedAutomatonView := Lean.Vir.RuntimeM RenderedAutomatonSession
@@ -46,10 +44,6 @@ def renderSequence (view : SequenceView) : RenderedSequence :=
   view.map fun html => document html.render
 
 def renderAutomaton (view : AutomatonView) : RenderedAutomatonView := do
-  let session ← view
-  return {
-    initial := renderFrame session.initial
-    advance := do pure (renderFrame (← session.advance))
-  }
+  return (← view).map fun html => document html.render
 
 end VersoLeanRun.Preview

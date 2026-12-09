@@ -300,6 +300,7 @@
 }
 
 .lean-run[data-lean-run-context="infoview"] .lean-run-sequence-frame {
+  box-sizing: border-box;
   width: 100%;
   height: 240px;
   border: 1px solid var(--vscode-panel-border, light-dark(#dce3e9, #30363d));

@@ -1,5 +1,5 @@
-import { formatError } from "./lifetime.js";
-import { MAX_FRAMES } from "./contract.js";
+import { Scope, formatError } from "./lifetime.js";
+import { MAX_FRAMES, frameErrorText } from "./contract.js";
 
 // The Lean worker owns HTML serialization, escaping, and the CSP preview shell
 // (`VersoLeanRun.Preview.document`). This thin native presenter owns only the
@@ -7,24 +7,24 @@ import { MAX_FRAMES } from "./contract.js";
 function waitForPreview(frame, signal) {
   return new Promise((resolve, reject) => {
     let paint, hasLoaded = false, finished = false;
-    const finish = error => {
+    const finish = (failed, reason) => {
       if (finished) return;
       finished = true;
       cancelAnimationFrame(paint);
       frame.removeEventListener("load", loaded);
       signal.removeEventListener("abort", aborted);
       document.removeEventListener("visibilitychange", visibility);
-      if (error) reject(error); else resolve();
+      if (failed) reject(reason); else resolve();
     };
-    const aborted = () => finish(signal.reason);
+    const aborted = () => finish(true, signal.reason);
     // A loaded document will paint on return to the tab. Do not wait for RAF
     // while hidden, but never commit a document whose load is still pending.
-    const visibility = () => { if (hasLoaded && document.hidden) finish(); };
+    const visibility = () => { if (hasLoaded && document.hidden) finish(false); };
     const loaded = () => {
       hasLoaded = true;
-      if (document.hidden) finish();
+      if (document.hidden) finish(false);
       else paint = requestAnimationFrame(() => {
-        paint = requestAnimationFrame(() => finish());
+        paint = requestAnimationFrame(() => finish(false));
       });
     };
     frame.addEventListener("load", loaded, { once: true });
@@ -32,16 +32,6 @@ function waitForPreview(frame, signal) {
     document.addEventListener("visibilitychange", visibility);
     if (signal.aborted) aborted();
   });
-}
-
-function errorText(frame) {
-  if (!frame || typeof frame !== "object" || typeof frame.label !== "string" ||
-      typeof frame.content !== "string" || !frame.error || typeof frame.error !== "object") {
-    throw new Error("Invalid Lean rendered frame");
-  }
-  if (frame.error.kind === "none") return "";
-  if (frame.error.kind === "some" && typeof frame.error.value === "string") return frame.error.value;
-  throw new Error("Invalid Lean frame error");
 }
 
 function buildSandboxFrame(doc, className, title) {
@@ -58,7 +48,7 @@ function mountSequenceDom(root, data, signal) {
     throw new Error("A sequence presentation needs between 1 and 128 frames");
   }
   const frames = [data.initial, ...data.steps];
-  for (const frame of frames) errorText(frame);
+  for (const frame of frames) frameErrorText(frame);
   const doc = root.ownerDocument;
   const controls = doc.createElement("div");
   controls.className = "lean-run-sequence-controls";
@@ -123,7 +113,7 @@ function mountSequenceDom(root, data, signal) {
     selected = clamped;
     const frame = frames[clamped];
     position.textContent = `Step ${clamped + 1} of ${frames.length}: ${frame.label}`;
-    error.textContent = errorText(frame);
+    error.textContent = frameErrorText(frame);
     preview.setAttribute("srcdoc", frame.content);
     previous.setAttribute("aria-disabled", clamped === 0 ? "true" : "false");
     next.setAttribute("aria-disabled", clamped + 1 === frames.length ? "true" : "false");
@@ -194,39 +184,59 @@ export class ViewHost {
     this.onError = onError;
     this.generation = 0;
     this.active = false;
+    this.disposed = false;
     this.listeners = null;
-    this.controller = null;
+    this.pending = null;
   }
   get hasValue() { return this.active; }
   get shown() { return this.active && !this.element.hidden; }
-  get paused() { return false; }
-  get stoppable() { return false; }
-  pause() {}
-  resume() { return Promise.resolve(false); }
-  dispose() { this.clear(); }
+  dispose() {
+    this.disposed = true;
+    this.clear();
+  }
   clear() {
     ++this.generation;
-    this.controller?.abort();
-    this.controller = null;
-    this.listeners?.abort();
+    this.pending?.close();
+    this.pending = null;
+    this.listeners?.close();
     this.listeners = null;
     this.active = false;
     this.element.replaceChildren();
     if (this.kind === "html") this.element.removeAttribute("srcdoc");
     this.element.hidden = true;
   }
+  async _withDeadline(timeoutMessage, work) {
+    const generation = this.generation;
+    const scope = this.pending = new Scope();
+    const timer = setTimeout(() => scope.close(new Error(timeoutMessage)), 15000);
+    scope.add(() => clearTimeout(timer));
+    try {
+      const ok = await work(generation, scope.signal);
+      return ok && !this.disposed && generation === this.generation;
+    } catch (error) {
+      if (this.disposed || generation !== this.generation) return false;
+      const failure = scope.signal.aborted ? scope.signal.reason : error;
+      this.clear();
+      this.onError(new Error(formatError(failure)));
+      return false;
+    } finally {
+      scope.close();
+      if (this.pending === scope) this.pending = null;
+    }
+  }
   async commitFrame(frame, generation, signal) {
     const next = this.element.querySelector('[data-preview="next"]');
     if (!next) throw new Error("Missing staged automaton preview");
     await waitForPreview(next, signal);
-    if (generation !== this.generation) return false;
+    if (this.disposed || generation !== this.generation) return false;
     const current = this.element.querySelector('[data-preview="current"]');
     const position = this.element.querySelector(".lean-run-sequence-position");
     const error = this.element.querySelector(".lean-run-sequence-error");
     if (!current || !position || !error) throw new Error("Missing automaton preview controls");
     position.textContent = frame.label;
-    error.textContent = errorText(frame);
+    error.textContent = frameErrorText(frame);
     current.setAttribute("aria-hidden", "true");
+    current.setAttribute("title", "Next automaton state");
     next.setAttribute("aria-hidden", "false");
     next.setAttribute("title", "Automaton state");
     current.setAttribute("data-preview", "next");
@@ -234,75 +244,54 @@ export class ViewHost {
     return true;
   }
   async update(frame) {
-    if (this.kind !== "automaton" || !this.active) throw new Error("No live presenter to update");
-    if (this.controller) throw new Error("A frame is already being presented");
-    const generation = this.generation;
-    const controller = this.controller = new AbortController();
-    const deadline = setTimeout(() => controller.abort(
-      new Error("Frame loading timed out. Try Run again.")), 15000);
-    try {
-      errorText(frame);
+    if (this.disposed || this.kind !== "automaton" || !this.active) {
+      throw new Error("No live presenter to update");
+    }
+    if (this.pending) throw new Error("A frame is already being presented");
+    return this._withDeadline("Frame loading timed out. Try Run again.", async (generation, signal) => {
+      frameErrorText(frame);
       const next = this.element.querySelector('[data-preview="next"]');
       if (!next) throw new Error("Missing staged automaton preview");
       next.setAttribute("srcdoc", frame.content);
-      return await this.commitFrame(frame, generation, controller.signal);
-    } catch (error) {
-      if (generation !== this.generation) return false;
-      this.clear();
-      this.onError(error);
-      return false;
-    } finally {
-      clearTimeout(deadline);
-      if (this.controller === controller) this.controller = null;
-    }
+      return this.commitFrame(frame, generation, signal);
+    });
   }
   async show(data) {
-    if (this.kind === "html") {
-      ++this.generation;
-      this.controller?.abort();
-      this.controller = null;
-      this.listeners?.abort();
-      this.listeners = null;
-    } else {
-      this.clear();
+    if (this.disposed) return false;
+    this.clear();
+    if (this.kind === "sequence") {
+      try {
+        this.listeners = new Scope();
+        mountSequenceDom(this.element, data, this.listeners.signal);
+        this.active = true;
+        this.element.hidden = false;
+        return true;
+      } catch (error) {
+        this.clear();
+        this.onError(new Error(formatError(error)));
+        return false;
+      }
     }
-    const generation = this.generation;
-    const controller = this.controller = new AbortController();
-    const deadline = setTimeout(() => controller.abort(
-      new Error("View loading timed out. Try Run again.")), 15000);
-    try {
+    return this._withDeadline("View loading timed out. Try Run again.", async (generation, signal) => {
       if (this.kind === "html") {
         if (!data || typeof data !== "object" || typeof data.srcdoc !== "string") {
           throw new Error("Invalid Lean HTML preview payload");
         }
         this.element.hidden = false;
         this.element.setAttribute("srcdoc", data.srcdoc);
-        await waitForPreview(this.element, controller.signal);
-      } else if (this.kind === "sequence") {
-        this.listeners = new AbortController();
-        mountSequenceDom(this.element, data, this.listeners.signal);
+        await waitForPreview(this.element, signal);
       } else {
-        errorText(data);
+        frameErrorText(data);
         ensureAutomatonDom(this.element);
         const next = this.element.querySelector('[data-preview="next"]');
         if (!next) throw new Error("Missing staged automaton preview");
         next.setAttribute("srcdoc", data.content);
-        if (!await this.commitFrame(data, generation, controller.signal)) return false;
+        if (!await this.commitFrame(data, generation, signal)) return false;
       }
-      if (generation !== this.generation) return false;
+      if (this.disposed || generation !== this.generation) return false;
       this.active = true;
       this.element.hidden = false;
-      this.controller = null;
       return true;
-    } catch (error) {
-      if (generation !== this.generation) return false;
-      const failure = controller.signal.aborted ? controller.signal.reason : error;
-      this.clear();
-      this.onError(new Error(formatError(failure)));
-      return false;
-    } finally {
-      clearTimeout(deadline);
-      if (this.controller === controller) this.controller = null;
-    }
+    });
   }
 }

@@ -746,7 +746,7 @@ record('Bool/UInt64/multiline native signatures, shared codec, and all genre con
 command([sys.executable, 'tests/inline-genres.py', '--output', str(OUTPUT/'inline')], 'inline-genres')
 record('inline Page/Post/Slides authoring, retained scopes, native source and actual workers')
 command([sys.executable, 'tests/sequence.py', '--output', str(OUTPUT/'sequence')], 'sequence')
-record('typed sequences and Lean/VIR DOM presentation across all genres, cleanup and acquisition cancellation')
+record('typed sequences and native browser presentation across all genres, cleanup and contract checks')
 command(['node', 'tests/rendered-wire.mjs'], 'rendered-wire')
 command([sys.executable, 'tests/rendered.py', '--output', str(OUTPUT/'rendered')], 'rendered')
 record('typed rendered inputs, exact structured payloads, shared DOM policy and cross-genre native agreement')

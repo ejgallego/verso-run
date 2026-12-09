@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { scalarKind, presentationKind, presenterKey, sameForm, formatPublishedResult,
-  MAX_FRAMES, MAX_OUTPUT, MAX_VALUE_DEPTH, MAX_VALUE_NODES } from "../web/contract.js";
+  validateValueBudget, MAX_FRAMES, MAX_OUTPUT, MAX_VALUE_DEPTH, MAX_VALUE_NODES } from "../web/contract.js";
 
 const stringInput = { kind: "string", multiline: false };
 const htmlForm = { input: stringInput, presentation: { kind: "html" } };
@@ -46,25 +46,32 @@ const limit = {label:"", content:"🌍".repeat((MAX_OUTPUT-4)/2), error:{kind:"n
 assert.equal(formatPublishedResult(automatonForm, limit), limit);
 assert.throws(() => formatPublishedResult(automatonForm, {...limit, error:{kind:"some", value:"x"}}), /exceeds/);
 assert.throws(() => formatPublishedResult(automatonForm, {...limit, label:"x"}), /exceeds/);
+// Shape validation rejects malformed built-in view payloads at the worker boundary.
+assert.throws(() => formatPublishedResult(htmlForm, {}), /invalid HTML preview/);
+assert.throws(() => formatPublishedResult(htmlForm, {srcdoc: 42}), /invalid HTML preview/);
+assert.throws(() => formatPublishedResult(automatonForm, {label: "x", content: 123, error: {kind:"none"}}), /invalid rendered frame/);
+assert.throws(() => formatPublishedResult(automatonForm, {label: "x", content: "", error: {kind:"some", value: 1}}), /invalid frame error/);
+assert.throws(() => formatPublishedResult(sequenceForm, {initial: null, steps: []}), /invalid rendered frame/);
+assert.throws(() => formatPublishedResult(sequenceForm, {initial: frame, steps: [{label: "bad"}]}), /invalid rendered frame/);
 // Bounds apply to the complete value, independently of constructor encodings.
-assert.throws(() => formatPublishedResult(htmlForm, {values:Array(MAX_VALUE_NODES).fill(null)}), /structured-value limit/);
+assert.throws(() => validateValueBudget({values:Array(MAX_VALUE_NODES).fill(null)}), /structured-value limit/);
 const fullBudget = Array(MAX_VALUE_NODES - 1).fill(null);
-assert.equal(formatPublishedResult(htmlForm, fullBudget), fullBudget);
+validateValueBudget(fullBudget);
 // A deep branch must not keep expanding while broad sibling lists wait.
 // The inner getter would run if the walker ignored those queued siblings.
 let reachedInner = false;
 let broadAndDeep = {get value() { reachedInner = true; return null; }};
 for (let i = 0; i < 10; ++i) broadAndDeep = [...Array(3000).fill(null), broadAndDeep];
-assert.throws(() => formatPublishedResult(htmlForm, broadAndDeep), /structured-value limit/);
+assert.throws(() => validateValueBudget(broadAndDeep), /structured-value limit/);
 assert.equal(reachedInner, false);
 // Reject an oversized array before reading its elements.
 const oversized = Array(MAX_VALUE_NODES).fill(null);
 Object.defineProperty(oversized, 0, {enumerable: true, get() { throw new Error("Array elements were read before checking its size"); }});
-assert.throws(() => formatPublishedResult(htmlForm, oversized), /structured-value limit/);
+assert.throws(() => validateValueBudget(oversized), /structured-value limit/);
 let deep = {};
 for (let i=0; i<MAX_VALUE_DEPTH+1; ++i) deep={child:deep};
-assert.throws(() => formatPublishedResult(htmlForm, deep), /structured-value limit/);
+assert.throws(() => validateValueBudget(deep), /structured-value limit/);
 const cyclic = {}; cyclic.child=cyclic;
-assert.throws(() => formatPublishedResult(htmlForm, cyclic), /structured-value limit/);
+assert.throws(() => validateValueBudget(cyclic), /structured-value limit/);
 assert.throws(() => formatPublishedResult(automatonForm, {...frame, content:undefined}), /invalid structured value/);
-console.log("Typed values survive clone unchanged; scalar policies and transfer budgets passed");
+console.log("Typed values survive clone unchanged; scalar policies, shapes, and transfer budgets passed");

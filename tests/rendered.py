@@ -1,4 +1,4 @@
-"""Typed inputs, native view payloads and the shared compiled DOM presenter."""
+"""Typed inputs, worker-rendered view payloads, and the unified native presenters."""
 import argparse, functools, json, shutil, subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -43,7 +43,7 @@ with serve_directory(site) as base, sync_playwright() as p:
         assert bindings['LeanRunRendered.Examples.gradientCanvas']['expectedExport']['effect'] == 'pure'
         assert type_name(bindings['LeanRunRendered.Examples.gradientCanvas']['expectedExport']['result']) == 'VersoLeanRun.CanvasView'
         assert bindings['LeanRunSequence.Life.lifeView']['expectedExport']['effect'] == 'runtime'
-        assert type_name(bindings['LeanRunSequence.Life.lifeView']['expectedExport']['result']) == 'VersoLeanRun.Preview.RenderedAutomatonSession'
+        assert type_name(bindings['LeanRunSequence.Life.lifeView']['expectedExport']['result']) == 'VersoLeanRun.AutomatonSession'
         prefix = 'blog' if genre == 'post' else genre
         if genre == 'manual': prefix += '/html-multi'
         page.goto(base+prefix+'/'+path)

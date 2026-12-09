@@ -47,14 +47,16 @@ private meta def registerEntry (entry : Ident) (name : Name) : DocElabM Unit := 
 /-- Imported entries and default model displays get a document-owned export. -/
 private meta def callableAdapter (entry : Ident) (name : Name) (value : Expr) : DocElabM Name := do
   let env ← getEnv
-  if (env.getModuleIdxFor? name).isNone && value == mkConst name then return name
+  let isLocal := (env.getModuleIdxFor? name).isNone
+  if isLocal && value == mkConst name then return name
   let adapter :=
-    if env.mainModule.isPrefixOf name then name ++ `leanRun
+    if isLocal && env.mainModule.isPrefixOf name then name ++ `leanRun
     else env.mainModule ++ name ++ `leanRun
   let info ← getConstInfo name
   let type ← Lean.Meta.inferType value
   if let some existing := env.find? adapter then
-    unless existing.type == type && existing.value? == some value &&
+    unless (env.getModuleIdxFor? adapter).isNone &&
+        existing.type == type && existing.value? == some value &&
         (vir_export.getState env).contains adapter do
       throwErrorAt entry "Lean Run adapter name '{adapter}' is already in use"
   else
@@ -94,6 +96,9 @@ private meta def defaultRenderer (entry : Ident) (type : Expr) : DocElabM Expr :
         Lean.Meta.mkAppM ``Lean.Html.text #[text]
     Lean.Meta.mkLambdaFVars #[value] html
 
+private meta def wrapUnary (argument : Expr) (body : Expr) : DocElabM Expr := do
+  instantiateMVars (← Lean.Meta.mkLambdaFVars #[argument] body)
+
 /-- Choose the presentation before export classification. Models stay pure until
 this document-owned adapter renders a sequence or starts a worker-local session. -/
 private meta def describePresentation (entry : Ident) (name : Name) (info : ConstantInfo) :
@@ -106,14 +111,11 @@ private meta def describePresentation (entry : Ident) (name : Name) (info : Cons
     Lean.Meta.withLocalDeclD binder domain fun argument => do
       let result ← Lean.Meta.whnf (result.instantiate1 argument)
       if result.isConstOf ``Lean.Html then
-        let wrapped ← Lean.Meta.mkAppM ``Preview.renderHtml #[mkApp original argument]
-        return (.html, ← instantiateMVars (← Lean.Meta.mkLambdaFVars #[argument] wrapped))
+        return (.html, ← wrapUnary argument (← Lean.Meta.mkAppM ``Preview.renderHtml #[mkApp original argument]))
       if ← Lean.Meta.isDefEq result (mkConst ``SequenceView) then
-        let wrapped ← Lean.Meta.mkAppM ``Preview.renderSequence #[mkApp original argument]
-        return (.sequence, ← instantiateMVars (← Lean.Meta.mkLambdaFVars #[argument] wrapped))
+        return (.sequence, ← wrapUnary argument (← Lean.Meta.mkAppM ``Preview.renderSequence #[mkApp original argument]))
       if ← Lean.Meta.isDefEq result (mkConst ``AutomatonView) then
-        let wrapped ← Lean.Meta.mkAppM ``Preview.renderAutomaton #[mkApp original argument]
-        return (.automaton, ← instantiateMVars (← Lean.Meta.mkLambdaFVars #[argument] wrapped))
+        return (.automaton, ← wrapUnary argument (← Lean.Meta.mkAppM ``Preview.renderAutomaton #[mkApp original argument]))
       if ← Lean.Meta.isDefEq result (mkConst ``CanvasView) then return (.canvas, original)
       let sequence := result.isAppOfArity ``Sequence 1
       let automaton := result.isAppOfArity ``Automaton 1
@@ -139,8 +141,7 @@ private meta def describePresentation (entry : Ident) (name : Name) (info : Cons
             Lean.Meta.mkLambdaFVars #[index] (← Lean.Meta.mkAppM ``toString #[index])
           let view ← Lean.Meta.mkAppM ``Automaton.view #[model, render, label]
           Lean.Meta.mkAppM ``Preview.renderAutomaton #[view]
-      return (if sequence then .sequence else .automaton,
-        ← instantiateMVars (← Lean.Meta.mkLambdaFVars #[argument] display))
+      return (if sequence then .sequence else .automaton, ← wrapUnary argument display)
   | _ => return (.text, original)
 
 /-- Classify an explicitly resolved callable independently of genre-specific command elaboration.
@@ -175,7 +176,7 @@ meta def describeEntry (config : Config) (name : Name) (source : Syntax) : DocEl
         | _ => unsupportedForm config.entry sourceName entryType callSignature
       let admitted := match mode, callSignature.result with
         | .sequence, .structure result .. => result == ``Sequence
-        | .automaton, .structure result .. => result == ``Preview.RenderedAutomatonSession
+        | .automaton, .structure result .. => result == ``AutomatonSession
         | .canvas, .structure result .. => result == ``CanvasView
         | .html, .structure result .. => result == ``Preview.RenderedHtml
         | .custom resultType, .structure result .. => result.toString == resultType

@@ -256,19 +256,23 @@ export function enhance(element, backend = siteBackend) {
         owners.delete(element);
         delete element.dataset.enhanced;
         element.removeAttribute("data-stale");
+        run.textContent = "Run";
         run.disabled = true;
         stop.disabled = true;
+        if (note) note.textContent = "";
       }
     },
     pause: () => {
       if (lifetime.signal.aborted) return;
       resumeAfterStart = false;
       player?.pause();
-      view?.pause();
-      if (element.dataset.state === "loading view" && view?.paused) setState("paused");
+      if (typeof view?.pause === "function") {
+        view.pause();
+        if (element.dataset.state === "loading view" && view.paused) setState("paused");
+      }
     },
     resume: () => {
-      if (lifetime.signal.aborted || !view) return;
+      if (lifetime.signal.aborted || typeof view?.resume !== "function") return;
       if (view.hasValue && !view.shown) setState("loading view");
       void view.resume().then(shown => {
         if (!shown || lifetime.signal.aborted) return;

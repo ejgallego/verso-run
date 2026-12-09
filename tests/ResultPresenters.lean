@@ -178,5 +178,7 @@ run_cmd Lean.Elab.Command.liftTermElabM do
         throwError "Unexpected resultType% rejection for {label}: {msg}"
   checkReject "built-in scalar Nat" (← `(resultType% Nat)) "built-in Lean Run display"
   checkReject "built-in view Lean.Html" (← `(resultType% Lean.Html)) "built-in Lean Run display"
+  checkReject "built-in view CanvasView" (← `(resultType% CanvasView)) "built-in Lean Run display"
+  checkReject "internal wire RenderedHtml" (← `(resultType% Preview.RenderedHtml)) "built-in Lean Run display"
   checkReject "unmarked struct" (← `(resultType% PresenterFixture.Unmarked)) "CustomResult instance"
   checkReject "parameterized type" (← `(resultType% Option)) "concrete, unparameterized"

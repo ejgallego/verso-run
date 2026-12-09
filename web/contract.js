@@ -233,7 +233,16 @@ export function validateCanvasView(view) {
   }
   return view;
 }
-function validateValueBudget(value) {
+export function frameErrorText(frame) {
+  if (!frame || typeof frame !== "object" || typeof frame.label !== "string" ||
+      typeof frame.content !== "string" || !frame.error || typeof frame.error !== "object") {
+    throw new Error("Lean returned an invalid rendered frame");
+  }
+  if (frame.error.kind === "none") return "";
+  if (frame.error.kind === "some" && typeof frame.error.value === "string") return frame.error.value;
+  throw new Error("Lean returned an invalid frame error");
+}
+export function validateValueBudget(value) {
   const pending = [[value, 0]];
   let size = 0, nodes = 0;
   while (pending.length) {
@@ -258,10 +267,18 @@ export function formatPublishedResult(form, result) {
   if (presentation.kind === "custom") throw new Error("Custom results must be normalized by their presenter");
   if (presentation.kind === "canvas") return validateCanvasView(result);
   if (!result || typeof result !== "object") throw new Error("Lean returned an invalid rendered result");
-  if (presentation.kind === "sequence" && (!Array.isArray(result.steps) || result.steps.length >= MAX_FRAMES)) {
-    throw new Error("Lean returned an invalid sequence presentation");
-  }
   validateValueBudget(result);
+  if (presentation.kind === "html") {
+    if (typeof result.srcdoc !== "string") throw new Error("Lean returned an invalid HTML preview");
+  } else if (presentation.kind === "automaton") {
+    frameErrorText(result);
+  } else if (presentation.kind === "sequence") {
+    if (!Array.isArray(result.steps) || result.steps.length >= MAX_FRAMES) {
+      throw new Error("Lean returned an invalid sequence presentation");
+    }
+    frameErrorText(result.initial);
+    for (const step of result.steps) frameErrorText(step);
+  }
   return result;
 }
 export function validateInput(shape, value) {

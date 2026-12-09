@@ -30,7 +30,7 @@ for (const { form, expectedExport } of forms) {
   assert.equal(decodeInput(scalarKind(form), input), decoded);
   if (presentationKind(form) === "automaton") {
     assert.equal(expectedExport.result.value.tag, "record");
-    assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.Preview.RenderedAutomatonSession");
+    assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.AutomatonSession");
     const frame = { label: "Generation 129", content: "<!doctype html><p>Frame</p>", error: {kind:"none"} };
     assert.equal(formatPublishedResult(form, frame), frame);
   } else if (presentationKind(form) === "sequence") {

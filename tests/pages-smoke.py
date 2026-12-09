@@ -196,8 +196,8 @@ with ExitStack() as servers:
                     assert form.locator('iframe').get_attribute('sandbox') == ''
                     assert form.frame_locator('iframe').locator('b').count() == 0
                 checks.append(path + ': hosted inline ' + function + ' agrees with native Lean')
-        # Selection and view rendering run in the Lean DOM presenter, independently
-        # of the pure worker computation. Compare every displayed frame to Lean.
+        # Frames are rendered by Lean in the worker and mounted by the native
+        # browser presenter. Compare every displayed frame to Lean.
         for genre, path in [('Manual', 'Stack-stepper/'), ('Blog', 'blog/page/'),
                             ('Blog', 'blog/notes/2026-10-8-running-lean-in-a-post/'),
                             ('Slides', 'slides/')]:

@@ -177,26 +177,30 @@ effect. `Experiment.form : FormKind`
 contains an `InputKind` and `PresentationKind`; multiline mode exists only inside
 `InputKind.string`. Wire metadata uses the uniform structured shape
 `{"input": ..., "presentation": ...}` (`{"kind": "string", "multiline": bool}` or
-`{"kind": "nat"|"bool"|"uint64"}` paired with `{"kind": "text"|"html"|"sequence"|"automaton"}`
+`{"kind": "nat"|"bool"|"uint64"}` paired with `{"kind": "text"|"html"|"sequence"|"automaton"|"canvas"}`
 or `{"kind": "custom", "resultType": "<Type>"}`). Legacy flat string tags, missing
 fields, and unknown keys fail both native metadata decoding and the shared browser codec.
 
-Rendered entries preserve their actual Lean types: `Html`, `Sequence Html`, or
-`RuntimeM AutomatonSession`. Plain `Sequence α` and `Automaton α` entries get a
-document-owned adapter that renders non-HTML states as escaped `ToString` text
-and preserves HTML states. A `Sequence Html` already has the rendered type and
-needs no conversion. The source
-function keeps its model type. The compiler classifies the generated callable:
-sequences return `Sequence Html`; automata return `RuntimeM AutomatonSession`.
-Local scalar and explicitly rendered entries are exported directly; imported
-entries get a document-owned forwarding export. Adapter names are checked for
-collisions, and repeated placements reuse the same export.
+Document-owned adapters wrap `Html`, `SequenceView`, `AutomatonView`, `Sequence α`,
+and `Automaton α` entries with `Preview.renderHtml`, `Preview.renderSequence`, and
+`Preview.renderAutomaton` so Lean escapes HTML and applies `Preview.document`
+inside the dedicated worker. Plain `Sequence α` and `Automaton α` entries render
+non-HTML states as escaped `ToString` text and preserve HTML states. The source
+function keeps its model type. The compiler classifies the exported callable:
+HTML returns `Preview.RenderedHtml`; sequences return `Sequence String`
+(`Preview.RenderedSequence`); automata return `RuntimeM (AutomatonSession String)`
+(`Preview.RenderedAutomatonView`); canvases return `CanvasView`. Local scalar,
+`CanvasView`, and custom-result entries are exported directly; imported entries
+and HTML/sequence/automaton entries get a document-owned adapter. Adapter names
+are checked for collisions, and repeated placements reuse the same export.
 VIR transfers structured values through its compiler-derived codec. Sequences
 cross the worker message boundary as recorded frame data; automata send one frame
-at a time while their live callbacks remain in the worker.
+at a time while their live callbacks remain in the worker; `CanvasView` transfers
+pixel buffers zero-copy (`Uint8Array`) alongside 2D drawing commands.
 Publication derives the independent expected contract from those actual types.
-The JavaScript bridge bounds the transferred value's string content, node count,
-and depth without interpreting HTML. Rendering and escaping remain in Lean.
+The JavaScript bridge validates result shapes and bounds the transferred value's
+string content, node count, and depth without interpreting HTML. Rendering,
+escaping, and CSP wrapping remain in Lean.
 
 The form determines the input control, presentation, and multiline mode.
 Publication encodes the retained type through VIR's `ClassifiedSignature` encoder
@@ -235,8 +239,9 @@ limits of 16,384 value nodes and 128 levels of nesting. These are
 input/output bounds, not a Wasm heap budget. Stop provides actual interruption; execution
 of trusted compiled code can allocate memory before an output limit is checked. Browser Lean elaboration, custom foreign-function providers, author-selected
 browser IO/DOM/React exports, tactics, and general dependent interfaces are not
-supported by Run forms. The internal compiled presenter uses DOM bindings to
-manage controls and previews; its exercised bindings are qualified separately.
+supported by Run forms. Thin native JavaScript presenters (`web/presenter.js`,
+`web/canvas.js`) manage DOM controls, sandboxed iframes, and canvases for
+built-in views without exposing an arbitrary DOM interface to authors.
 
 Forms group the highlighted source above a quiet input/result area, with aligned controls,
 visible keyboard focus, and wrapping on narrow screens. They have labels, keyboard
@@ -254,7 +259,7 @@ highlighted source without interactive controls.
 | VIR | `1a7ce9a1110dcb79f175d9405fc102534d855c8f` |
 | Illuminate | `4e249858218b92b0fe8860eadfa59e97b0f37f2a` |
 | Slides | `ad0402e4d76c6efc8a397a3782ac4f652739264e` |
-| Cast | `6777ed557bd7c6bc55f93efe1142f7b29bb4c3fb` (optional infoview preview) |
+| Cast | `b2a5dc236677da0d785a6a561cec4dd0ffe38cbe` (optional infoview preview) |
 | Runtime | `bb3aaf703204ce62b8120897e07d6e92514a05b1b496109365c3aa713d960084` |
 
 Lake acquires and verifies VIR's matching runtime; authors do not need a separate
@@ -348,15 +353,12 @@ mounting, canvas drawing, worker messages, and cancellation; JavaScript never
 evaluates the model or interprets the sequence's meaning.
 
 Sequence transport is typed data, with no JSON encoding or parsing in the execution
-path. Html markup remains a String at the sandboxed document boundary. Both previews
-use `Preview.document` in compiled Lean, so their CSP and document style have one
-implementation. The browser bridge owns loading and disposal, not document markup. DOM references and callbacks remain owned by
-the browser presenter and must not cross the worker boundary.
-
-Lake already supports this split through the presenter library's module resource
-facet and its separate carrier. Extending that compiled presentation library
-does not require a new Lake rendering API. Its generated resources must remain
-outside the modules they embed, as with document programs.
+path. Html markup remains a String at the sandboxed document boundary. All HTML,
+sequence, and automaton previews use `Preview.document` in compiled Lean, so
+their CSP and document style have one implementation. The browser presenter owns
+controls, iframe mounting, paint backpressure, and disposal, not document markup.
+DOM references and callbacks remain on the browser side and never cross the
+worker boundary.
 
 Each enhanced placement has one ownership handle. Repeated enhancement returns
 the same live handle; copied DOM attributes do not confer ownership. Its abort
@@ -366,13 +368,10 @@ allows the same DOM node to be enhanced again. Stop and Pause preserve those
 placement bindings. Play/Step listeners have a shorter scope that ends when their
 rendered view is cleared.
 
-Stop and the loading deadline settle the module-import wait. They do not cancel
-ECMAScript import or its possible later evaluation. Late rejection stays observed,
-and generation checks prevent an abandoned wait from creating a presenter.
-
-Lean's HTML serializer emits closing tags for non-void elements, including empty
-paragraphs and iframes. Presenter controls therefore need no placeholder text to
-preserve their sibling structure.
+For custom `ResultPresenter` modules, Stop and the loading deadline settle the
+module-import wait. They do not cancel ECMAScript import or its possible later
+evaluation. Late rejection stays observed, and generation checks prevent an
+abandoned wait from mounting a presenter.
 
 ## Custom result presenters
 
@@ -400,8 +399,8 @@ input to that concrete result type. Publication supplies these contracts
 independently of the downloaded executable. The result type's qualified name
 identifies its presenter; authors need no output argument or custom fence. The
 existing `leanRun` block admits the marked type, while unmarked types retain
-the normal unsupported-form diagnostic. Built-in HTML, sequence and automaton
-presentations keep their existing admission and compiled Lean presenters.
+the normal unsupported-form diagnostic. Built-in HTML, sequence, automaton, and
+canvas presentations keep their existing admission and shared native presenters.
 
 Manual's `publish`, Blog's `blogMain`, and Slides' `slidesMain` all accept
 `(presenters := #[presenter])` alongside their `ResourceSet`. The common planner
