@@ -3,30 +3,39 @@
   overflow-y: auto;
 }
 
+/* Reveal scales its fixed canvas, by about 0.4 on a phone and 0.5 on a
+   landscape phone. slides.js publishes that factor as --lean-run-scale; each
+   size keeps its canvas value unless that would render it below the reading
+   or touch size after scaling. Without JavaScript the factor stays 1. */
 .reveal .lean-run-slides {
+  --lean-run-text: max(22px, calc(17px / var(--lean-run-scale, 1)));
+  --lean-run-small: max(19px, calc(15px / var(--lean-run-scale, 1)));
+  --lean-run-target: max(44px, calc(44px / var(--lean-run-scale, 1)));
   text-align: left;
-  font-size: 22px;
+  font-size: var(--lean-run-text);
   color: #1e2936;
   background: white;
   margin: .6rem auto;
   max-width: 880px;
 }
 .reveal .lean-run-source .hl.lean.block {
-  font-size: 21px;
+  font-size: max(21px, calc(16px / var(--lean-run-scale, 1)));
   line-height: 1.5;
   max-height: 300px;
   overflow-y: auto;
 }
-.reveal .lean-run-console { padding: 18px; }
-.reveal .lean-run label, .reveal .lean-run-status { font-size: 19px; }
+.reveal .lean-run-source { padding: max(1rem, calc(14px / var(--lean-run-scale, 1))); }
+.reveal .lean-run-console { padding: max(18px, calc(14px / var(--lean-run-scale, 1))); }
+.reveal .lean-run label, .reveal .lean-run-status,
+.reveal .lean-run-source summary { font-size: var(--lean-run-small); }
 .reveal .lean-run input, .reveal .lean-run select, .reveal .lean-run textarea,
-.reveal .lean-run button { font-size: 22px; }
+.reveal .lean-run button { font-size: var(--lean-run-text); min-height: var(--lean-run-target); }
 .reveal .lean-run .lean-run-output {
   display: block;
   width: auto;
   max-width: none;
   margin: .7rem 0 0;
-  font-size: 22px;
+  font-size: var(--lean-run-text);
   box-shadow: none;
   background: white !important;
   text-align: left;
@@ -34,15 +43,3 @@
   overflow-y: auto;
 }
 .reveal .lean-run .lean-run-output:empty { display: none; }
-.reveal .lean-run-source summary { font-size: 20px; }
-
-/* Reveal scales its fixed canvas; keep the controls readable and tappable. */
-@media (max-width: 540px) {
-  .reveal .lean-run-source, .reveal .lean-run-console { padding: 36px; }
-  .reveal .lean-run-source .hl.lean.block { font-size: 42px; }
-  .reveal .lean-run label, .reveal .lean-run-status { font-size: 38px; }
-  .reveal .lean-run input, .reveal .lean-run select, .reveal .lean-run textarea,
-  .reveal .lean-run button { font-size: 44px; min-height: 144px; }
-  .reveal .lean-run .lean-run-output { font-size: 44px; }
-  .reveal .lean-run-source summary { font-size: 40px; }
-}

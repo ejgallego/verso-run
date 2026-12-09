@@ -226,6 +226,9 @@ with serve_directory(server_root) as base:
         calculator = form_for('LeanRunGate.Stack.run')
         html_form = form_for('LeanRunGate.htmlGreeting')
         diagram_form = form_for('LeanRunGate.diagram')
+        # The status shows only once the script controls the console.
+        assert greeting.locator('.lean-run-status').is_visible()
+        assert greeting.locator('.lean-run-status').text_content() == 'Ready'
         assert calculator.locator('details').get_attribute('open') is None
         calculator.locator('summary').press('Enter')
         assert calculator.locator('details').get_attribute('open') is not None
@@ -588,6 +591,7 @@ with serve_directory(server_root) as base:
         assert 'public def LeanRunGate.greet' in plain.locator('body').inner_text()
         assert '#check Nat.add' in plain.locator('body').inner_text()
         assert plain.locator('.lean-run [type=submit]').first.is_disabled()
+        assert not plain.locator('.lean-run-status').first.is_visible()
         assert plain.locator('.lean-run noscript').count() == plain.locator('.lean-run').count()
         assert all('Enable JavaScript' in text for text in plain.locator('.lean-run noscript').all_text_contents())
         plain_calculator = plain.locator('.lean-run[data-experiment*="LeanRunGate.Stack.run"]')
