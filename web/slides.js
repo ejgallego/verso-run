@@ -1,5 +1,14 @@
 import { enhance } from "./renderer.js";
 
+const deckKeys = new Set(["Escape", "PageUp", "PageDown"]);
+function consumesKey({ target, key }) {
+  if (target instanceof HTMLTextAreaElement) return key !== "Escape";
+  // Text fields, selects and the step slider use arrows, Home, End and Space.
+  if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) return !deckKeys.has(key);
+  if (target instanceof HTMLButtonElement || target.localName === "summary") return key === "Enter" || key === " ";
+  return false;
+}
+
 addEventListener("DOMContentLoaded", () => {
   const forms = new Map();
   const visible = element => {
@@ -29,8 +38,13 @@ addEventListener("DOMContentLoaded", () => {
     }
     const owner = enhance(element);
     forms.set(element, owner);
-    // Reveal also uses Enter, arrows, and Space. These guards share the placement's lifetime.
-    element.addEventListener("keydown", event => event.stopPropagation(), { signal: owner.signal });
+    // Reveal also uses Enter, arrows, and Space. Keep a key from the deck only
+    // when the focused control consumes it, so presentation remotes, which send
+    // PageUp/PageDown or arrows, still change slides after a button was clicked.
+    // These guards share the placement's lifetime.
+    element.addEventListener("keydown", event => {
+      if (consumesKey(event)) event.stopPropagation();
+    }, { signal: owner.signal });
     element.addEventListener("submit", event => {
       if (!visible(element)) {
         event.preventDefault();

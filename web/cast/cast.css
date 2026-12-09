@@ -64,7 +64,8 @@
 .lean-run[data-lean-run-context="infoview"] button {
   box-sizing: border-box;
   min-height: 36px;
-  border: 1px solid var(--vscode-input-border, light-dark(#b9c6d2, #30363d));
+  /* The light fallback is at least 3:1 against white (WCAG 1.4.11). */
+  border: 1px solid var(--vscode-input-border, light-dark(#7b8a99, #30363d));
   border-radius: 5px;
   font-family: inherit;
   font-size: .9rem;
@@ -139,7 +140,7 @@
   content: "";
 }
 
-.lean-run[data-lean-run-context="infoview"][data-state="success"] .lean-run-status {
+.lean-run[data-lean-run-context="infoview"][data-state="success"]:not([data-stale]) .lean-run-status {
   color: var(--vscode-testing-iconPassed, light-dark(#26613f, #3fb950));
 }
 
@@ -160,6 +161,12 @@
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* A result kept after an edit reads as superseded until the next Run. */
+.lean-run[data-lean-run-context="infoview"][data-stale] :is(.lean-run-output, .lean-run-preview, .lean-run-sequence) {
+  border-style: dashed;
+  opacity: .7;
 }
 
 .lean-run[data-lean-run-context="infoview"] .lean-run-output:empty {

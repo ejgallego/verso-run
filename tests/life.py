@@ -74,11 +74,14 @@ with serve_directory(served) as base:
         def run(seed, count=12):
             form().locator('textarea').fill(seed)
             form().locator('[type=submit]').click()
-            page.wait_for_function('e => ["success","failed"].includes(e.dataset.state)',arg=form().element_handle(),timeout=30000)
-            assert form().get_attribute('data-state')=='success',form().inner_text()
+            page.wait_for_function('e => ["success","failed","invalid input"].includes(e.dataset.state)',arg=form().element_handle(),timeout=30000)
             expected = oracle(seed)
+            # A seed that cannot start a session reports invalid input, not success.
+            assert form().get_attribute('data-state')==('invalid input' if expected[0]['error'] else 'success'),form().inner_text()
             current(expected[0])
             if expected[0]['error']:
+                assert form().locator('.lean-run-status').inner_text().strip() == 'Invalid input'
+                assert form().locator('.lean-run-automaton-preview').is_hidden()
                 assert form().frame_locator('iframe[data-preview="current"]').locator('svg').count() == 0
                 assert form().locator('.lean-run-play').is_disabled()
                 assert form().locator('.lean-run-step').is_disabled()
@@ -121,8 +124,13 @@ with serve_directory(served) as base:
         before = form().locator('.lean-run-automaton *').count()
         step(expected[131])
         assert form().locator('.lean-run-automaton *').count() == before
+        form().evaluate('e => { e.statusWrites = 0; new MutationObserver(() => ++e.statusWrites).observe(e.querySelector(".lean-run-status"), {childList: true, characterData: true, subtree: true}); }')
         form().locator('.lean-run-play').click()
         page.wait_for_function('e => e.querySelector(".lean-run-sequence-position").textContent === "Generation 134"',arg=form().element_handle())
+        # Live regions announce each write: playback writes "Playing" once and
+        # silences the generation line until it pauses.
+        assert form().evaluate('e => e.statusWrites') == 1
+        assert form().locator('.lean-run-sequence-position').get_attribute('aria-live') == 'off'
         form().locator('.lean-run-play').click()
         page.wait_for_function('e => e.querySelector(".lean-run-status").textContent === "Paused"',arg=form().element_handle())
         label = form().locator('.lean-run-sequence-position').text_content()

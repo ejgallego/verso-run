@@ -305,11 +305,16 @@ with serve_directory(server_root) as base:
             catch (error) { return error.name === 'SecurityError'; }
         }''')
         assert "default-src 'none'" in preview.get_attribute('srcdoc')
+        # An edit keeps the previous preview for comparison, marked stale until Run.
+        kept = preview.get_attribute('srcdoc')
         html_form.locator('input').fill('changed')
-        assert preview.is_hidden() and preview.get_attribute('srcdoc') is None
+        assert preview.is_visible() and preview.get_attribute('srcdoc') == kept
+        assert html_form.get_attribute('data-stale') == ''
+        assert html_form.locator('.lean-run-status').text_content() == 'Edited — Run to update'
         assert call(html_form,'after edit') == ''
+        assert html_form.get_attribute('data-stale') is None
         assert html_form.frame_locator('iframe').locator('h2').inner_text() == 'Hello, after edit!'
-        record('HTML preview is isolated and cleared on input changes before a fresh invocation')
+        record('HTML preview is isolated and kept as stale on input changes until a fresh invocation')
 
         assert diagram_form.locator('input').input_value() == '4'
         multiline_html = form_for('LeanRunGate.htmlGreeting', 1)
@@ -326,8 +331,13 @@ with serve_directory(server_root) as base:
         assert oracle('htmlGreeting', value) in multiline_html.locator('iframe').get_attribute('srcdoc')
         assert multiline_html.frame_locator('iframe').locator('b, script').count() == 0
         field.fill('edited\nagain')
-        assert multiline_html.locator('iframe').is_hidden()
-        record('multiline typed HTML preserves presets and edited Unicode, escapes markup, and clears stale previews')
+        assert multiline_html.locator('iframe').is_visible()
+        assert multiline_html.get_attribute('data-stale') == ''
+        # Restoring the input that produced the preview makes it current again.
+        field.fill(value)
+        assert multiline_html.get_attribute('data-stale') is None
+        assert multiline_html.locator('.lean-run-status').text_content() == 'Success'
+        record('multiline typed HTML preserves presets and edited Unicode, escapes markup, and marks edited previews stale')
 
         diagram_widths = []
         for count in [1, 4, 8, 2]:
@@ -362,9 +372,11 @@ with serve_directory(server_root) as base:
         assert call(diagram_form, '3') == ''
         assert diagram_form.frame_locator('iframe').locator('svg text').count() == 3
         diagram_form.locator('input').fill('5')
-        assert diagram_form.locator('iframe').is_hidden()
+        assert diagram_form.locator('iframe').is_visible()
+        assert diagram_form.get_attribute('data-stale') == ''
         assert call(diagram_form, '5') == ''
-        record('Illuminate validates bounded node counts and clears/recreates its preview after edits')
+        assert diagram_form.frame_locator('iframe').locator('svg text').count() == 5
+        record('Illuminate validates bounded node counts and recreates its preview after edits')
 
         page.reload()
         page.wait_for_selector('.lean-run[data-enhanced]')
@@ -458,22 +470,45 @@ with serve_directory(server_root) as base:
             assert numeric.locator('.lean-run-status').text_content() == 'Invalid input'
             assert len(workers) == count
         record('invalid natural inputs rejected before invocation')
+        previous = greeting.locator('.lean-run-output').text_content()
         greeting.locator('input').fill('changed')
-        assert greeting.locator('.lean-run-output').text_content() == ''
-        record('changed input clears prior result')
+        assert greeting.locator('.lean-run-output').text_content() == previous
+        assert greeting.get_attribute('data-stale') == ''
+        # Errors describe the previous input, so an edit clears them.
+        numeric.locator('input').fill('2')
+        assert numeric.locator('.lean-run-output').text_content() == ''
+        assert numeric.get_attribute('data-state') == 'idle'
+        record('changed input keeps a prior result as stale and clears a prior error')
         assert call(spin,'10') == oracle('spin','10')
         spin.locator('input').fill('1000000000000')
         spin.locator('[type=submit]').click()
         page.wait_for_function('(e) => e.dataset.state === "running"', arg=spin.element_handle())
         assert spin.locator('[type=submit]').is_disabled()
+        # Disabling the focused button would drop focus to the page.
+        assert spin.locator('.lean-run-stop').evaluate('e => e === document.activeElement')
         count = len(workers)
         # Let the real Wasm computation run before terminating its worker.
         page.wait_for_timeout(150)
         spin.locator('.lean-run-stop').click()
         assert spin.locator('.lean-run-status').text_content() == 'Stopped'
+        assert spin.locator('[type=submit]').evaluate('e => e === document.activeElement')
         assert call(spin,'11') == oracle('spin','11')
         assert len(workers) == count + 1, 'Run after Stop must create a fresh worker'
         record('real long-running Wasm interrupted and fresh runtime rerun')
+        # A stop from elsewhere, such as leaving a slide, moves focus without
+        # scrolling the console back into view.
+        spin.locator('input').fill('1000000000000')
+        spin.locator('[type=submit]').click()
+        page.wait_for_function('(e) => e.dataset.state === "running"', arg=spin.element_handle())
+        assert spin.locator('.lean-run-stop').evaluate('e => e === document.activeElement')
+        page.evaluate('scrollTo(0, 0)')
+        top = page.evaluate('e => e.getBoundingClientRect().top', spin.element_handle())
+        assert top > page.viewport_size['height'], 'the console must start below the viewport'
+        spin.evaluate('e => e.dispatchEvent(new Event("lean-run-stop"))')
+        assert spin.get_attribute('data-state') == 'stopped'
+        assert spin.locator('[type=submit]').evaluate('e => e === document.activeElement')
+        assert page.evaluate('scrollY') == 0
+        record('a stop from outside the console keeps focus in it without scrolling the page')
 
         page.reload()
         page.wait_for_selector('.lean-run[data-enhanced]')

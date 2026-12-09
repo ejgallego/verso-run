@@ -496,8 +496,10 @@ Opening the page leaves the example idle:
 :::
 
 Hiding the tab, Stop, and leaving the example cancel any pending restart
-resumption. Showing the tab again does not resume playback. Error frames display
-the failure and disable Play and Step; Stop still ends the run.
+resumption. Showing the tab again does not resume playback. A seed whose first
+frame is an error reports Invalid input and shows only its message. A later
+error frame reports Failed, keeps the last state and disables Play and Step;
+Stop still ends the run.
 
 Each example has independent state. An ordinary automaton computes its next state
 without automatically recording the earlier ones. Cyclic replay keeps its saved
