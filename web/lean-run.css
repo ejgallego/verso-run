@@ -248,13 +248,9 @@
 .lean-run .lean-run-canvas {
   margin-top: .7rem;
   padding: .65rem;
-  border: 1px solid #dce3e9;
+  border: 1px solid var(--lean-run-line);
   border-radius: 5px;
-  background: white;
-}
-
-.lean-run .lean-run-canvas[hidden] {
-  display: none;
+  background: var(--lean-run-field);
 }
 
 .lean-run .lean-run-canvas-figure {
@@ -273,7 +269,7 @@
 
 .lean-run .lean-run-canvas-caption {
   margin: 0;
-  color: #536273;
+  color: var(--lean-run-muted);
   font-size: .85rem;
 }
 

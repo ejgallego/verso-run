@@ -427,9 +427,29 @@ window.checkPlacement = async () => {
       "Stop terminates live Automaton worker");
     check(slots()[3].querySelector(".lean-run-automaton")?.hidden,
       "Stop hides Automaton view");
+    // A seed that cannot start a session reports its message once, at the field.
+    const seedField = slots()[3].querySelector("textarea");
+    const seed = seedField.value;
+    seedField.value = "#\n..";
+    submit(3);
+    await until(() => slots()[3].dataset.state === "invalid input");
+    const inputError = slots()[3].querySelector(".lean-run-input-error");
+    check(!inputError.hidden && inputError.textContent.length > 0 &&
+      getComputedStyle(inputError).display !== "none",
+      "invalid Automaton seed shows its message at the field");
+    check(seedField.getAttribute("aria-invalid") === "true" &&
+      seedField.getAttribute("aria-describedby")?.split(" ").includes(inputError.id),
+      "invalid Automaton seed marks the field and describes it with the message");
+    check(getComputedStyle(slots()[3].querySelector(".lean-run-automaton")).display === "none" &&
+      slots()[3].querySelector(".lean-run-output").textContent === "",
+      "invalid Automaton seed shows no second copy of the message");
+    slots()[3].querySelector(".lean-run-stop").click();
+    seedField.value = seed;
     // Restart automaton, edit seed to trigger Restart label + note, then simulate a Lean file edit
     submit(3);
     await until(() => slots()[3].dataset.state === "success");
+    check(inputError.hidden && !seedField.hasAttribute("aria-invalid"),
+      "a valid seed clears the field message");
     const lifeTextarea = slots()[3].querySelector("textarea");
     lifeTextarea.value = "##\n##";
     lifeTextarea.dispatchEvent(new Event("input", { bubbles: true }));
