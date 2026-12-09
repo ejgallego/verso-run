@@ -9,6 +9,7 @@ public meta import VersoLeanRun.Model
 public import Verso.Doc.Elab
 meta import Verso.Instances.Deriving
 public import Verso.Output.Html
+public import VersoLeanRun.Preview
 public import VersoLeanRun.Views
 public meta import Vir.Attributes
 public meta import Vir.Compiler.Interface.Classify.Signature
@@ -46,12 +47,14 @@ private meta def registerEntry (entry : Ident) (name : Name) : DocElabM Unit := 
 /-- Imported entries and default model displays get a document-owned export. -/
 private meta def callableAdapter (entry : Ident) (name : Name) (value : Expr) : DocElabM Name := do
   let env ← getEnv
-  if (env.getModuleIdxFor? name).isNone && value == mkConst name then return name
+  let isLocal := (env.getModuleIdxFor? name).isNone
+  if isLocal && value == mkConst name then return name
   let adapter := env.mainModule ++ name ++ `leanRun
   let info ← getConstInfo name
   let type ← Lean.Meta.inferType value
   if let some existing := env.find? adapter then
-    unless existing.type == type && existing.value? == some value &&
+    unless (env.getModuleIdxFor? adapter).isNone &&
+        existing.type == type && existing.value? == some value &&
         (vir_export.getState env).contains adapter do
       throwErrorAt entry "Lean Run adapter name '{adapter}' is already in use"
   else
@@ -91,6 +94,9 @@ private meta def defaultRenderer (entry : Ident) (type : Expr) : DocElabM Expr :
         Lean.Meta.mkAppM ``Lean.Html.text #[text]
     Lean.Meta.mkLambdaFVars #[value] html
 
+private meta def wrapUnary (argument : Expr) (body : Expr) : DocElabM Expr := do
+  instantiateMVars (← Lean.Meta.mkLambdaFVars #[argument] body)
+
 /-- Choose the presentation before export classification. Models stay pure until
 this document-owned adapter renders a sequence or starts a worker-local session. -/
 private meta def describePresentation (entry : Ident) (name : Name) (info : ConstantInfo) :
@@ -102,9 +108,12 @@ private meta def describePresentation (entry : Ident) (name : Name) (info : Cons
     if !info.levelParams.isEmpty then return (.text, original)
     Lean.Meta.withLocalDeclD binder domain fun argument => do
       let result ← Lean.Meta.whnf (result.instantiate1 argument)
-      if result.isConstOf ``Lean.Html then return (.html, original)
-      if ← Lean.Meta.isDefEq result (mkConst ``SequenceView) then return (.sequence, original)
-      if ← Lean.Meta.isDefEq result (mkConst ``AutomatonView) then return (.automaton, original)
+      if result.isConstOf ``Lean.Html then
+        return (.html, ← wrapUnary argument (← Lean.Meta.mkAppM ``Preview.renderHtml #[mkApp original argument]))
+      if ← Lean.Meta.isDefEq result (mkConst ``SequenceView) then
+        return (.sequence, ← wrapUnary argument (← Lean.Meta.mkAppM ``Preview.renderSequence #[mkApp original argument]))
+      if ← Lean.Meta.isDefEq result (mkConst ``AutomatonView) then
+        return (.automaton, ← wrapUnary argument (← Lean.Meta.mkAppM ``Preview.renderAutomaton #[mkApp original argument]))
       if ← Lean.Meta.isDefEq result (mkConst ``CanvasView) then return (.canvas, original)
       let sequence := result.isAppOfArity ``Sequence 1
       let automaton := result.isAppOfArity ``Automaton 1
@@ -122,13 +131,15 @@ private meta def describePresentation (entry : Ident) (name : Name) (info : Cons
           Return a rendered view for a model whose type depends on the input."
       let render ← defaultRenderer entry result.getAppArgs[0]!
       let model := mkApp original argument
-      let display ← if sequence then Lean.Meta.mkAppM ``Sequence.view #[model, render]
+      let display ← if sequence then do
+          let view ← Lean.Meta.mkAppM ``Sequence.view #[model, render]
+          Lean.Meta.mkAppM ``Preview.renderSequence #[view]
         else do
           let label ← Lean.Meta.withLocalDeclD `index (mkConst ``Nat) fun index => do
             Lean.Meta.mkLambdaFVars #[index] (← Lean.Meta.mkAppM ``toString #[index])
-          Lean.Meta.mkAppM ``Automaton.view #[model, render, label]
-      return (if sequence then .sequence else .automaton,
-        ← instantiateMVars (← Lean.Meta.mkLambdaFVars #[argument] display))
+          let view ← Lean.Meta.mkAppM ``Automaton.view #[model, render, label]
+          Lean.Meta.mkAppM ``Preview.renderAutomaton #[view]
+      return (if sequence then .sequence else .automaton, ← wrapUnary argument display)
   | _ => return (.text, original)
 
 /-- Classify an explicitly resolved callable independently of genre-specific command elaboration.
@@ -165,7 +176,7 @@ meta def describeEntry (config : Config) (name : Name) (source : Syntax) : DocEl
         | .sequence, .structure result .. => result == ``Sequence
         | .automaton, .structure result .. => result == ``AutomatonSession
         | .canvas, .structure result .. => result == ``CanvasView
-        | .html, .customInductive result .. => result == ``Lean.Html
+        | .html, .structure result .. => result == ``Preview.RenderedHtml
         | .custom resultType, .structure result .. => result.toString == resultType
         | .custom resultType, .customInductive result .. => result.toString == resultType
         | .text, result => result == argument.type

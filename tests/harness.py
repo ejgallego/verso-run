@@ -3,8 +3,14 @@ from contextlib import contextmanager
 from functools import partial
 import http.server
 from pathlib import Path
+import shutil
 import subprocess
 import threading
+
+
+def chromium_executable(playwright):
+    """Prefer Playwright's matched Chromium when installed; fall back to system Chrome."""
+    return None if Path(playwright.chromium.executable_path).is_file() else shutil.which('google-chrome')
 
 
 def run_command(arguments, log, expected=0, *, output, cwd):

@@ -1,5 +1,5 @@
 """Real native/browser acceptance; run from the repository root with uv/Playwright."""
-from harness import run_command, inventory, serve_directory
+from harness import chromium_executable, run_command, inventory, serve_directory
 from signatures import type_name
 import argparse, copy, functools, json, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -66,8 +66,8 @@ assert plan == json.loads((OUTPUT/'native-only/html-multi/lean-run/publication.j
 assert inventory(site/'html-multi/lean-run') == inventory(OUTPUT/'native-only/html-multi/lean-run')
 published = plan['programs']['LeanRunGate.Chapter']
 for declaration, input_type, result_type in [('greet', 'String', 'String'),
-        ('Stack.run', 'String', 'String'), ('htmlGreeting', 'String', 'Lean.Html'),
-        ('diagram', 'Nat', 'Lean.Html'), ('double', 'Nat', 'Nat'),
+        ('Stack.run', 'String', 'String'), ('htmlGreeting', 'String', 'VersoLeanRun.Preview.RenderedHtml'),
+        ('diagram', 'Nat', 'VersoLeanRun.Preview.RenderedHtml'), ('double', 'Nat', 'Nat'),
         ('Helper.twice', 'Nat', 'Nat'), ('spin', 'Nat', 'Nat')]:
     contract = published['LeanRunGate.'+declaration]['expectedExport']
     assert set(contract) == {'args', 'result', 'effect'}
@@ -136,7 +136,7 @@ shutil.copytree(foreign_site, server_root/'single/foreign-root', dirs_exist_ok=T
 with serve_directory(server_root) as base:
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True, executable_path=shutil.which('google-chrome'))
+        browser = p.chromium.launch(headless=True, executable_path=chromium_executable(p))
         page = browser.new_page(viewport={'width':1280,'height':1100})
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
@@ -746,7 +746,7 @@ record('Bool/UInt64/multiline native signatures, shared codec, and all genre con
 command([sys.executable, 'tests/inline-genres.py', '--output', str(OUTPUT/'inline')], 'inline-genres')
 record('inline Page/Post/Slides authoring, retained scopes, native source and actual workers')
 command([sys.executable, 'tests/sequence.py', '--output', str(OUTPUT/'sequence')], 'sequence')
-record('typed sequences and Lean/VIR DOM presentation across all genres, cleanup and acquisition cancellation')
+record('typed sequences and native browser presentation across all genres, cleanup and contract checks')
 command(['node', 'tests/rendered-wire.mjs'], 'rendered-wire')
 command([sys.executable, 'tests/rendered.py', '--output', str(OUTPUT/'rendered')], 'rendered')
 record('typed rendered inputs, exact structured payloads, shared DOM policy and cross-genre native agreement')

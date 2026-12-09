@@ -1,7 +1,7 @@
 import { presentationKind } from "../contract.js";
 import { waitForSignal } from "../lifetime.js";
 
-const SCALAR_ONLY_MESSAGE = "Only scalar Run examples are supported in the infoview preview yet";
+const CUSTOM_UNSUPPORTED_MESSAGE = "Custom result presenters are not supported in the infoview preview yet";
 const RUNTIME_FAILURE_PHASES = new Set(["integrity", "runtime-manifest", "runtime-creation", "compatibility"]);
 
 export function decodeBase64(value) {
@@ -19,8 +19,8 @@ export function editorBackend(page, runtime, createWorker) {
   return {
     async acquireCall(description, signal) {
       if (signal?.aborted) throw signal.reason;
-      if (presentationKind(description.form) !== "text") {
-        throw new Error(SCALAR_ONLY_MESSAGE);
+      if (presentationKind(description.form) === "custom") {
+        throw new Error(CUSTOM_UNSUPPORTED_MESSAGE);
       }
       if (!current()) throw new Error("Wait for a current checked page before running this example");
       const signals = [signal, page.signal].filter(Boolean);
@@ -61,9 +61,6 @@ export function editorBackend(page, runtime, createWorker) {
     onFailure({ phase }) {
       // Evict cached Wasm bytes if runtime verification fails so fixing disk assets recovers on retry.
       if (phase && RUNTIME_FAILURE_PHASES.has(phase)) runtime.evict?.(page.session);
-    },
-    acquireView() {
-      throw new Error(SCALAR_ONLY_MESSAGE);
     },
   };
 }

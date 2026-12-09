@@ -119,10 +119,6 @@ export class CanvasHost {
   }
   get hasValue() { return this.active; }
   get shown() { return this.active && !this.element.hidden; }
-  get paused() { return false; }
-  get stoppable() { return false; }
-  pause() {}
-  resume() { return Promise.resolve(false); }
   dispose() { this.clear(); }
   clear() {
     this.active = false;

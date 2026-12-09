@@ -51,7 +51,8 @@ interaction, and lifecycle design.
 ## Lean-authored observations
 
 Finite traces and live automata expose typed states and ordinary Html observations,
-with a separate Lean/VIR DOM presenter. The stack stepper shares the Lean parser
+serialized in the worker with `Preview.document` and mounted by thin native
+browser presenters. The stack stepper shares the Lean parser
 and operational step function and has native-oracle coverage. Further animation
 integration should reuse Illuminate's APIs where they fit, after qualifying its
 diagram/hash provider path. Automata retain a warm worker between transitions;

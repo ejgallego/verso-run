@@ -33,9 +33,17 @@ def Automaton.trace (machine : Automaton α) (count : Nat)
   Sequence.iterate machine.step machine.initial count label
 
 /-- A running computation, with its initial frame and an action that produces the next frame. -/
-structure AutomatonSession where
-  initial : Frame
-  advance : RuntimeM Frame
+structure AutomatonSession (α : Type := Lean.Html) where
+  initial : Frame α
+  advance : RuntimeM (Frame α)
+
+/-- Transform every observed frame of a running session, preserving labels and errors. -/
+def AutomatonSession.map (f : α → β) (session : AutomatonSession α) : AutomatonSession β :=
+  { initial := session.initial.map f
+    advance := do pure ((← session.advance).map f) }
+
+instance : Functor (fun α => AutomatonSession α) where
+  map := AutomatonSession.map
 
 /-- An action that starts a live run. -/
 abbrev AutomatonView := RuntimeM AutomatonSession

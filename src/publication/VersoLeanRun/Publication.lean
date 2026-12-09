@@ -10,7 +10,6 @@ public import VersoLeanRun.ResultPresenter
 public import Std.Data.TreeMap.Basic
 public import Vir.Resources
 public import VersoLeanRun.Views
-public import VersoLeanRunPresenterResources
 public section
 open Vir.Resources
 namespace VersoLeanRun
@@ -83,11 +82,6 @@ Resolve declarations and validate contracts before performing any output writes.
 def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
     (resourcePrefix : String := "lean-run/resources")
     (presenters : Array ResultPresenter := #[]) : Except String Publication := do
-  let automaton := rendered.any (·.form.isAutomaton)
-  let sequence := rendered.any (·.form.isSequence)
-  let html := rendered.any (·.form.isHtml)
-  let resources ← if automaton || sequence || html then
-    combineResources resources VersoLeanRunPresenterResources.resources else pure resources
   let programs := resources.programs
   let site ← (resources.forSite resourcePrefix).mapError reprStr
   -- Key by placement document and author entry, not by form instance. Keep the
@@ -115,31 +109,6 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
     ("runtimeModule", .str site.runtimeModule),
     ("runtimeManifest", .str site.runtimeManifest),
     ("programs", Lean.Json.mkObj programsJson)]
-  if automaton || sequence || html then
-    let some presenterIndex := programs.findIdx? (·.descriptor.logicalId == "VersoLeanRunPresenter")
-      | throw "No published Lean view presenter program"
-    let manifest := site.programManifests[presenterIndex]!
-    let mut viewPresenters : List (String × Lean.Json) := []
-    if automaton then
-      let expected ← VersoLeanRunPresenterResources.expectedAutomaton
-      let commit ← VersoLeanRunPresenterResources.expectedAutomatonCommit
-      viewPresenters := viewPresenters ++ [("automaton", Lean.Json.mkObj [
-        ("manifest", .str manifest), ("declaration", .str "VersoLeanRun.Presenter.stageAutomaton"),
-        ("expectedExport", expected),
-        ("commit", Lean.Json.mkObj [
-          ("declaration", .str "VersoLeanRun.Presenter.commitAutomaton"),
-          ("expectedExport", commit)])])]
-    if sequence then
-      let expected ← VersoLeanRunPresenterResources.expectedMount
-      viewPresenters := viewPresenters ++ [("sequence", Lean.Json.mkObj [
-        ("manifest", .str manifest), ("declaration", .str "VersoLeanRun.Presenter.mount"),
-        ("expectedExport", expected)])]
-    if html then
-      let expected ← VersoLeanRunPresenterResources.expectedHtml
-      viewPresenters := viewPresenters ++ [("html", Lean.Json.mkObj [
-        ("manifest", .str manifest), ("declaration", .str "VersoLeanRun.Presenter.mountHtml"),
-        ("expectedExport", expected)])]
-    fields := fields ++ [("presenters", Lean.Json.mkObj viewPresenters)]
   let mut files := site.files
   for (name, contents) in [("renderer.js", include_str "../../../web/renderer.js"),
       ("backend.js", include_str "../../../web/backend.js"),

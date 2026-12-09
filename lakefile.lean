@@ -33,10 +33,10 @@ lean_lib VersoLeanRunViews where
 lean_lib VersoLeanRunAuthoring where
   srcDir := "src/authoring"
   roots := #[]
-  globs := #[.one `VersoLeanRun.Model, .one `VersoLeanRun.Callable,
-    .one `VersoLeanRun.Anchored, .one `VersoLeanRun.Inline,
-    .one `VersoLeanRun.Render, .one `VersoLeanRun.Collect,
-    .one `VersoLeanRun.Contract]
+  globs := #[.one `VersoLeanRun.Model, .one `VersoLeanRun.Preview,
+    .one `VersoLeanRun.Callable, .one `VersoLeanRun.Anchored,
+    .one `VersoLeanRun.Inline, .one `VersoLeanRun.Render,
+    .one `VersoLeanRun.Collect, .one `VersoLeanRun.Contract]
 
 -- Genre authoring and native publication retain their public imports.
 
@@ -64,18 +64,6 @@ lean_lib VersoLeanRunSlides where
   roots := #[]
   globs := #[.one `VersoLeanRun.Slides, .one `VersoLeanRun.Slides.Publish]
   needs := #[leanRunWeb]
-
--- The browser presenter is separate from its native resource carrier.
-lean_lib VersoLeanRunPresenter where
-  srcDir := "src/presenter"
-  roots := #[]
-  globs := #[.one `VersoLeanRunPresenter, .one `VersoLeanRun.Preview]
-
-lean_lib VersoLeanRunPresenterResources where
-  srcDir := "src/presenter-resources"
-  roots := #[]
-  globs := #[.one `VersoLeanRunPresenterResources]
-  needs := #[`+VersoLeanRunPresenter:virResourcePack]
 
 -- Demo documents and ordinary Lean producers. They never import their carriers.
 
@@ -327,6 +315,6 @@ lean_exe «lean-run-infoview-assets» where
 
 lean_lib LeanRunInfoviewSourceGate where
   srcDir := "tests/cast"
-  roots := #[`CastEditorFixture, `CastMathDoc]
+  roots := #[`CastEditorFixture, `CastMathDoc, `CastRichFixture]
   requiresModuleSystem := true
-  needs := #[anchorInfoviewHelper]
+  needs := #[anchorInfoviewHelper, anchorSequenceExamples, anchorSequenceLife, anchorRenderedExamples]

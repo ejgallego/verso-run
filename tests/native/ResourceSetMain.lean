@@ -82,15 +82,9 @@ def main : IO Unit := do
   match VersoLeanRun.combineResources resources alternate with
   | .ok _ => throw <| IO.userError "different runtime identities were silently combined"
   | .error error => check (error.startsWith "RUNTIME_CONTENT_ID_CONFLICT") error
-  let sequencePublication ← IO.ofExcept <| VersoLeanRun.preparePublication allExperiments resources
-  let presenterFirst := { resources with programs :=
-    VersoLeanRunPresenterResources.resources.programs ++ resources.programs }
-  let reorderedPublication ← IO.ofExcept <| VersoLeanRun.preparePublication allExperiments presenterFirst
-  check (samePublication sequencePublication reorderedPublication)
-    "sequence presenter lookup depends on program position or repeats its assets"
-  match VersoLeanRun.preparePublication allExperiments alternate with
-  | .ok _ => throw <| IO.userError "sequence publication discarded a conflicting presenter runtime"
-  | .error error => check (error.startsWith "RUNTIME_CONTENT_ID_CONFLICT") error
+  let allAlternate ← IO.ofExcept <| VersoLeanRun.preparePublication allExperiments alternate
+  check (allAlternate.plan != (← IO.ofExcept <| VersoLeanRun.preparePublication allExperiments resources).plan)
+    "alternate runtime identity was ignored for rich views"
   let corrupt := { resources.runtime with files := resources.runtime.files.push {
     path := "undeclared.txt", bytes := "invalid inventory".toUTF8 } }
   match VersoLeanRun.combineResources resources { resources with runtime := corrupt } with
@@ -101,13 +95,15 @@ def main : IO Unit := do
   let marker := destination / "accepted.txt"
   IO.FS.writeFile marker "accepted output"
   let slidesResources := LeanRunSlides.resources
-  let slidesAlternate := { slidesResources with runtime := alternateRuntime slidesResources.runtime }
+  let slidesCorrupt := { slidesResources with runtime := { slidesResources.runtime with
+    files := slidesResources.runtime.files.push {
+      path := "undeclared.txt", bytes := "invalid inventory".toUTF8 } } }
   try
     let _ ← VersoLeanRun.Slides.slidesMain { outputDir := destination }
-      (%doc LeanRunSlides.Deck) slidesAlternate
-    throw <| IO.userError "Slides silently replaced the supplied runtime"
+      (%doc LeanRunSlides.Deck) slidesCorrupt
+    throw <| IO.userError "Slides silently accepted a corrupt runtime"
   catch error =>
-    check ((error.toString.splitOn "RUNTIME_CONTENT_ID_CONFLICT").length > 1) error.toString
+    check ((error.toString.splitOn "INVENTORY_MISMATCH").length > 1) error.toString
   check ((← IO.FS.readFile marker) == "accepted output") "runtime rejection modified accepted output"
   check (!(← (destination / "index.html").pathExists)) "runtime rejection created a slide site"
   IO.println "Native genre provenance, ResourceSet inventory, ordering, explicit runtime, and rejection-before-write checks passed"

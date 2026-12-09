@@ -131,7 +131,7 @@ jobs:
         run: |
           lake run check-library-ownership
           python3 scripts/setup-cast-demo.py --editor-fixture
-          lake build +CastMathDoc:olean
+          lake build +CastMathDoc:olean +CastRichFixture:olean
           lake env lean tests/CastSources.lean
           node tests/cast-byte-program.mjs
           uv run --with playwright python tests/cast-placement.py

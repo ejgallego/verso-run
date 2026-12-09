@@ -1,6 +1,6 @@
 """Inline Page/Post/Slides authoring, native source, independent workers and Html."""
-from harness import run_command, serve_directory
-from signatures import scalar_descriptor
+from harness import chromium_executable, run_command, serve_directory
+from signatures import scalar_descriptor, type_name
 import argparse, functools, json, shutil, subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -80,11 +80,14 @@ plans = {genre: json.loads((site/genre/'lean-run/publication.json').read_text())
 descriptor = scalar_descriptor('String')
 for genre, owner in [('blog', 'LeanRunBlog.Page'), ('blog', 'LeanRunBlog.Post'), ('slides', 'LeanRunSlides.Deck')]:
     for role in ['greet', 'card']:
-        assert plans[genre]['programs'][owner][owner+'.Inline.'+role]['expectedExport'] == {
-            'args': [descriptor],
-            'result': descriptor if role == 'greet' else plans[genre]['presenters']['html']['expectedExport']['args'][1],
-            'effect': 'pure'}
-record('inline exports preserve scalar/Html types and agree with the separate presenter contract')
+        expected_export = plans[genre]['programs'][owner][owner+'.Inline.'+role]['expectedExport']
+        assert expected_export['args'] == [descriptor]
+        assert expected_export['effect'] == 'pure'
+        if role == 'greet':
+            assert expected_export['result'] == descriptor
+        else:
+            assert type_name(expected_export['result']) == 'VersoLeanRun.Preview.RenderedHtml'
+record('inline exports preserve scalar/RenderedHtml contracts without a separate presenter bundle')
 
 
 served = output/'served'
@@ -97,7 +100,7 @@ with serve_directory(served) as base:
         return json.loads(subprocess.check_output([str(ROOT/'.lake/build/bin/lean-run-blog-oracle'), role, value], text=True))
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True, executable_path=shutil.which('google-chrome'))
+        browser = p.chromium.launch(headless=True, executable_path=chromium_executable(p))
         page = browser.new_page(viewport={'width': 1280, 'height': 900})
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -156,7 +159,7 @@ with serve_directory(served) as base:
                 card = form(owner, 'card')
                 data = json.loads(card.get_attribute('data-experiment'))
                 assert data['declaration'] == owner+'.Inline.card'
-                assert data['callable'] == owner+'.Inline.card'
+                assert data['callable'] == owner+'.'+owner+'.Inline.card.leanRun'
                 assert data['form'] == {'input': {'kind': 'string', 'multiline': False}, 'presentation': {'kind': 'html'}}
                 assert success(card, '<b>& 🌍') == ''
                 iframe = card.locator('iframe')

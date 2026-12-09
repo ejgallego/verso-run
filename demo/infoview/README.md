@@ -1,10 +1,10 @@
 # Manual Run preview in the Lean infoview
 
 This optional demo renders Manual prose, math, highlighted inline and anchored
-Lean code, and scalar Run controls inside the Lean infoview. Each Run placement
-owns an independent browser worker. Editing the file stops running workers
-synchronously; once Lean finishes checking the page, choose **Run** to execute
-any sound block.
+Lean code, and interactive Run controls inside the Lean infoview. Each Run
+placement owns an independent browser worker. Editing the file stops running
+workers synchronously; once Lean finishes checking the page, choose **Run** to
+execute any sound block.
 
 Inline and display math use Cast's `verso-cast/katex` component with KaTeX and
 `woff2` fonts bundled from Verso's pinned assets, so no remote font server is
@@ -46,7 +46,7 @@ File** in the infoview to reload imports without losing unsaved edits.
 
 ```sh
 lake run check-library-ownership
-lake build +CastEditorFixture:olean +CastMathDoc:olean
+lake build +CastEditorFixture:olean +CastMathDoc:olean +CastRichFixture:olean
 lake env lean tests/CastSources.lean
 node tests/cast-byte-program.mjs
 UV_CACHE_DIR="$PWD/.cache/uv" uv run --with playwright python tests/cast-placement.py
@@ -64,7 +64,7 @@ UV_CACHE_DIR="$PWD/.cache/uv" uv run --with playwright python tests/cast-editor-
 
 ## Current limits
 
-Only scalar Run blocks (`String`, `Nat`, `Bool`, `UInt64`) execute in the
-infoview preview. HTML, sequence, automaton, and custom-result blocks are
-disabled up front in the infoview and keep their full implementation on
-published sites.
+All built-in Run views (scalars, `Html` / Illuminate SVG, `SequenceView`,
+`AutomatonView`, and `CanvasView`) execute in the infoview preview. Custom
+`ResultPresenter` blocks are disabled up front in the infoview and keep their
+full implementation on published sites.

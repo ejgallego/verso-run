@@ -1,7 +1,7 @@
-"""Typed Lean sequences and the Lean/VIR DOM player, with real worker/native agreement."""
-from harness import run_command, serve_directory, wait_until_still
+"""Typed Lean sequences and the thin native browser player, with real worker/native agreement."""
+from harness import chromium_executable, run_command, serve_directory, wait_until_still
 from signatures import scalar_descriptor, type_name
-import argparse, functools, json, shutil, subprocess, sys, time
+import argparse, functools, json, shutil, subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -31,18 +31,15 @@ command(['lake','exe','lean-run-slides-demo','--output',str(site/'slides')], 'sl
 plans = {}
 for genre, path in [('manual',site/'manual/html-multi'),('blog',site/'blog'),('slides',site/'slides')]:
     plan = plans[genre] = json.loads((path/'lean-run/publication.json').read_text())
-    presenter = plan['presenters']['sequence']
-    assert presenter['expectedExport']['effect'] == 'dom'
-    assert type_name(presenter['expectedExport']['args'][0]) == 'Lean.Vir.Browser.Element'
-    payload_type = presenter['expectedExport']['args'][1]
-    assert payload_type['value']['tag'] == 'record'
-    assert type_name(payload_type) == 'VersoLeanRun.Sequence'
+    assert 'presenters' not in plan
     for owner, bindings in plan['programs'].items():
         if 'LeanRunSequence.Examples.stackView' in bindings:
-            assert bindings['LeanRunSequence.Examples.stackView']['expectedExport'] == {
-                'args':[scalar_descriptor('String')],
-                'result':payload_type,'effect':'pure'}
-record('all genres independently classify typed payload producers and the separate DOM presenter')
+            expected_export = bindings['LeanRunSequence.Examples.stackView']['expectedExport']
+            assert expected_export['effect'] == 'pure'
+            assert expected_export['args'] == [scalar_descriptor('String')]
+            assert expected_export['result']['value']['tag'] == 'record'
+            assert type_name(expected_export['result']) == 'VersoLeanRun.Sequence'
+record('all genres independently classify typed rendered sequence producers without a separate DOM presenter')
 
 served = output/'served'
 for prefix in ['root','nested/prefix']:
@@ -50,7 +47,7 @@ for prefix in ['root','nested/prefix']:
         shutil.copytree(path,served/prefix/genre,dirs_exist_ok=True)
 with serve_directory(served) as base:
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True,executable_path=shutil.which('google-chrome'))
+        browser = p.chromium.launch(headless=True, executable_path=chromium_executable(p))
         page = browser.new_page(viewport={'width':1280,'height':1000})
         errors = []
         page.on('pageerror',lambda error:errors.append(str(error)))
@@ -91,7 +88,7 @@ with serve_directory(served) as base:
                 slider.evaluate('(e) => {e.value="0";e.dispatchEvent(new Event("input",{bubbles:true}));}')
                 assert 'Step 1 of 6' in form().locator('.lean-run-sequence-position').text_content()
                 if genre=='slides': assert page.evaluate('Reveal.getIndices().h')==10
-                record(prefix+'/'+genre+'/'+path+': Lean controls select every native frame, navigate and scrub without another worker call')
+                record(prefix+'/'+genre+'/'+path+': sequence controls select every native frame, navigate and scrub without another worker call')
                 for value in ['9007199254740993 2 *','2 +','2 unknown','', ' '.join(['1']*33)]:
                     expected=run(value)
                     for index in range(len(expected['frames'])): select(index,expected)
@@ -171,28 +168,9 @@ with serve_directory(served) as base:
         select(3,expected)
         record('stale traces stay navigable until Run; replaced controls lose their listeners and new input gets a fresh presentation')
 
-        # Stop while only the main-thread presenter is loading; the evaluator has finished.
-        visit('root','manual','Stack-stepper/')
-        held=[]
-        ui_prefix=plans['manual']['presenters']['sequence']['manifest'].rsplit('/',1)[0]
-        page.route('**/'+ui_prefix+'/program.irpkg',lambda route:held.append(route))
-        form().locator('[type=submit]').click()
-        page.wait_for_function('e => e.dataset.state === "loading view"',arg=form().element_handle())
-        deadline=time.monotonic()+15
-        while not held and time.monotonic()<deadline: page.wait_for_timeout(25)
-        assert held
-        form().locator('.lean-run-stop').click()
-        assert form().get_attribute('data-state')=='stopped'
-        for route in held: route.abort()
-        page.unroute('**/'+ui_prefix+'/program.irpkg')
-        page.wait_for_timeout(100)
-        assert form().locator('.lean-run-sequence').is_hidden()
-        run('6 7 * 2 +')
-        record('Stop cancels pending presenter acquisition, suppresses stale mounting and permits explicit retry')
-
         visit('root','manual','Stack-stepper/')
         bad=json.loads(json.dumps(plans['manual']))
-        bad['presenters']['sequence']['expectedExport']['result']=scalar_descriptor('String')
+        bad['programs']['LeanRunGate.Chapter']['LeanRunSequence.Examples.stackView']['expectedExport']['result']=scalar_descriptor('String')
         page.route('**/lean-run/publication.json',lambda route:route.fulfill(content_type='application/json',body=json.dumps(bad)))
         form().locator('[type=submit]').click()
         page.wait_for_function('e => e.dataset.state === "failed"',arg=form().element_handle(),timeout=30000)
@@ -200,8 +178,9 @@ with serve_directory(served) as base:
         assert 'signature' in message or 'mismatch' in message, message
         assert form().locator('.lean-run-sequence').is_hidden()
         page.unroute('**/lean-run/publication.json')
+        visit('root','manual','Stack-stepper/')
         run('1 2 +')
-        record('independent presenter signature mismatch rejects before mounting; explicit retry recovers')
+        record('independent sequence signature mismatch rejects before mounting; reloading recovers')
 
         visit('root','slides','');run('6 7 * 2 +')
         page.evaluate('globalThis.oldStep=document.querySelector(".lean-run-sequence-next");Reveal.slide(9,0)')
@@ -232,8 +211,5 @@ with serve_directory(served) as base:
         assert not errors, errors
         record('no uncaught sequence browser errors')
         browser.close()
-command([sys.executable, 'tests/sequence-import.py', '--site', str(site/'manual/html-multi'),
-         '--output', str(output/'import-wait')], 'import-wait')
-record('held runtime import settles on deadline/Stop before release, retries and observes late outcomes without stale allocation')
 (output/'results.json').write_text(json.dumps({'checks':checks,'publication':plans},indent=2)+'\n')
 print(f'{len(checks)} sequence checks passed; evidence: {output}',flush=True)

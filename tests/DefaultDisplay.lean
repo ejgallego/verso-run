@@ -18,11 +18,11 @@ public def words (input : String) : Words :=
 
 ```leanRun (entry := words)
 #check (words : String → Sequence String)
-#check (tests.DefaultDisplay.words.leanRun : String → SequenceView)
-#guard (tests.DefaultDisplay.words.leanRun "<b>&").initial.content.render == "&lt;b&gt;&amp;"
+#check (tests.DefaultDisplay.words.leanRun : String → Preview.RenderedSequence)
+#guard (tests.DefaultDisplay.words.leanRun "<b>&").initial.content == Preview.document "&lt;b&gt;&amp;"
 #guard (tests.DefaultDisplay.words.leanRun "x").initial.label == "Input"
 #guard (tests.DefaultDisplay.words.leanRun "x").initial.error == some "note"
-#guard (tests.DefaultDisplay.words.leanRun "x").steps[0]!.content.render == "x!"
+#guard (tests.DefaultDisplay.words.leanRun "x").steps[0]!.content == Preview.document "x!"
 ```
 
 ```leanRun (entry := htmlTrace)
@@ -48,20 +48,20 @@ public def custom (seed : Nat) : AutomatonView :=
 
 ```leanRun (entry := wordMachine)
 #check (wordMachine : UInt64 → Automaton UInt64)
-#check (tests.DefaultDisplay.wordMachine.leanRun : UInt64 → AutomatonView)
+#check (tests.DefaultDisplay.wordMachine.leanRun : UInt64 → Preview.RenderedAutomatonView)
 #guard (htmlTrace "<b>&").initial.content.render == "<b>&lt;b&gt;&amp;</b>"
 #eval do
   let first ← Lean.Vir.RuntimeM.run (tests.DefaultDisplay.wordMachine.leanRun 18446744073709551615)
   let second ← Lean.Vir.RuntimeM.run (tests.DefaultDisplay.wordMachine.leanRun 7)
-  unless first.initial.content.render == "18446744073709551615" && first.initial.label == "0" do
+  unless first.initial.content == Preview.document "18446744073709551615" && first.initial.label == "0" do
     throw (IO.userError "incorrect initial display")
   let next ← Lean.Vir.RuntimeM.run first.advance
-  unless next.content.render == "0" && next.label == "1" do
+  unless next.content == Preview.document "0" && next.label == "1" do
     throw (IO.userError "incorrect wrapping transition")
-  unless (← Lean.Vir.RuntimeM.run second.advance).content.render == "8" do
+  unless (← Lean.Vir.RuntimeM.run second.advance).content == Preview.document "8" do
     throw (IO.userError "live sessions share state")
   let html ← Lean.Vir.RuntimeM.run (tests.DefaultDisplay.htmlMachine.leanRun "<b>&")
-  unless html.initial.content.render == "<b>&lt;b&gt;&amp;</b>" &&
-      (← Lean.Vir.RuntimeM.run html.advance).content.render == html.initial.content.render do
+  unless html.initial.content == Preview.document "<b>&lt;b&gt;&amp;</b>" &&
+      (← Lean.Vir.RuntimeM.run html.advance).content == html.initial.content do
     throw (IO.userError "HTML was flattened or escaped twice")
 ```

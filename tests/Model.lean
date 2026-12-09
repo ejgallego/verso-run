@@ -60,20 +60,23 @@ def text (input : String) : String := input
 def natural (input : Nat) : Nat := input
 def boolean (input : Bool) : Bool := input
 def unsigned (input : UInt64) : UInt64 := input
-def html (input : String) : Lean.Html := .text input
-def naturalHtml (input : Nat) : Lean.Html := .text (toString input)
-def sequence (input : String) : SequenceView :=
-  { initial := { label := input, content := .empty } }
-def booleanHtml (input : Bool) : Lean.Html := .text (toString input)
-def unsignedHtml (input : UInt64) : Lean.Html := .text (toString input)
-def naturalSequence (input : Nat) : SequenceView := SequenceView.error (toString input)
-def booleanSequence (input : Bool) : SequenceView := SequenceView.error (toString input)
-def unsignedSequence (input : UInt64) : SequenceView := SequenceView.error (toString input)
-def live (input : String) : Lean.Vir.RuntimeM AutomatonSession :=
-  AutomatonView.error input
-def naturalLive (input : Nat) : Lean.Vir.RuntimeM AutomatonSession := live (toString input)
-def booleanLive (input : Bool) : Lean.Vir.RuntimeM AutomatonSession := live (toString input)
-def unsignedLive (input : UInt64) : Lean.Vir.RuntimeM AutomatonSession := live (toString input)
+def html (input : String) : Preview.RenderedHtml := Preview.renderHtml (.text input)
+def naturalHtml (input : Nat) : Preview.RenderedHtml := Preview.renderHtml (.text (toString input))
+def sequence (input : String) : Preview.RenderedSequence :=
+  Preview.renderSequence { initial := { label := input, content := .empty } }
+def booleanHtml (input : Bool) : Preview.RenderedHtml := Preview.renderHtml (.text (toString input))
+def unsignedHtml (input : UInt64) : Preview.RenderedHtml := Preview.renderHtml (.text (toString input))
+def naturalSequence (input : Nat) : Preview.RenderedSequence :=
+  Preview.renderSequence (SequenceView.error (toString input))
+def booleanSequence (input : Bool) : Preview.RenderedSequence :=
+  Preview.renderSequence (SequenceView.error (toString input))
+def unsignedSequence (input : UInt64) : Preview.RenderedSequence :=
+  Preview.renderSequence (SequenceView.error (toString input))
+def live (input : String) : Preview.RenderedAutomatonView :=
+  Preview.renderAutomaton (AutomatonView.error input)
+def naturalLive (input : Nat) : Preview.RenderedAutomatonView := live (toString input)
+def booleanLive (input : Bool) : Preview.RenderedAutomatonView := live (toString input)
+def unsignedLive (input : UInt64) : Preview.RenderedAutomatonView := live (toString input)
 def canvas (input : String) : CanvasView := CanvasView.ofCommands 64 64 #[.clear .white] input
 def naturalCanvas (input : Nat) : CanvasView := canvas (toString input)
 def booleanCanvas (input : Bool) : CanvasView := canvas (toString input)

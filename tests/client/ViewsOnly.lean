@@ -10,6 +10,6 @@ run_cmd do
     for forbidden in #[`Verso, `VersoManual, `VersoBlog, `VersoSlides,
         `Verso.Doc, `Verso.Genre, `Vir.Compiler, `Vir.Attributes, `Vir.Browser,
         `VersoLeanRun.Manual, `VersoLeanRun.Callable, `VersoLeanRun.Publication,
-        `VersoLeanRunPresenter] do
+        `VersoLeanRun.Preview] do
       if forbidden.isPrefixOf name then
         throwError "Views imported authoring or browser machinery: {name}"

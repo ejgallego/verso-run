@@ -6,6 +6,7 @@ Author: Emilio J. Gallego Arias
 module
 public import VersoLeanRun.Model
 public meta import VersoLeanRun.Model
+public import VersoLeanRun.Preview
 public import VersoLeanRun.Views
 public import Lean.Data.Json.Parser
 public import Vir.Compiler.Interface.Encode
@@ -67,9 +68,9 @@ local elab "builtinResultSignatures%" type:ident : term => do
   let resolved ← resolveGlobalConstNoOverload type
   classifyScalarSignatures type (mkConst resolved)
 
-private def htmlSignatures : ScalarSignatures := builtinResultSignatures% Lean.Html
-private def sequenceSignatures : ScalarSignatures := builtinResultSignatures% SequenceView
-private def automatonSignatures : ScalarSignatures := builtinResultSignatures% AutomatonView
+private def htmlSignatures : ScalarSignatures := builtinResultSignatures% Preview.RenderedHtml
+private def sequenceSignatures : ScalarSignatures := builtinResultSignatures% Preview.RenderedSequence
+private def automatonSignatures : ScalarSignatures := builtinResultSignatures% Preview.RenderedAutomatonView
 private def canvasSignatures : ScalarSignatures := builtinResultSignatures% CanvasView
 
 /-- Encode the admitted input/result pair through VIR for built-in forms,

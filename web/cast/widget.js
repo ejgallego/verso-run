@@ -81,10 +81,12 @@ export function RunPlacement({ page, matchesSelection, description, controlsHtml
       if (status) status.textContent = reason;
       const output = element.querySelector(".lean-run-output");
       if (output) output.textContent = "";
+      const note = element.querySelector(".lean-run-input-note");
+      if (note) note.textContent = "";
     };
     const parsed = JSON.parse(description);
-    if (presentationKind(parsed.form) !== "text") {
-      disable("Only scalar Run examples are supported in the infoview preview yet");
+    if (presentationKind(parsed.form) === "custom") {
+      disable("Custom result presenters are not supported in the infoview preview yet");
       return;
     }
     if (!runtime) {

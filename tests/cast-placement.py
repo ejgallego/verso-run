@@ -3,13 +3,13 @@ import json
 from pathlib import Path
 import shutil
 from playwright.sync_api import sync_playwright
-from harness import serve_directory, run_command
+from harness import chromium_executable, serve_directory, run_command
 
 ROOT = Path(__file__).resolve().parent.parent
 output = ROOT / '_out/cast-placement'
 output.mkdir(parents=True, exist_ok=True)
 for command, log in [
-    (['lake', 'build', '+CastEditorFixture:olean', '+CastMathDoc:olean'], 'build'),
+    (['lake', 'build', '+CastEditorFixture:olean', '+CastMathDoc:olean', '+CastRichFixture:olean'], 'build'),
     (['lake', 'env', 'lean', 'tests/CastSources.lean'], 'prepare'),
     (['node', 'scripts/check-cast-placement.mjs'], 'bundle'),
 ]:
@@ -18,7 +18,7 @@ shutil.copyfile(ROOT / '.vir/infoview.wasm', output / 'runtime.wasm')
 shutil.copyfile(ROOT / '.vir/infoview-runtime.json', output / 'runtime.json')
 errors = []
 with serve_directory(output) as url, sync_playwright() as playwright:
-    browser = playwright.chromium.launch(headless=True, executable_path=shutil.which('google-chrome'))
+    browser = playwright.chromium.launch(headless=True, executable_path=chromium_executable(playwright))
     try:
         page = browser.new_page()
         page.on('pageerror', lambda error: errors.append(str(error)))

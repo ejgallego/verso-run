@@ -30,7 +30,9 @@ the downloaded program. The ordinary model module can stay free of compiler impo
 elab "resultType%" type:ident : term => do
   let builtIn : Array Name := #[
     ``String, ``Nat, ``Bool, ``UInt64,
-    ``Lean.Html, ``SequenceView, ``AutomatonView, ``AutomatonSession]
+    ``Lean.Html, ``SequenceView, ``AutomatonView, ``AutomatonSession,
+    ``CanvasView, ``Preview.RenderedHtml, ``Preview.RenderedSequence,
+    ``Preview.RenderedAutomatonSession, ``Preview.RenderedAutomatonView]
   let resolved ← resolveGlobalConstNoOverload type
   if builtIn.contains resolved then
     throwErrorAt type "Result type '{resolved}' already has a built-in Lean Run display and cannot be registered as a ResultPresenter"
@@ -79,10 +81,12 @@ private def pathCollides (a b : String) : Bool :=
   a == b || a.startsWith (b ++ "/") || b.startsWith (a ++ "/")
 
 private def reservedResultTypes : Array String := #[
-  "text", "html", "sequence", "automaton",
+  "text", "html", "sequence", "automaton", "canvas",
   "String", "Nat", "Bool", "UInt64",
   "Lean.Html", "VersoLeanRun.SequenceView", "VersoLeanRun.AutomatonView",
-  "VersoLeanRun.AutomatonSession"]
+  "VersoLeanRun.AutomatonSession", "VersoLeanRun.CanvasView",
+  "VersoLeanRun.Preview.RenderedHtml", "VersoLeanRun.Preview.RenderedSequence",
+  "VersoLeanRun.Preview.RenderedAutomatonSession", "VersoLeanRun.Preview.RenderedAutomatonView"]
 
 /-- Validate every supplied presenter against the complete reserved inventory in one pass.
 Allow identical `(path, bytes)` deduplication across custom presenter assets, while

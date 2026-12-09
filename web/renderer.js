@@ -167,7 +167,7 @@ export function enhance(element, backend = siteBackend) {
   };
   const view = resultElement ? new ResultView(resultElement, lifetime.signal, displayError) :
     canvasElement ? new CanvasHost(canvasElement, displayError) :
-    pane ? new ViewHost(pane, automatonElement ? "automaton" : sequenceElement ? "sequence" : "html", displayError, backend) : null;
+    pane ? new ViewHost(pane, automatonElement ? "automaton" : sequenceElement ? "sequence" : "html", displayError) : null;
   let viewControls = null;
   const clearResult = () => {
     viewControls?.abort();
@@ -182,7 +182,7 @@ export function enhance(element, backend = siteBackend) {
       liveControls();
       return;
     }
-    if (automatonElement && state === "success" && view.program) {
+    if (automatonElement && state === "success" && view.hasValue) {
       presenting = view.update(value).then(shown => {
         if (!shown || lifetime.signal.aborted) return false;
         // A later error frame ends the session; its last state stays visible.
@@ -256,19 +256,23 @@ export function enhance(element, backend = siteBackend) {
         owners.delete(element);
         delete element.dataset.enhanced;
         element.removeAttribute("data-stale");
+        run.textContent = "Run";
         run.disabled = true;
         stop.disabled = true;
+        if (note) note.textContent = "";
       }
     },
     pause: () => {
       if (lifetime.signal.aborted) return;
       resumeAfterStart = false;
       player?.pause();
-      view?.pause();
-      if (element.dataset.state === "loading view" && view?.paused) setState("paused");
+      if (typeof view?.pause === "function") {
+        view.pause();
+        if (element.dataset.state === "loading view" && view.paused) setState("paused");
+      }
     },
     resume: () => {
-      if (lifetime.signal.aborted || !view) return;
+      if (lifetime.signal.aborted || typeof view?.resume !== "function") return;
       if (view.hasValue && !view.shown) setState("loading view");
       void view.resume().then(shown => {
         if (!shown || lifetime.signal.aborted) return;

@@ -1,5 +1,5 @@
 """Native Slides publication and real Reveal/worker behavior at root and nested URLs."""
-from harness import run_command, inventory, serve_directory
+from harness import chromium_executable, run_command, inventory, serve_directory
 import argparse, functools, json, shutil, subprocess, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -28,8 +28,8 @@ assert set(plan['programs']) == {'LeanRunSlides.Deck'}
 assert len(plan['programs']['LeanRunSlides.Deck']) == 14
 assert plan['runtimeModule'].startswith('lean-run/resources/')
 assert len(list(site.rglob('runtime.js'))) == 1
-assert len(list(site.rglob('bundle.json'))) == 3  # runtime, document callables, DOM presenter
-record('typed deck collection composes one runtime with document-selected callables and DOM presenter')
+assert len(list(site.rglob('bundle.json'))) == 2  # runtime, document callables
+record('typed deck collection composes one runtime with document-selected callables')
 (output/'lean-toolchain').write_text((ROOT/'lean-toolchain').read_text())
 command([str(ROOT/'.lake/build/bin/lean-run-slides-demo'), '--output', str(output/'native-only')],
         'native-only', cwd=output)
@@ -57,7 +57,7 @@ for prefix in ['root', 'nested/prefix/slides']:
     shutil.copytree(site, served/prefix, dirs_exist_ok=True)
 with serve_directory(served) as base:
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True, executable_path=shutil.which('google-chrome'))
+        browser = p.chromium.launch(headless=True, executable_path=chromium_executable(p))
         page = browser.new_page(viewport={'width': 1280, 'height': 900})
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))

@@ -62,6 +62,10 @@ export const MAX_NAT_DIGITS = 256;
 export const MAX_OUTPUT = 65536;
 export const MAX_UINT64 = (1n << 64n) - 1n;
 export const MAX_FRAMES = 128;
+// Exact UTF-16 length of `VersoLeanRun.Preview.document ""` (verified against
+// Lean in tests/preview-policy.py) so CSP shell boilerplate does not eat the
+// author's MAX_OUTPUT content budget across multi-frame sequences.
+export const PREVIEW_SHELL_BUDGET = 287;
 // VIR's compiler contract validates the types. The bridge only bounds the
 // structured value it transfers; it does not decode or render HTML itself.
 export const MAX_VALUE_NODES = 16384;
@@ -233,7 +237,16 @@ export function validateCanvasView(view) {
   }
   return view;
 }
-function validateValueBudget(value) {
+export function frameErrorText(frame) {
+  if (!frame || typeof frame !== "object" || typeof frame.label !== "string" ||
+      typeof frame.content !== "string" || !frame.error || typeof frame.error !== "object") {
+    throw new Error("Lean returned an invalid rendered frame");
+  }
+  if (frame.error.kind === "none") return "";
+  if (frame.error.kind === "some" && typeof frame.error.value === "string") return frame.error.value;
+  throw new Error("Lean returned an invalid frame error");
+}
+export function validateValueBudget(value, maxChars = MAX_OUTPUT) {
   const pending = [[value, 0]];
   let size = 0, nodes = 0;
   while (pending.length) {
@@ -249,7 +262,7 @@ function validateValueBudget(value) {
     } else if (value !== null && !["boolean", "number", "bigint"].includes(typeof value)) {
       throw new Error("Lean returned an invalid structured value");
     }
-    if (size > MAX_OUTPUT) throw new Error(`Result exceeds ${MAX_OUTPUT} UTF-16 code units`);
+    if (size > maxChars) throw new Error(`Result exceeds ${maxChars} UTF-16 code units`);
   }
 }
 export function formatPublishedResult(form, result) {
@@ -258,10 +271,22 @@ export function formatPublishedResult(form, result) {
   if (presentation.kind === "custom") throw new Error("Custom results must be normalized by their presenter");
   if (presentation.kind === "canvas") return validateCanvasView(result);
   if (!result || typeof result !== "object") throw new Error("Lean returned an invalid rendered result");
-  if (presentation.kind === "sequence" && (!Array.isArray(result.steps) || result.steps.length >= MAX_FRAMES)) {
-    throw new Error("Lean returned an invalid sequence presentation");
+  if (presentation.kind === "sequence") {
+    if (!Array.isArray(result.steps) || result.steps.length >= MAX_FRAMES) {
+      throw new Error("Lean returned an invalid sequence presentation");
+    }
+    const frameCount = result.steps.length + 1;
+    validateValueBudget(result, MAX_OUTPUT + frameCount * PREVIEW_SHELL_BUDGET);
+    frameErrorText(result.initial);
+    for (const step of result.steps) frameErrorText(step);
+    return result;
   }
-  validateValueBudget(result);
+  validateValueBudget(result, MAX_OUTPUT + PREVIEW_SHELL_BUDGET);
+  if (presentation.kind === "html") {
+    if (typeof result.srcdoc !== "string") throw new Error("Lean returned an invalid HTML preview");
+  } else if (presentation.kind === "automaton") {
+    frameErrorText(result);
+  }
   return result;
 }
 export function validateInput(shape, value) {
