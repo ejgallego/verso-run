@@ -25,7 +25,8 @@ lean_lib VersoLeanRunViews where
   leanOptions := #[⟨`doc.verso.module, true⟩]
   roots := #[]
   globs := #[.one `VersoLeanRun.Views, .one `VersoLeanRun.Frame,
-    .one `VersoLeanRun.Sequence, .one `VersoLeanRun.Automaton, .one `VersoLeanRun.Result]
+    .one `VersoLeanRun.Sequence, .one `VersoLeanRun.Automaton,
+    .one `VersoLeanRun.Canvas, .one `VersoLeanRun.Result]
 
 lean_lib VersoLeanRunAuthoring where
   srcDir := "src/authoring"

@@ -29,7 +29,7 @@ inductive InputKind where
 /-- Presentation is independent of the concrete input control. Plain text retains
 the input's scalar type; rendered results use their own transport contract. -/
 inductive PresentationKind where
-  | text | html | sequence | automaton
+  | text | html | sequence | automaton | canvas
   | custom (resultType : String)
   deriving BEq, Repr
 
@@ -81,6 +81,7 @@ instance : ToJson PresentationKind where
     | .html => .mkObj [("kind", .str "html")]
     | .sequence => .mkObj [("kind", .str "sequence")]
     | .automaton => .mkObj [("kind", .str "automaton")]
+    | .canvas => .mkObj [("kind", .str "canvas")]
     | .custom resultType => .mkObj [("kind", .str "custom"), ("resultType", .str resultType)]
 
 instance : FromJson PresentationKind where
@@ -99,6 +100,9 @@ instance : FromJson PresentationKind where
     | "automaton" =>
       unless fields.size == 1 do throw "Invalid Lean Run automaton presentation kind"
       return .automaton
+    | "canvas" =>
+      unless fields.size == 1 do throw "Invalid Lean Run canvas presentation kind"
+      return .canvas
     | "custom" =>
       unless fields.size == 2 do throw "Invalid Lean Run custom presentation kind"
       let resultType ← json.getObjValAs? String "resultType"
@@ -137,6 +141,8 @@ def FormKind.isHtml (form : FormKind) : Bool := form.presentation == .html
 def FormKind.isSequence (form : FormKind) : Bool := form.presentation == .sequence
 
 def FormKind.isAutomaton (form : FormKind) : Bool := form.presentation == .automaton
+
+def FormKind.isCanvas (form : FormKind) : Bool := form.presentation == .canvas
 
 def FormKind.customResult? (form : FormKind) : Option String :=
   match form.presentation with

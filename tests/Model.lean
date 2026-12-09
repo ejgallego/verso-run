@@ -8,7 +8,7 @@ open Lean VersoLeanRun
 #eval show IO Unit from do
   let mut wire := #[]
   for input in #[InputKind.string .line, .string .multiline, .nat, .bool, .uint64] do
-    for presentation in #[PresentationKind.text, .html, .sequence, .automaton] do
+    for presentation in #[PresentationKind.text, .html, .sequence, .automaton, .canvas] do
       let form : FormKind := { input, presentation }
       let decoded ← IO.ofExcept (fromJson? (toJson form) : Except String FormKind)
       unless decoded == form do throw <| IO.userError s!"form round-trip failed: {repr form}"
@@ -74,6 +74,10 @@ def live (input : String) : Lean.Vir.RuntimeM AutomatonSession :=
 def naturalLive (input : Nat) : Lean.Vir.RuntimeM AutomatonSession := live (toString input)
 def booleanLive (input : Bool) : Lean.Vir.RuntimeM AutomatonSession := live (toString input)
 def unsignedLive (input : UInt64) : Lean.Vir.RuntimeM AutomatonSession := live (toString input)
+def canvas (input : String) : CanvasView := CanvasView.ofCommands 64 64 #[.clear .white] input
+def naturalCanvas (input : Nat) : CanvasView := canvas (toString input)
+def booleanCanvas (input : Bool) : CanvasView := canvas (toString input)
+def unsignedCanvas (input : UInt64) : CanvasView := canvas (toString input)
 end ContractFixtures
 
 -- Every admitted input/presentation pair matches independent compiler classification.
@@ -98,7 +102,12 @@ run_cmd Lean.Elab.Command.liftTermElabM do
     (`ContractFixtures.live, ⟨.string .multiline, .automaton⟩),
     (`ContractFixtures.naturalLive, ⟨.nat, .automaton⟩),
     (`ContractFixtures.booleanLive, ⟨.bool, .automaton⟩),
-    (`ContractFixtures.unsignedLive, ⟨.uint64, .automaton⟩)]
+    (`ContractFixtures.unsignedLive, ⟨.uint64, .automaton⟩),
+    (`ContractFixtures.canvas, ⟨.string .line, .canvas⟩),
+    (`ContractFixtures.canvas, ⟨.string .multiline, .canvas⟩),
+    (`ContractFixtures.naturalCanvas, ⟨.nat, .canvas⟩),
+    (`ContractFixtures.booleanCanvas, ⟨.bool, .canvas⟩),
+    (`ContractFixtures.unsignedCanvas, ⟨.uint64, .canvas⟩)]
   for (name, form) in cases do
     let info ← Lean.getConstInfo name
     let .ok signature ← Vir.Interface.analyzeExportInterface info.type

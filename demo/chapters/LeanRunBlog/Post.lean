@@ -114,6 +114,21 @@ public def wordSteps (seed : UInt64) : SequenceView :=
     fun word => html%{<p>Exact word: {toString word}</p>}
 ```
 
+```leanRunAnchor gradientCanvas (module := LeanRunRendered.Examples) (entry := LeanRunRendered.Examples.gradientCanvas) (input := "128")
+public def gradientCanvas (size : Nat) : CanvasView :=
+  let side := UInt32.ofNat (min (max size 32) 256)
+  let half := side.toFloat / 2.0
+  CanvasView.fromPixelFn side side (fun x y =>
+    CanvasColor.rgb
+      (UInt8.ofNat (x.toNat * 255 / side.toNat))
+      (UInt8.ofNat (y.toNat * 255 / side.toNat))
+      180)
+    (commands := #[
+      .strokeRect 2 2 (side.toFloat - 4) (side.toFloat - 4) 2 CanvasColor.white,
+      .fillCircle half half (side.toFloat / 8.0) (CanvasColor.rgb 245 180 40)])
+    (caption := s!"{side}x{side} RGB gradient with vector overlay")
+```
+
 # Game of Life
 
 Edit a rectangular seed: `#` is a live cell and `.` is a dead cell. The seed is

@@ -1,6 +1,7 @@
 import { ExperimentHost } from "./host.js";
 import { siteBackend } from "./backend.js";
 import { AutomatonPlayer } from "./automaton.js";
+import { CanvasHost } from "./canvas.js";
 import { ViewHost } from "./presenter.js";
 import { ResultView } from "./result-view.js";
 import { validateInput, scalarKind } from "./contract.js";
@@ -83,6 +84,7 @@ export function enhance(element, backend = siteBackend) {
   const preview = element.querySelector(".lean-run-preview");
   const sequenceElement = element.querySelector(".lean-run-sequence");
   const automatonElement = element.querySelector(".lean-run-automaton");
+  const canvasElement = element.querySelector(".lean-run-canvas");
   const emit = (state, result = null) => element.dispatchEvent(new CustomEvent("lean-run-result", {
     bubbles: true, detail: { state, result },
   }));
@@ -164,6 +166,7 @@ export function enhance(element, backend = siteBackend) {
     emit("failed");
   };
   const view = resultElement ? new ResultView(resultElement, lifetime.signal, displayError) :
+    canvasElement ? new CanvasHost(canvasElement, displayError) :
     pane ? new ViewHost(pane, automatonElement ? "automaton" : sequenceElement ? "sequence" : "html", displayError, backend) : null;
   let viewControls = null;
   const clearResult = () => {

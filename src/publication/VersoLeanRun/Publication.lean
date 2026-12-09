@@ -147,6 +147,7 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
       ("worker-core.js", include_str "../../../web/worker-core.js"),
       ("worker.js", include_str "../../../web/worker.js"),
       ("contract.js", include_str "../../../web/contract.js"),
+      ("canvas.js", include_str "../../../web/canvas.js"),
       ("presenter.js", include_str "../../../web/presenter.js"),
       ("result.js", include_str "../../../web/result.js"),
       ("result-view.js", include_str "../../../web/result-view.js"),

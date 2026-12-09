@@ -88,6 +88,25 @@ with serve_directory(site) as base, sync_playwright() as p:
         assert steps.locator('.lean-run-sequence').is_hidden()
         assert steps.locator('[type=submit]').is_enabled()
         record(genre+': invalid typed input clears its old presentation before invoking')
+        canvas_block = form('gradientCanvas')
+        assert json.loads(canvas_block.get_attribute('data-experiment'))['form'] == {
+            'input': {'kind': 'nat'}, 'presentation': {'kind': 'canvas'}}
+        show(canvas_block, '64')
+        surface = canvas_block.locator('canvas.lean-run-canvas-surface')
+        assert surface.is_visible()
+        metrics = surface.evaluate("""c => {
+            const ctx = c.getContext('2d');
+            return {
+                w: c.width, h: c.height,
+                corner: Array.from(ctx.getImageData(0, 0, 1, 1).data),
+                center: Array.from(ctx.getImageData(c.width >> 1, c.height >> 1, 1, 1).data),
+            };
+        }""")
+        assert metrics['w'] == 64 and metrics['h'] == 64, metrics
+        assert metrics['corner'] == [0, 0, 180, 255], metrics
+        assert metrics['center'] == [245, 180, 40, 255], metrics
+        assert canvas_block.locator('.lean-run-canvas-caption').inner_text() == '64x64 RGB gradient with vector overlay'
+        record(genre+': Nat -> CanvasView transfers pixels zero-copy and draws 2D vector overlay')
     page.goto(base+'manual/html-multi/Typed-rendering/')
     page.wait_for_selector('.lean-run[data-enhanced]')
     replay = page.locator('.lean-run[data-experiment*="LeanRunRendered.Examples.wordCycle"]')
