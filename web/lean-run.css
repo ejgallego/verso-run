@@ -132,7 +132,9 @@
   background: var(--lean-run-hover);
 }
 
-.lean-run button[type="submit"]:not(:disabled):hover {
+/* Filled buttons keep white text, so their hover darkens the fill. */
+.lean-run button[type="submit"]:not(:disabled):hover,
+.lean-run button.lean-run-sequence-step[aria-pressed="true"]:not(:disabled):hover {
   background: var(--lean-run-accent-strong);
 }
 

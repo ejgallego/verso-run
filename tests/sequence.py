@@ -85,6 +85,9 @@ with serve_directory(served) as base:
                 count=len(page.workers)
                 for index in range(len(expected['frames'])): select(index,expected)
                 assert len(page.workers)==count, 'Selecting a state must not rerun the evaluator'
+                pressed=form().locator('[aria-pressed="true"]')
+                pressed.hover()
+                assert pressed.evaluate('e => getComputedStyle(e).backgroundColor') == 'rgb(30, 65, 91)', 'The hovered selected step keeps a dark fill under its white text'
                 form().locator('.lean-run-sequence-prev').click()
                 assert 'Step 5 of 6' in form().locator('.lean-run-sequence-position').text_content()
                 slider=form().locator('input[type=range]')
