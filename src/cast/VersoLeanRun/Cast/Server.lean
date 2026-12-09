@@ -29,86 +29,124 @@ structure ProgramReply where
   packageBase64 : String
   deriving RpcEncodable
 
-private def liftInvalid (result : Except String α) : Except RequestError α :=
-  result.mapError fun message => ⟨.invalidParams, message⟩
+private def liftInvalid (result : Except String α) : ExceptT RequestError IO α :=
+  ExceptT.mk <| pure (result.mapError fun message => ⟨.invalidParams, message⟩)
 
-private def liftInternal (result : Except String α) : Except RequestError α :=
-  result.mapError fun message => ⟨.internalError, message⟩
+private def liftInternal (result : Except String α) : ExceptT RequestError IO α :=
+  ExceptT.mk <| pure (result.mapError fun message => ⟨.internalError, message⟩)
+
+private def blockingHeadings : Array String := #[
+  "## Missing IR Declarations",
+  "## Missing Native Extern Registrations",
+  "## Unsupported Init Globals",
+  "## Package Diagnostics"
+]
+
+/-- Extract a concise one-line summary from `prepareWidgetPackage`'s report so
+blocking diagnostics do not dump multi-section Markdown into `.lean-run-output`. -/
+private def summarizePackageError (declaration error : String) : String :=
+  let trimmed := error.trimAscii.toString
+  if !trimmed.startsWith "# Generated IR Package Report" then
+    s!"Cannot prepare {declaration}: {trimmed}"
+  else
+    let lines := trimmed.splitOn "\n"
+    let rec findIssue (sectionName? : Option String) : List String → Option String
+      | [] => none
+      | line :: rest =>
+        if line.startsWith "## " then
+          let next := if blockingHeadings.contains line then some (line.drop 3).toString else none
+          findIssue next rest
+        else
+          match sectionName? with
+          | some sec =>
+            if line.startsWith "- " then some s!"{sec}: {(line.drop 2).toString}"
+            else findIssue sectionName? rest
+          | none => findIssue none rest
+    match findIssue none lines with
+    | some issue => s!"Cannot prepare {declaration}: {issue}"
+    | none => s!"Cannot prepare {declaration}: blocking VIR package diagnostics"
 
 /-- Pure-IO admission and package preparation for one Run entry in a captured `Page`.
 Factored out of the RPC handler so native tests can exercise every admission branch
 directly without launching an LSP server. -/
 def prepareProgram (page : Page) (document declaration : String)
     (onCheckpoint : IO (Except RequestError Unit) := pure (.ok ())) :
-    IO (Except RequestError ProgramReply) := do
-  let check : IO (Except RequestError Unit) := onCheckpoint
-  if page.hasErrors then
-    return .error ⟨.invalidParams, "The selected Manual page has errors"⟩
-  let entries ← match liftInvalid <| experiments Block.leanRun.decode? page.document with
-    | .ok entries => pure entries
-    | .error err => return .error err
-  let matching := entries.filter fun entry =>
-    entry.program == document && entry.declaration == declaration
-  let some entry := matching[0]?
-    | return .error ⟨.invalidParams, "The selected page has no such Run entry"⟩
-  for other in matching do
-    unless other.callable == entry.callable && other.form.sameContract entry.form do
-      return .error ⟨.invalidParams, s!"Conflicting Run placements for {entry.declaration} in {entry.program}"⟩
-  unless entry.form.presentation == .text do
-    return .error ⟨.invalidParams, "Only scalar Run examples are supported in the infoview preview yet"⟩
-  let expected ← match liftInvalid entry.form.expectedBuiltInExport with
-    | .ok expected => pure expected
-    | .error err => return .error err
-  let root ← match liftInvalid <| Vir.parseDottedName entry.callable with
-    | .ok root => pure root
-    | .error err => return .error err
-  unless (vir_export.getState page.env).contains root do
-    return .error ⟨.invalidParams, "The selected callable is not registered for Run execution"⟩
-  let some decl := page.env.find? root
-    | return .error ⟨.invalidParams, "The selected callable is unavailable"⟩
-  if let .error err := ← check then return .error err
-  let analyzed : Except String String ← do
-    let action : MetaM (Except String String) :=
-      withOptions (fun _ => page.options) do
-        match ← Vir.Interface.analyzeExportInterface decl.type with
-        | .ok signature => pure (.ok signature.toExpectedSignatureJson)
-        | .error error =>
-          let reason ← (← addMessageContext error.toMessageData).toString
-          pure (.error s!"Cannot prepare {entry.callable}: {reason}")
-    (action.run').toIO' { fileName := page.meta.uri, fileMap := .ofString "" } { env := page.env }
-  let rawSignature ← match liftInvalid analyzed with
-    | .ok raw => pure raw
-    | .error err => return .error err
-  let actual ← match liftInternal <| Lean.Json.parse rawSignature with
-    | .ok actual => pure actual
-    | .error err => return .error err
-  unless actual == expected do
-    return .error ⟨.invalidParams, "The selected callable no longer has the admitted Run signature"⟩
-  if let .error err := ← check then return .error err
-  let (_, package) ← match liftInternal (← prepareWidgetPackage page.meta.uri page.env root) with
-    | .ok pkg => pure pkg
-    | .error err => return .error err
-  if let .error err := ← check then return .error err
-  let bytes ← match liftInternal <| Vir.GeneratePackage.emitPackage package.closure package.manifest with
-    | .ok bytes => pure bytes
-    | .error err => return .error err
-  if let .error err := ← check then return .error err
-  let encoded := base64Encode bytes
-  if let .error err := ← check then return .error err
-  return .ok {
-    uri := page.meta.uri
-    version := page.meta.version
-    callable := entry.callable
-    expectedExport := expected
-    packageBase64 := encoded }
+    IO (Except RequestError ProgramReply) :=
+  (show ExceptT RequestError IO ProgramReply from do
+    let entries ← liftInvalid <| experiments Block.leanRun.decode? page.document
+    let matching := entries.filter fun entry =>
+      entry.program == document && entry.declaration == declaration
+    let some entry := matching[0]?
+      | throw ⟨.invalidParams, "The selected page has no such Run entry"⟩
+    for other in matching do
+      unless other.callable == entry.callable && other.form.sameContract entry.form do
+        throw ⟨.invalidParams, s!"Conflicting Run placements for {entry.declaration} in {entry.program}"⟩
+    unless entry.form.presentation == .text do
+      throw ⟨.invalidParams, "Only scalar Run examples are supported in the infoview preview yet"⟩
+    let expected ← liftInvalid entry.form.expectedBuiltInExport
+    let root ← liftInvalid <| Vir.parseDottedName entry.callable
+    unless (vir_export.getState page.env).contains root do
+      throw ⟨.invalidParams, "The selected callable is not registered for Run execution"⟩
+    let some decl := page.env.find? root
+      | throw ⟨.invalidParams, "The selected callable is unavailable"⟩
+    ExceptT.mk onCheckpoint
+    -- Match `Vir.Attributes.checkVirMarker`: a `module` file may still have an
+    -- open `public section` at EOF, so disable exporting while analyzing `decl`.
+    let analyzed : Except String String ← liftM (m := IO) do
+      let action : MetaM (Except String String) :=
+        withOptions (fun _ => page.options) do
+          match ← Vir.Interface.analyzeExportInterface decl.type with
+          | .ok signature => pure (.ok signature.toExpectedSignatureJson)
+          | .error error =>
+            let reason ← (← addMessageContext error.toMessageData).toString
+            pure (.error s!"Cannot prepare {entry.callable}: {reason}")
+      (action.run').toIO'
+        { fileName := page.meta.uri, fileMap := .ofString "" }
+        { env := page.env.setExporting false }
+    let rawSignature ← liftInvalid analyzed
+    let actual ← liftInternal <| Lean.Json.parse rawSignature
+    unless actual == expected do
+      throw ⟨.invalidParams, "The selected callable no longer has the admitted Run signature"⟩
+    ExceptT.mk onCheckpoint
+    let (_, package) ←
+      match ← liftM (m := IO) (prepareWidgetPackage page.meta.uri page.env root) with
+      | .ok pkg => pure pkg
+      | .error err => throw ⟨.invalidParams, summarizePackageError entry.declaration err⟩
+    -- Match Lean's `#eval` execution boundary (`DeclInfo.sorryDep?`): reject
+    -- compiled IR closures that depend on `sorry` or an elaboration error while
+    -- allowing proof-erased `Prop` `sorry` (consistent with batch `verso-run`).
+    if let some dep := package.closure.decls.findSome? fun loaded =>
+        match loaded.decl with
+        | .fdecl _ _ _ _ info => info.sorryDep?
+        | .extern .. => none then
+      let detail :=
+        if dep == root || dep.toString == entry.declaration then
+          "its implementation contains sorry or an elaboration error"
+        else
+          s!"its implementation depends on sorry or an elaboration error in {dep}"
+      throw ⟨.invalidParams, s!"Cannot run {entry.declaration}: {detail}"⟩
+    ExceptT.mk onCheckpoint
+    let bytes ← liftInternal <| Vir.GeneratePackage.emitPackage package.closure package.manifest
+    ExceptT.mk onCheckpoint
+    let encoded := base64Encode bytes
+    ExceptT.mk onCheckpoint
+    return {
+      uri := page.meta.uri
+      version := page.meta.version
+      callable := entry.callable
+      expectedExport := expected
+      packageBase64 := encoded }).run
 
-/-- Resolve an admitted scalar Run entry in the exact captured page. The browser
-never selects an arbitrary compiler root or supplies the expected signature. -/
+/-- Resolve an admitted scalar Run entry in the exact captured page. Admission is
+per-entry: unrelated diagnostics elsewhere in the page do not block a sound
+declaration, while entries whose compiled IR closure has missing IR/externs or
+`sorryDep?` are rejected. The browser never selects an arbitrary compiler root
+or supplies the expected signature. -/
 @[server_rpc_method]
 def program (params : ProgramParams) : RequestM (RequestTask ProgramReply) :=
   RequestM.asTask do
     let page := params.snapshotRef.val
-    requireErrorFree page
+    requireMatchingVersion page
     let ctx ← read
     let check : IO (Except RequestError Unit) :=
       EIO.toBaseIO ((requireMatchingVersion page).run ctx)

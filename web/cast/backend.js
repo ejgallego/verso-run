@@ -15,14 +15,14 @@ export function decodeBase64(value) {
 
 // This backend retains the displayed snapshot, never a global latest reference.
 export function editorBackend(page, runtime, createWorker) {
-  const current = () => !!page.signal && !page.signal.aborted && !page.hasErrors;
+  const current = () => !!page.signal && !page.signal.aborted;
   return {
     async acquireCall(description, signal) {
       if (signal?.aborted) throw signal.reason;
       if (presentationKind(description.form) !== "text") {
         throw new Error(SCALAR_ONLY_MESSAGE);
       }
-      if (!current()) throw new Error("Wait for an error-free current page before running this example");
+      if (!current()) throw new Error("Wait for a current checked page before running this example");
       const signals = [signal, page.signal].filter(Boolean);
       const joined = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
       const work = (async () => {

@@ -34,9 +34,10 @@ shell.
 3. **Placement RAII (`web/cast/widget.js`)**: `RunPlacement` splits DOM
    initialization (`[description, controlsHtml]`) from execution binding so
    edits elsewhere in the file preserve reader-typed inputs. When the displayed
-   page matches the active selection and has no Lean errors, `RunPlacement`
-   attaches `enhance(element, editorBackend(...))` inside a `Scope(page.signal)`
-   from `web/lifetime.js`. Aborting `page.signal` or unmounting disposes the
+   page matches the active selection, `RunPlacement` attaches
+   `enhance(element, editorBackend(...))` inside a `Scope(page.signal)` from
+   `web/lifetime.js`, while `PageAtUri` surfaces a subtle header notice if
+   `reply.hasErrors` is true. Aborting `page.signal` or unmounting disposes the
    placement and terminates its worker synchronously.
 4. **Shared host/backend boundary (`web/host.js`, `web/backend.js`)**: Both
    published sites (`siteBackend`) and the infoview (`editorBackend`) implement
@@ -46,11 +47,13 @@ shell.
    `Lean.Vir.Infoview.readAsset` Wasm bytes per RPC session with ref-counted
    cancellation.
 5. **Server admission (`src/cast/VersoLeanRun/Cast/Server.lean`)**: The
-   `VersoLeanRun.Cast.Server.program` RPC requires an error-free, version-matched
-   `Page` snapshot, rejects conflicting duplicate bindings and non-scalar
-   presentations up front, verifies the declaration's analyzed VIR signature
-   against `FormKind.expectedBuiltInExport`, checks cancellation around compiler
-   phases, and emits the closure package bytes. The browser never selects an
+   `VersoLeanRun.Cast.Server.program` RPC enforces per-entry soundness on a
+   version-matched `Page` snapshot (matching Lean's `#eval` boundary):
+   unrelated errors elsewhere in the file do not block unaffected Run blocks,
+   while entries with conflicting duplicate bindings, non-scalar presentations,
+   mismatched signatures, missing IR/externs, or compiled IR `sorryDep?` fail
+   with `.invalidParams` when run. Proof-erased `Prop` `sorry` remains allowed,
+   consistent with `#eval` and batch `verso-run`. The browser never selects an
    arbitrary compiler root or supplies the expected signature.
 
 ## Current scope and follow-ups

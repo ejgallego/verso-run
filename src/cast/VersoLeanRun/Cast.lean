@@ -52,8 +52,7 @@ private def create (placement math : FunctionComponent Props) :
             let provenance ← js%{
               "session" := page.session, "signal" := page.signal, "snapshotRef" := page.snapshotRef,
               "uri" := (← JsValue.ofString page.uri),
-              "version" := (← JsValue.ofFloat page.version.toFloat),
-              "hasErrors" := (← JsValue.ofBool page.hasErrors) }
+              "version" := (← JsValue.ofFloat page.version.toFloat) }
             let input ← js%{
               "page" := provenance,
               "matchesSelection" := (← JsValue.ofBool matchesSelection),

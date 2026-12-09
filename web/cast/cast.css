@@ -1,6 +1,10 @@
-/* Scoped styles for scalar Run controls inside VS Code's Lean infoview.
-   Uses VS Code theme variables with light-dark() fallbacks and never styles
-   code blocks outside .lean-run. */
+/* Scoped styles for scalar Run controls and preview error status inside VS Code's
+   Lean infoview. Uses VS Code theme variables with light-dark() fallbacks and
+   never styles code blocks outside .lean-run. */
+[data-cast-page-errors="true"] [data-cast-preview-shell] [role="status"] {
+  color: var(--vscode-editorWarning-foreground, light-dark(#8a5300, #d29922));
+}
+
 .lean-run-source {
   margin: 0;
   padding: .75rem 1rem;
