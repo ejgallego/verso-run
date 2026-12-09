@@ -65,6 +65,7 @@ window.checkPlacement = async () => {
     wrongSignature: false,
     corruptWasm: false,
     badAssetReply: false,
+    sorryDeclarations: new Set(),
     holdNextProgram: false,
     heldProgram: null,
     readAssetCalls: 0,
@@ -98,6 +99,12 @@ window.checkPlacement = async () => {
       if (method === "VersoLeanRun.Cast.Server.program") {
         fixture.programCalls++;
         check(params.snapshotRef === fixture.reference, "program RPC retains exact captured snapshotRef");
+        if (fixture.sorryDeclarations.has(params.declaration)) {
+          return Promise.reject({
+            code: -32602,
+            message: `Cannot run ${params.declaration}: it depends on sorry or an elaboration error`,
+          });
+        }
         const contract = contracts.find(row => row.description.declaration === params.declaration);
         check(contract, `known contract for ${params.declaration}`);
         const expectedExport = fixture.wrongSignature
@@ -290,22 +297,54 @@ window.checkPlacement = async () => {
     await runAndExpect(1, "42");
     checks.push("didClose stays retired across cursor movement and didOpen cleanly revives");
 
-    // Whole-page hasErrors clears stale dataset.state and output while explaining refusal.
+    // Per-entry soundness: page-level hasErrors shows a subtle header notice while
+    // unaffected sound Run blocks stay runnable and broken/sorry entries fail cleanly.
+    // Also verify PR #25 stale marking works inside Cast and clears on page edits.
     await runAndExpect(0, "Hello, Linus!");
-    check(slots()[0].dataset.state === "success" && slots()[0].querySelector(".lean-run-output").textContent === "Hello, Linus!",
-      "precondition: slot 0 has visible success output");
+    const slot0Input = slots()[0].querySelector("input");
+    slot0Input.value = "Linus edited";
+    slot0Input.dispatchEvent(new Event("input", { bubbles: true }));
+    check(slots()[0].hasAttribute("data-stale"),
+      "editing input after Run marks Cast output stale");
+    check(slots()[0].querySelector(".lean-run-status").textContent === "Edited — Run to update",
+      "stale Cast placement reports Edited status");
+    slot0Input.value = "Linus";
+    slot0Input.dispatchEvent(new Event("input", { bubbles: true }));
+    check(!slots()[0].hasAttribute("data-stale"),
+      "restoring input clears stale marker");
+    slot0Input.value = "Linus edited";
+    slot0Input.dispatchEvent(new Event("input", { bubbles: true }));
+    check(slots()[0].hasAttribute("data-stale"), "precondition: slot 0 is stale before page edit");
+    fixture.sorryDeclarations.add("greet");
     await editAndFinish({ hasErrors: true });
-    check(slots().every(slot => slot.querySelector('[type="submit"]').disabled),
-      "hasErrors disables all Run controls");
-    check(slots().every(slot => slot.dataset.state === "disabled"),
-      "hasErrors resets dataset.state to disabled (never green success)");
-    check(slots()[0].querySelector(".lean-run-output").textContent === "",
-      "hasErrors clears stale output");
-    check(slots().every(slot => slot.querySelector(".lean-run-status").textContent ===
-      "Fix Lean errors in this page before running."), "hasErrors explains why controls are disabled");
+    check(!slots()[0].hasAttribute("data-stale"),
+      "page rebind clears stale marker cleanly");
+    const container = document.querySelector("[data-cast-preview-current]");
+    const headerStatus = document.querySelector('[data-cast-preview-shell] [role="status"]');
+    check(container.getAttribute("data-cast-page-errors") === "true",
+      "page with errors sets data-cast-page-errors on the preview section");
+    check(headerStatus.textContent === "Page has Lean errors",
+      `preview header shows concise error notice, got '${headerStatus.textContent}'`);
+    check(/unaffected Run blocks stay runnable/.test(headerStatus.getAttribute("title") || ""),
+      "preview header tooltip explains unaffected Run blocks stay runnable");
+    check(slots().every(slot => !slot.querySelector('[type="submit"]').disabled),
+      "hasErrors keeps Run controls enabled for per-entry admission");
+    await runAndExpect(1, "42");
+    const workersBeforeBroken = workers.length;
+    submit(0);
+    await until(() => slots()[0].dataset.state === "failed");
+    check(/sorry or an elaboration error/.test(slots()[0].querySelector(".lean-run-output").textContent),
+      "broken/sorry entry reports clear per-entry refusal");
+    check(workers.length === workersBeforeBroken, "refused sorry entry spawns no worker");
+    fixture.sorryDeclarations.clear();
     await editAndFinish({ hasErrors: false });
-    await until(() => slots().every(slot => !slot.querySelector('[type="submit"]').disabled));
-    checks.push("whole-page error refusal clears stale state/output, explains disabled controls, and recovers");
+    check(container.getAttribute("data-cast-page-errors") === null,
+      "clearing page errors removes data-cast-page-errors");
+    check(headerStatus.textContent === "",
+      "clearing page errors clears header notice");
+    slot0Input.value = "Linus";
+    await runAndExpect(0, "Hello, Linus!");
+    checks.push("per-entry soundness keeps sound blocks runnable alongside page errors, refuses sorry entries, and handles stale state cleanly");
 
     // Non-scalar presentation is disabled up front; collapsed := true renders <details>.
     const variantDoc = documentJson

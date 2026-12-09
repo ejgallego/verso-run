@@ -36,6 +36,9 @@ function PageAtUri({ uri, decode, view }) {
   const editor = React.useContext(EditorContext);
   const owner = React.useRef(null);
   const versionRef = React.useRef(undefined);
+  // `verso-cast/preview`'s `usePage` validates `reply.hasErrors` without exposing
+  // it on `state.lastGood`; cache it per selection signal until `verso-cast` does.
+  const hasErrorsBySelection = React.useRef(new WeakMap());
   const [processing, setProcessing] = React.useState(false);
   const [version, setVersion] = React.useState(undefined);
   const [refresh, setRefresh] = React.useState(0);
@@ -126,12 +129,28 @@ function PageAtUri({ uri, decode, view }) {
     return () => { controller.abort(); owner.current = null; };
   }, [session, uri, version, processing, closed, serverStopped, refresh]);
 
-  const state = usePage(selection, decode);
+  const trackingDecode = React.useCallback((rpcSession, signal, reply) => {
+    hasErrorsBySelection.current.set(signal, Boolean(reply.hasErrors));
+    return decode(rpcSession, signal, reply);
+  }, [decode]);
+
+  const state = usePage(selection, trackingDecode);
+  const pageHasErrors = Boolean(
+    state.matchesSelection &&
+    state.lastGood?.selection?.signal &&
+    hasErrorsBySelection.current.get(state.lastGood.selection.signal));
   const message = state.status.kind === "loading" ? "Loading page…" :
     state.status.kind === "error" ? state.status.message :
-    state.status.kind === "idle" ? "Waiting for a page…" : "";
+    state.status.kind === "idle" ? "Waiting for a page…" :
+    pageHasErrors ? "Page has Lean errors" : "";
+  const messageTitle = pageHasErrors && state.status.kind === "ready"
+    ? "Page has Lean errors — unaffected Run blocks stay runnable."
+    : message;
 
-  return React.createElement("section", { "data-cast-preview-current": state.matchesSelection },
+  return React.createElement("section", {
+    "data-cast-preview-current": state.matchesSelection,
+    "data-cast-page-errors": pageHasErrors ? "true" : undefined,
+  },
     React.createElement("header", { "data-cast-preview-shell": true, style: headerStyle },
       React.createElement("label", { style: { whiteSpace: "nowrap" } },
         React.createElement("input", {
@@ -141,7 +160,7 @@ function PageAtUri({ uri, decode, view }) {
         }),
         " Debug",
       ),
-      React.createElement("p", { role: "status", title: message, style: statusStyle }, message)),
+      React.createElement("p", { role: "status", title: messageTitle, style: statusStyle }, message)),
     debug && React.createElement("aside", { "data-cast-debug": true },
       "Whole checked page · raw document · no website traversal"),
     renderPage({ view }, state, { debug }));

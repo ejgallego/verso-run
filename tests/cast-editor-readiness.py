@@ -99,24 +99,26 @@ with sync_playwright() as playwright:
             checks.append('initial real worker call')
             edited = True
             rename_definition('greet', 'missingGreet')
-            frame.wait_for_function('''() => {
-              const es = [...document.querySelectorAll('[data-lean-run-context=infoview]')];
-              return es.length > 0 && es.every(e => e.querySelector('[type=submit]').disabled);
-            }''', timeout=60000)
             messages = frame.locator('summary').filter(has_text='All Messages').last
             if messages.locator('..').get_attribute('open') is None:
                 messages.click()
             diagnostic = messages.locator('..').get_by_text(re.compile(r'Unknown constant\s+`?greet`?'))
             diagnostic.first.wait_for(timeout=60000)
             result['diagnostic'] = diagnostic.first.inner_text()
-            frame.wait_for_function("document.querySelector('[data-cast-preview-current=\"true\"]')", timeout=60000)
-            result['blockedStatuses'] = slots.locator('.lean-run-status').all_text_contents()
-            page.screenshot(path=str(args.output / 'blocked.png'))
-            assert result['blockedStatuses'] and all(
-                status == 'Fix Lean errors in this page before running.'
-                for status in result['blockedStatuses']
-            ), result['blockedStatuses']
-            checks.append('actual missing-entry diagnostic blocks every visible placement with an explanation')
+            frame.wait_for_function(
+                "document.querySelector('[data-cast-preview-current=\"true\"][data-cast-page-errors=\"true\"]')",
+                timeout=60000,
+            )
+            header = frame.locator('[data-cast-preview-shell] [role="status"]')
+            result['headerStatus'] = header.inner_text()
+            result['headerTitle'] = header.get_attribute('title')
+            assert result['headerStatus'] == 'Page has Lean errors', result['headerStatus']
+            assert 'unaffected Run blocks stay runnable' in (result['headerTitle'] or ''), result['headerTitle']
+            double_slot = frame.locator('[data-lean-run-context=infoview][data-experiment*="LeanRunInfoview.double"]')
+            double_slot.locator('[type=submit]').click()
+            double_slot.locator('.lean-run-output').filter(has_text='42').wait_for(timeout=45000)
+            page.screenshot(path=str(args.output / 'per-entry-error.png'))
+            checks.append('actual missing-entry diagnostic flags the page header while unaffected Run blocks still execute')
         finally:
             if edited:
                 go_to(14)

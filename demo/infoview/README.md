@@ -3,8 +3,8 @@
 This optional demo renders Manual prose, math, highlighted inline and anchored
 Lean code, and scalar Run controls inside the Lean infoview. Each Run placement
 owns an independent browser worker. Editing the file stops running workers
-synchronously; once Lean finishes checking an error-free page, choose **Run**
-to execute the updated code.
+synchronously; once Lean finishes checking the page, choose **Run** to execute
+any sound block.
 
 Inline and display math use Cast's `verso-cast/katex` component with KaTeX and
 `woff2` fonts bundled from Verso's pinned assets, so no remote font server is
@@ -34,8 +34,10 @@ Open the Lean infoview after checking completes:
 - Edit a function body without rebuilding any site: active workers stop
   immediately, reader-typed inputs are preserved when block markup is unchanged,
   and the next **Run** executes the new definition.
-- Any Lean error on the page disables Run controls with *"Fix Lean errors in
-  this page before running."*
+- Admission is per entry (matching `#eval`): if another part of the file has a
+  Lean error, the preview header notes the page error while unaffected Run
+  blocks stay runnable. Entries whose compiled implementation contains `sorry`,
+  missing IR, or an elaboration error fail cleanly when run.
 
 After rebuilding preview dependencies while an editor is open, run **Restart
 File** in the infoview to reload imports without losing unsaved edits.

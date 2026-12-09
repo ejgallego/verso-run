@@ -16,8 +16,23 @@ public meta import CastMathDoc
 public meta import VersoLeanRun.Cast.Server
 public meta import Vir.Infoview.Package
 public meta import Lean.Elab.Command
+public import Vir.Attributes
 
 open Lean Lean.Elab.Command Lean.Vir.Infoview Verso Genre Manual VersoLeanRun
+
+@[vir_export]
+public def proofErasedSorryEntry (x : String) : String :=
+  have _ : True := sorry
+  x
+
+private def computationalSorryHelper (x : String) : String :=
+  if x.isEmpty then sorry else x
+
+public def computationalSorryEntry (x : String) : String :=
+  computationalSorryHelper x
+
+@[implemented_by computationalSorryHelper]
+public def implSorryEntry (x : String) : String := x
 
 private partial def externalBlocks (node : Verso.Doc.Block Verso.Genre.Manual) :
     Array Verso.Genre.Manual.Block :=
@@ -106,10 +121,60 @@ run_cmd do
   match ← liftIO <| VersoLeanRun.Cast.Server.prepareProgram pairPage "CastEditorFixture" "greet" with
   | .error err => throwError "Single-line + multiline String placements were wrongly rejected: {err.message}"
   | .ok _ => pure ()
-  -- 3. Whole-page errors rejected.
-  expectAdmissionError "hasErrors"
-    (← liftIO <| VersoLeanRun.Cast.Server.prepareProgram { basePage with hasErrors := true } "CastEditorFixture" "greet")
-    .invalidParams "has errors"
+  -- 3a. Per-entry soundness: real elaboration error in a sibling command sets
+  -- `hasErrors := true` without blocking a sound entry in the same environment.
+  let savedMessages := (← get).messages
+  modify fun s => { s with messages := {} }
+  let brokenStx ← match Lean.Parser.runParserCategory (← getEnv) `command
+      "public def brokenSibling (x : String) : String := 123" with
+    | .ok stx => pure stx
+    | .error err => throwError "Failed to parse brokenSibling test command: {err}"
+  elabCommand brokenStx
+  let brokenMessages := (← get).messages
+  let envAfterError ← getEnv
+  modify fun s => { s with messages := savedMessages }
+  let realHasErrors := brokenMessages.hasErrors
+  unless realHasErrors do
+    throwError "Expected brokenSibling elaboration to record a real Lean error"
+  let errorPage := { basePage with env := envAfterError, hasErrors := realHasErrors }
+  match ← liftIO <| VersoLeanRun.Cast.Server.prepareProgram errorPage "CastEditorFixture" "greet" with
+  | .error err => throwError "Sound entry on a page with a real sibling error was wrongly rejected: {err.message}"
+  | .ok reply =>
+    unless reply.callable == "greet" && !reply.packageBase64.isEmpty do
+      throwError "Sound entry on a page with a real sibling error returned malformed reply"
+  -- 3b. Proof-erased `Prop` `sorry` is allowed (matches `#eval` and batch `verso-run`).
+  let proofErased := { greetEntry with declaration := "proofErasedSorryEntry", callable := "proofErasedSorryEntry" }
+  match ← liftIO <| VersoLeanRun.Cast.Server.prepareProgram
+      { basePage with document := mkDocWith #[mkRunBlock proofErased] }
+      "CastEditorFixture" "proofErasedSorryEntry" with
+  | .error err => throwError "Proof-erased sorry entry was wrongly rejected: {err.message}"
+  | .ok reply =>
+    unless reply.callable == "proofErasedSorryEntry" && !reply.packageBase64.isEmpty do
+      throwError "Proof-erased sorry entry returned malformed reply"
+  -- 3c. Broken sibling / computational `sorry` (registered into `vir_export` to reach
+  -- `prepareWidgetPackage` / `sorryDep?`) is rejected cleanly with `.invalidParams`
+  -- and a concise one-line message (never raw multi-section Markdown).
+  let envWithMarkedBroken :=
+    #[`brokenSibling, `computationalSorryEntry, `implSorryEntry].foldl
+      (fun env name => vir_export.modifyState env fun s => s.push name)
+      envAfterError
+  for (label, declName, needle) in #[
+      ("brokenSibling", "brokenSibling", "Missing IR Declarations: `sorryAx`"),
+      ("computationalSorryEntry", "computationalSorryEntry", "Missing IR Declarations: `sorryAx`"),
+      ("implSorryEntry", "implSorryEntry", "Missing IR Declarations: `implSorryEntry`")] do
+    let badEntry := { greetEntry with declaration := declName, callable := declName }
+    let res ← liftIO <| VersoLeanRun.Cast.Server.prepareProgram
+      { errorPage with env := envWithMarkedBroken, document := mkDocWith #[mkRunBlock badEntry] }
+      "CastEditorFixture" declName
+    match res with
+    | .ok _ => throwError "Expected per-entry refusal for {label}, but prepareProgram succeeded"
+    | .error err =>
+      unless err.code == .invalidParams do
+        throwError "Expected invalidParams for {label}, got {toJson err.code}: {err.message}"
+      unless (err.message.splitOn "\n").length == 1 do
+        throwError "Expected concise one-line refusal for {label}, got multi-line: {err.message}"
+      unless (err.message.splitOn needle).length > 1 do
+        throwError "Unexpected refusal message for {label}: expected '{needle}' in '{err.message}'"
   -- 4. Missing entry rejected.
   expectAdmissionError "missing entry"
     (← liftIO <| VersoLeanRun.Cast.Server.prepareProgram basePage "CastEditorFixture" "noSuchDecl")
@@ -153,7 +218,7 @@ run_cmd do
     (← liftIO <| VersoLeanRun.Cast.Server.prepareProgram basePage "CastEditorFixture" "greet"
       (onCheckpoint := pure (.error Lean.Server.RequestError.fileChanged)))
     .contentModified "File changed"
-  logInfo m!"PASS VersoLeanRun.Cast.Server.prepareProgram admission suite (9 branches)"
+  logInfo m!"PASS VersoLeanRun.Cast.Server.prepareProgram admission suite (13 branches)"
 
 #eval show IO Unit from do
   IO.FS.createDirAll "_out/cast-placement"

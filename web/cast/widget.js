@@ -67,6 +67,7 @@ export function RunPlacement({ page, matchesSelection, description, controlsHtml
       delete element.dataset.state;
       delete element.dataset.enhanced;
       delete element.dataset.instance;
+      element.removeAttribute("data-stale");
     };
   }, [description, controlsHtml]);
 
@@ -74,6 +75,7 @@ export function RunPlacement({ page, matchesSelection, description, controlsHtml
     const element = slot.current;
     const disable = reason => {
       element.dataset.state = "disabled";
+      element.removeAttribute("data-stale");
       for (const button of element.querySelectorAll("button")) button.disabled = true;
       const status = element.querySelector(".lean-run-status");
       if (status) status.textContent = reason;
@@ -89,16 +91,13 @@ export function RunPlacement({ page, matchesSelection, description, controlsHtml
       disable("Infoview runtime manifest is missing; run setup-cast-demo.py and restart Lean.");
       return;
     }
-    const unavailableMessage = () =>
-      matchesSelection && page.hasErrors && page.signal && !page.signal.aborted
-        ? "Fix Lean errors in this page before running."
-        : "Waiting for a current checked page…";
-    if (!matchesSelection || !page.signal || page.signal.aborted || page.hasErrors) {
-      disable(unavailableMessage());
+    const unavailableMessage = "Waiting for a current checked page…";
+    if (!matchesSelection || !page.signal || page.signal.aborted) {
+      disable(unavailableMessage);
       return;
     }
     const scope = new Scope(page.signal);
-    scope.add(() => disable(unavailableMessage()));
+    scope.add(() => disable(unavailableMessage));
     try {
       const backend = editorBackend(page, runtime, createRunWorker);
       const owner = enhance(element, backend);
@@ -108,7 +107,7 @@ export function RunPlacement({ page, matchesSelection, description, controlsHtml
       throw error;
     }
     return () => scope.close();
-  }, [runtime, matchesSelection, page.signal, page.session, page.snapshotRef, page.hasErrors,
+  }, [runtime, matchesSelection, page.signal, page.session, page.snapshotRef,
     page.uri, page.version, description, controlsHtml]);
 
   return React.createElement("div", {
