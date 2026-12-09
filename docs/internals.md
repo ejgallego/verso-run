@@ -10,15 +10,13 @@ module.
 
 | Library | Source directory | Owned modules |
 | --- | --- | --- |
-| `VersoLeanRunViews` | `src/views/` | `Views`, `Frame`, `Sequence`, `Automaton`, `Result` |
-| `VersoLeanRunAuthoring` | `src/authoring/` | `Model`, `Callable`, `Anchored`, `Inline`, `Render`, `Collect`, `Contract` |
+| `VersoLeanRunViews` | `src/views/` | `Views`, `Frame`, `Sequence`, `Automaton`, `Canvas`, `Result` |
+| `VersoLeanRunAuthoring` | `src/authoring/` | `Model`, `Callable`, `Anchored`, `Inline`, `Render`, `Collect`, `Contract`, `Preview` |
 | `VersoLeanRun` | `src/manual/` | Manual facade and `Manual` |
 | `VersoLeanRunPublish` | `src/publication/` | `Publish`, `Publication`, `ResultPresenter` |
 | `VersoLeanRunBlog` | `src/blog/` | `Blog`, `Blog.Publish` |
 | `VersoLeanRunSlides` | `src/slides/` | `Slides`, `Slides.Publish` |
 | `VersoLeanRunCast` | `src/cast/` | `Cast`, `Cast.Server` (optional infoview preview) |
-| `VersoLeanRunPresenter` | `src/presenter/` | `VersoLeanRunPresenter`, `Preview` |
-| `VersoLeanRunPresenterResources` | `src/presenter-resources/` | Native presenter resource carrier |
 
 Each library's `srcDir` is disjoint. Module paths within these directories retain
 their public Lean names, so moving files does not change imports. Explicit module
@@ -27,18 +25,17 @@ roots would also claim modules in other libraries. `lake run check-library-owner
 checks that every source is registered to the library whose directory contains it.
 
 The views library needs no browser assets and imports no Verso, VIR compiler or
-DOM binding modules. The presenter depends on view types and VIR's browser APIs;
-authoring depends on views and the native compiler APIs. Native publication imports
-the presenter carrier. That carrier classifies the prepared program in an
-elaboration-time environment and embeds its resources, keeping the DOM
-implementation out of ordinary native imports.
+DOM binding modules. `VersoLeanRun.Preview` imports only `VersoLeanRun.Views`
+and owns HTML serialization and the sandbox CSP document shell inside the worker.
+Authoring depends on views, preview, and the native compiler APIs.
 
-View models and the compiled presenter use stdlib `Lean.Html` and import no
-Verso modules. HTML syntax and rendering come from `Lean.Data.Html`. VIR's DOM
-bindings still import host validation through `Vir.Host`, including VIR classifier
-modules; those upstream imports remain intact. This separation describes source
-ownership and import dependencies; its effect on build time has not been measured.
-VIR packages executable declarations together with their reachable IR dependencies.
+View models and `Preview` use stdlib `Lean.Html` and import no Verso modules.
+HTML syntax and rendering come from `Lean.Data.Html`. Built-in views (`text`,
+`html`, `sequence`, `automaton`, `canvas`) do not ship a separate main-thread
+Wasm presenter; thin native browser modules (`web/presenter.js`, `web/canvas.js`)
+own DOM controls, sandboxed iframe mounting, canvas drawing, paint backpressure,
+and RAII cleanup across published sites and the Lean infoview. VIR packages
+executable declarations together with their reachable IR dependencies.
 
 `tests/client.py` checks source-directory ownership and import phases, then runs a
 plain Lean producer through native and dedicated-worker execution without a
@@ -285,55 +282,51 @@ views require an initial record, making their nonempty invariant structural.
 `Sequence.iterate` traces a pure `α → α` automaton for an explicit transition count;
 `SequenceView.error` reports an input failure without inventing a model state.
 Entry elaboration reduces the result type to recognize aliases before choosing
-the presentation and independently classifies its actual export signature. Publication adds the separate presenter program and its
-compiler-derived DOM contracts whenever rendered views are present. The
-presenter carrier retains its complete `ResourceSet`; `combineResources` checks
-its runtime identity against the supplied set before publication. Its manifest
-is resolved by module identity rather than inventory position.
+the presentation and independently classifies its actual export signature.
 
-The native generator embeds the presenter resource pack without statically
-importing its browser-only definitions. The carrier loads the prepared module's
-compiled environment to classify the actual `mount`, `mountHtml`,
-`stageAutomaton`, and `commitAutomaton` declaration types. It does not infer a contract from the executable manifest or elaborate another source
-frontend. This keeps JS externs out of native C compilation.
+### Built-in view presenters
 
-`VersoLeanRunPresenter` uses VIR's existing DOM/event/RuntimeRef APIs. It owns
-Html preview documents, selection, scrubbing, frame display and exact listener identities. Its cleanup
-callback removes listeners before the JavaScript lifetime bridge disposes the
-runtime. The bridge handles asynchronous acquisition, generation checks, Stop
-and failure/retry. Computation stays in the dedicated worker; the presenter runs
-in the browser context and receives rendered frame data, not worker DOM handles.
-State frames retain the restrictive Html sandbox. Genre adapters reuse their
-existing placement and navigation lifecycle.
+Document-owned adapters wrap `Lean.Html`, `SequenceView`, and `AutomatonView`
+entries with `VersoLeanRun.Preview.renderHtml`, `renderSequence`, and
+`renderAutomaton`. Lean owns HTML escaping (`Lean.Html.render`) and the sandbox
+CSP shell (`VersoLeanRun.Preview.document`) inside the dedicated worker; `CanvasView`
+transfers pixel buffers zero-copy (`Uint8Array`) and 2D drawing commands directly.
+
+On the browser side, thin native JS presenters (`web/presenter.js` for `html`,
+`sequence`, and `automaton`; `web/canvas.js` for `canvas`) own DOM controls,
+sandboxed iframe mounting, canvas rendering, double-buffered paint backpressure,
+and RAII cleanup (`AbortController` listener scopes). Because built-in views need
+no separate main-thread Wasm presenter bundle or presenter RPC, Manual, Blog,
+Slides, and the Cast infoview share the exact same built-in view pipeline.
 
 ### On-demand automata
 
 `Automaton α` retains the pure initial/transition interface. `Automaton.view`
 returns a start action, `RuntimeM AutomatonSession` (also called `AutomatonView`).
 Executing it in the worker allocates an independent `RuntimeRef (α × Nat)` and
-returns the initial frame plus a zero-argument advance callback. Publication
+returns the initial frame plus a zero-argument advance callback, wrapped by
+`Preview.renderAutomaton` into `Preview.RenderedAutomatonView`. Publication
 independently classifies that exact nested contract through VIR. Ordinary scalar
 exports retain their pure interface.
 
 `Frame α` is the shared labelled observation. Model and HTML sequences use the
-same record, and mapping changes only its content. HTML remains structured
-through worker transfer and the compiled presenter. The presenter renders it
-when constructing the sandbox document. `Automaton.observe` permits domain-specific labels and
-errors. `Automaton.trace` creates a finite observation without starting a session;
-`Sequence.cycleView` explicitly replays stored observations with a bounded `Fin`
-cursor. Replay is not reconstruction of a transition function.
+same record, and mapping changes only its content. Inside the worker, `Preview`
+renders each `Lean.Html` frame into its CSP sandbox document before transfer.
+`Automaton.observe` permits domain-specific labels and errors. `Automaton.trace`
+creates a finite observation without starting a session; `Sequence.cycleView`
+explicitly replays stored observations with a bounded `Fin` cursor. Replay is not
+reconstruction of a transition function.
 
 The worker retains the callback and current model. Advance messages call it and
-transfer one typed HTML frame; neither the callback nor a DOM handle
+transfer one rendered `Frame String`; neither the callback nor a DOM handle
 crosses `postMessage`. Reinitialisation creates a fresh worker so old session
-handles cannot accumulate. The presenter stages the next sandbox document in a
-second iframe, then commits
-the frame and its label together after loading. The visible iframe is never
-navigated during a transition. If the tab becomes hidden after the document has
-loaded, the pending paint wait settles; an unloaded document must still load or
-be cancelled. Abort, visibility and load listeners belong to that one wait and
-are removed on settlement. Both stage and commit exports have independently
-classified DOM contracts. JavaScript owns asynchronous scheduling with one request in flight and a delay between
+handles cannot accumulate. `ViewHost` stages the next sandbox document in a
+second iframe, then commits the frame and its label together after loading. The
+visible iframe is never navigated during a transition. If the tab becomes hidden
+after the document has loaded, the pending paint wait settles; an unloaded
+document must still load or be cancelled. Abort, visibility and load listeners
+belong to that one wait and are removed on settlement.
+JavaScript owns asynchronous scheduling with one request in flight and a delay between
 completed transitions; Pause keeps the session, while Stop/navigation terminate
 it. Input edits remain a draft until Restart. Generation checks also discard late
 completions after a reset.
@@ -347,12 +340,12 @@ states; an ordinary live model keeps only its current state.
 
 ### Rendering and transport
 
-For richer displays, functions return `Html`, `Sequence α`, `Automaton α`, or
-explicitly rendered views instead of scalar results. HTML generation, including SVG,
-runs in compiled Lean in the worker. The sequence controls and frame selection
-also run in compiled Lean, in the separate browser presenter. JavaScript owns
-asynchronous loading, worker messages and cancellation; it does not evaluate the
-model or interpret the sequence's meaning.
+For richer displays, functions return `Html`, `Sequence α`, `Automaton α`,
+`CanvasView`, or explicitly rendered views instead of scalar results. HTML and
+SVG generation (plus CSP wrapping via `VersoLeanRun.Preview`) run in compiled
+Lean in the worker. Thin native JavaScript presenters own DOM controls, iframe
+mounting, canvas drawing, worker messages, and cancellation; JavaScript never
+evaluates the model or interprets the sequence's meaning.
 
 Sequence transport is typed data, with no JSON encoding or parsing in the execution
 path. Html markup remains a String at the sandboxed document boundary. Both previews

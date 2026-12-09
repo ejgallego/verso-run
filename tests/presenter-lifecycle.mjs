@@ -15,16 +15,38 @@ function fixture() {
   const add = document.addEventListener.bind(document), remove = document.removeEventListener.bind(document);
   document.addEventListener = (type, callback, options) => { listeners.add(callback); add(type, callback, options); };
   document.removeEventListener = (type, callback) => { listeners.delete(callback); remove(type, callback); };
-  const frame = new EventTarget(), errors = [];
-  const element = { querySelector: () => frame, replaceChildren() {}, hidden: false };
+  const makeFrame = preview => {
+    const f = Object.assign(new EventTarget(), {
+      attrs: new Map([["data-preview", preview]]),
+      setAttribute(name, value) {
+        this.attrs.set(name, value);
+        if (name === "data-preview" && value === "current") ++commits;
+      },
+    });
+    return f;
+  };
+  let commits = 0;
+  const current = makeFrame("current"), next = makeFrame("next");
+  const position = { textContent: "" }, errorNode = { textContent: "" };
+  const errors = [];
+  const element = {
+    querySelector(selector) {
+      if (selector === '[data-preview="next"]') return next.attrs.get("data-preview") === "next" ? next : current;
+      if (selector === '[data-preview="current"]') return current.attrs.get("data-preview") === "current" ? current : next;
+      if (selector === ".lean-run-sequence-position") return position;
+      if (selector === ".lean-run-sequence-error") return errorNode;
+      return null;
+    },
+    replaceChildren() {},
+    hidden: false,
+  };
   const view = new ViewHost(element, "automaton", error => errors.push(error.message));
-  let commits = 0, disposed = 0;
-  view.program = { call(name) { if (name === "commit") ++commits; }, dispose() { ++disposed; } };
-  view.declaration = "stage"; view.commit = "commit";
+  view.active = true;
   return {
     view, paints, timers, errors, listeners,
-    get commits() { return commits; }, get disposed() { return disposed; },
-    load: () => frame.dispatchEvent(new Event("load")),
+    get commits() { return commits; },
+    get disposed() { return view.active ? 0 : 1; },
+    load: () => (next.attrs.get("data-preview") === "next" ? next : current).dispatchEvent(new Event("load")),
     hide() { document.hidden = true; document.dispatchEvent(new Event("visibilitychange")); },
     paint() {
       const [key, callback] = paints.entries().next().value;
@@ -33,7 +55,7 @@ function fixture() {
   };
 }
 
-const value = { label: "Next", content: {kind:"text", value:"Next"}, error: {kind:"none"} };
+const value = { label: "Next", content: "<!doctype html><p>Next</p>", error: {kind:"none"} };
 for (const painted of [0, 1]) {
   const f = fixture(), pending = f.view.update(value);
   f.load();

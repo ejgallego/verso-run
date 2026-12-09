@@ -1,5 +1,5 @@
 """Qualify native Blog Page/Post generation and their actual independent workers."""
-from harness import run_command, inventory, serve_directory
+from harness import chromium_executable, run_command, inventory, serve_directory
 import argparse, functools, json, shutil, subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -80,7 +80,7 @@ for prefix in ['root', 'nested/prefix/blog']:
     shutil.copytree(site, served/prefix, dirs_exist_ok=True)
 with serve_directory(served) as base:
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True, executable_path=shutil.which('google-chrome'))
+        browser = p.chromium.launch(headless=True, executable_path=chromium_executable(p))
         page = browser.new_page(viewport={'width': 1280, 'height': 900})
         errors, workers = [], []
         page.on('pageerror', lambda error: errors.append(str(error)))

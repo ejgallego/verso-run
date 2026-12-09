@@ -11,10 +11,10 @@ const natHtmlForm = { input: { kind: "nat" }, presentation: { kind: "html" } };
 const boolHtmlForm = { input: { kind: "bool" }, presentation: { kind: "html" } };
 const customForm = { input: { kind: "nat" }, presentation: { kind: "custom", resultType: "Fixture.Packet" } };
 
-const text = string => ({kind:"text", value:string});
-const frame = {label:"Start", content:text("世界 🌍"), error:{kind:"none"}};
+const html = {srcdoc:"<!doctype html>世界 🌍"};
+const frame = {label:"Start", content:"<!doctype html>世界 🌍", error:{kind:"none"}};
 const sequence = {initial:frame, steps:[]};
-for (const [form, value] of [[htmlForm, frame.content], [sequenceForm, sequence], [automatonForm, frame]]) {
+for (const [form, value] of [[htmlForm, html], [sequenceForm, sequence], [automatonForm, frame]]) {
   assert.equal(formatPublishedResult(form, value), value);
   assert.deepEqual(structuredClone(value), value);
   assert.throws(() => formatPublishedResult(form, null), /invalid rendered result/);
@@ -42,7 +42,7 @@ for (const form of [
   assert.throws(() => presentationKind(form), /Unsupported Lean Run form/);
 }
 assert.throws(() => formatPublishedResult(sequenceForm, {initial:frame, steps:Array(MAX_FRAMES).fill(frame)}), /invalid sequence/);
-const limit = {label:"", content:text("🌍".repeat((MAX_OUTPUT-8)/2)), error:{kind:"none"}};
+const limit = {label:"", content:"🌍".repeat((MAX_OUTPUT-4)/2), error:{kind:"none"}};
 assert.equal(formatPublishedResult(automatonForm, limit), limit);
 assert.throws(() => formatPublishedResult(automatonForm, {...limit, error:{kind:"some", value:"x"}}), /exceeds/);
 assert.throws(() => formatPublishedResult(automatonForm, {...limit, label:"x"}), /exceeds/);

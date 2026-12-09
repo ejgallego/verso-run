@@ -30,17 +30,17 @@ for (const { form, expectedExport } of forms) {
   assert.equal(decodeInput(scalarKind(form), input), decoded);
   if (presentationKind(form) === "automaton") {
     assert.equal(expectedExport.result.value.tag, "record");
-    assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.AutomatonSession");
-    const frame = { label: "Generation 129", content: {kind:"raw", value:"<p>Frame</p>"}, error: {kind:"none"} };
+    assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.Preview.RenderedAutomatonSession");
+    const frame = { label: "Generation 129", content: "<!doctype html><p>Frame</p>", error: {kind:"none"} };
     assert.equal(formatPublishedResult(form, frame), frame);
   } else if (presentationKind(form) === "sequence") {
     assert.equal(expectedExport.result.value.tag, "record");
     assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.Sequence");
-    const payload = {initial: { label: input, content: {kind:"raw", value:"<p>Frame</p>"}, error:{kind:"none"}}, steps: []};
+    const payload = {initial: { label: input, content: "<!doctype html><p>Frame</p>", error:{kind:"none"}}, steps: []};
     assert.equal(formatPublishedResult(form, payload), payload);
   } else if (presentationKind(form) === "html") {
-    assert.equal(expectedExport.result.native.metadata.declaration, "Lean.Html");
-    const html = {kind:"text", value:input};
+    assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.Preview.RenderedHtml");
+    const html = {srcdoc: `<!doctype html>${input}`};
     assert.equal(formatPublishedResult(form, html), html);
   } else if (presentationKind(form) === "canvas") {
     assert.equal(expectedExport.result.value.tag, "record");

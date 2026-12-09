@@ -30,23 +30,38 @@ const toBase64 = bytes => {
 window.checkPlacement = async () => {
   const checks = [];
   const uri = "file:///CastEditorFixture.lean";
-  const [wasmBytes, viewPackage, documentJson, contracts, runtimeManifest, greetPkg, doublePkg, countPkg] =
+  const [wasmBytes, viewPackage, documentJson, contracts, richDocumentJson, richContracts,
+    runtimeManifest, greetPkg, doublePkg, countPkg,
+    htmlCardPkg, chainDiagramPkg, stackViewPkg, lifeViewPkg, gradientCanvasPkg] =
     await Promise.all([
       fetch("runtime.wasm").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
       fetch("view.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
       fetch("document.json").then(r => r.text()),
       fetch("contracts.json").then(r => r.json()),
+      fetch("rich-document.json").then(r => r.text()),
+      fetch("rich-contracts.json").then(r => r.json()),
       fetch("runtime.json").then(r => r.json()),
       fetch("greet.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
       fetch("double.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
       fetch("count.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
+      fetch("htmlCard.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
+      fetch("chainDiagram.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
+      fetch("stackView.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
+      fetch("lifeView.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
+      fetch("gradientCanvas.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
     ]);
+  const allContracts = [...contracts, ...richContracts];
   const wasmBase64 = toBase64(wasmBytes);
   const corruptWasmBase64 = toBase64(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
   const packagesByDeclaration = {
     greet: toBase64(greetPkg),
     "LeanRunInfoview.double": toBase64(doublePkg),
     count: toBase64(countPkg),
+    htmlCard: toBase64(htmlCardPkg),
+    chainDiagram: toBase64(chainDiagramPkg),
+    "LeanRunSequence.Examples.stackView": toBase64(stackViewPkg),
+    "LeanRunSequence.Life.lifeView": toBase64(lifeViewPkg),
+    "LeanRunRendered.Examples.gradientCanvas": toBase64(gradientCanvasPkg),
   };
 
   const virRuntime = await createVirRuntime({
@@ -107,7 +122,7 @@ window.checkPlacement = async () => {
             message: `Cannot run ${params.declaration}: it depends on sorry or an elaboration error`,
           });
         }
-        const contract = contracts.find(row => row.description.declaration === params.declaration);
+        const contract = allContracts.find(row => row.description.declaration === params.declaration);
         check(contract, `known contract for ${params.declaration}`);
         const expectedExport = fixture.wrongSignature
           ? { args: [{ native: { type: { tag: "bool" } }, value: { tag: "boolean" } }],
@@ -348,21 +363,75 @@ window.checkPlacement = async () => {
     await runAndExpect(0, "Hello, Linus!");
     checks.push("per-entry soundness keeps sound blocks runnable alongside page errors, refuses sorry entries, and handles stale state cleanly");
 
-    // Non-scalar presentation is disabled up front; collapsed := true renders <details>.
+    // Custom presentation is disabled up front; collapsed := true renders <details>.
     const variantDoc = documentJson
-      .replace('"presentation":{"kind":"text"}', '"presentation":{"kind":"html"}')
+      .replace('"presentation":{"kind":"text"}', '"presentation":{"kind":"custom","resultType":"CustomWidget"}')
       .replace('"collapsed":false', '"collapsed":true');
     check(variantDoc !== documentJson, "fixture contains scalar and collapsed tags to replace");
-    const workersBeforeNonScalar = workers.length;
+    const workersBeforeCustom = workers.length;
     await editAndFinish({ nextDoc: variantDoc });
-    check(slots()[0].querySelector('[type="submit"]').disabled, "non-scalar placement disabled up front");
-    check(/scalar/i.test(slots()[0].querySelector(".lean-run-status").textContent),
-      "non-scalar placement explains limitation");
-    check(workers.length === workersBeforeNonScalar, "non-scalar placement spawns no worker");
+    check(slots()[0].querySelector('[type="submit"]').disabled, "custom presenter placement disabled up front");
+    check(/custom/i.test(slots()[0].querySelector(".lean-run-status").textContent),
+      "custom presenter placement explains limitation");
+    check(workers.length === workersBeforeCustom, "custom presenter placement spawns no worker");
     check(document.querySelector("details.lean-run-source > summary")?.textContent === "View Lean implementation",
       "collapsed := true renders source inside <details class='lean-run-source'>");
     await editAndFinish({ nextDoc: documentJson });
-    checks.push("non-scalar placement is disabled up front and collapsed := true renders <details>");
+    checks.push("custom presenter placement is disabled up front and collapsed := true renders <details>");
+
+    // All 5 built-in rich views (Html, Illuminate SVG, SequenceView, AutomatonView, CanvasView)
+    // run in Cast infoview with zero extra presenter RPCs.
+    await editAndFinish({ nextDoc: richDocumentJson });
+    await until(() => slots().length === 5 && slots().every(slot => !slot.querySelector('[type="submit"]').disabled));
+    // 1. Html card with escaping check
+    const htmlInput = slots()[0].querySelector("input");
+    htmlInput.value = "<b>& Ada";
+    submit(0);
+    await until(() => slots()[0].dataset.state === "success");
+    const htmlFrame = slots()[0].querySelector("iframe.lean-run-preview");
+    check(htmlFrame && htmlFrame.getAttribute("sandbox") === "" && !htmlFrame.hidden,
+      "Html view renders inside sandboxed iframe");
+    check(htmlFrame.getAttribute("srcdoc")?.includes("&lt;b&gt;&amp; Ada"),
+      "Html view escapes user input in Lean Preview.document");
+    // 2. Illuminate SVG diagram
+    submit(1);
+    await until(() => slots()[1].dataset.state === "success");
+    const svgFrame = slots()[1].querySelector("iframe.lean-run-preview");
+    const svgDoc = svgFrame?.getAttribute("srcdoc") || "";
+    check(svgDoc.includes("<svg") && svgDoc.includes(">1<") && svgDoc.includes(">3<"),
+      `Illuminate SVG renders inside sandboxed iframe (got: ${svgDoc.slice(0, 200)})`);
+    // 3. SequenceView stack stepper
+    submit(2);
+    await until(() => slots()[2].dataset.state === "success");
+    check(slots()[2].querySelector(".lean-run-sequence-position")?.textContent.includes("Step 1 of 6"),
+      "SequenceView renders initial step");
+    slots()[2].querySelector(".lean-run-sequence-next").click();
+    check(slots()[2].querySelector(".lean-run-sequence-position")?.textContent.includes("Step 2 of 6"),
+      "SequenceView Next button advances step without another worker call");
+    // 4. AutomatonView Game of Life
+    submit(3);
+    await until(() => slots()[3].dataset.state === "success");
+    check(slots()[3].querySelector(".lean-run-sequence-position")?.textContent === "Generation 0",
+      "AutomatonView mounts Generation 0");
+    slots()[3].querySelector(".lean-run-step").click();
+    await until(() => slots()[3].querySelector(".lean-run-sequence-position")?.textContent === "Generation 1");
+    check(slots()[3].querySelector('iframe[data-preview="current"]')?.getAttribute("srcdoc")?.includes("Generation 1"),
+      "AutomatonView Step advances to Generation 1");
+    // 5. CanvasView 2D pixel buffer + vector overlay
+    submit(4);
+    await until(() => slots()[4].dataset.state === "success");
+    const canvas = slots()[4].querySelector("canvas.lean-run-canvas-surface");
+    check(canvas && canvas.width === 64 && canvas.height === 64, "CanvasView renders 64x64 canvas");
+    const ctx = canvas.getContext("2d");
+    const corner = [...ctx.getImageData(0, 0, 1, 1).data];
+    const center = [...ctx.getImageData(32, 32, 1, 1).data];
+    check(JSON.stringify(corner) === "[0,0,180,255]" && JSON.stringify(center) === "[245,180,40,255]",
+      `CanvasView pixel buffer and vector overlay match expected colors (corner=${corner}, center=${center})`);
+    check(slots()[4].querySelector(".lean-run-canvas-caption")?.textContent === "64x64 RGB gradient with vector overlay",
+      "CanvasView renders caption");
+    await editAndFinish({ nextDoc: documentJson });
+    await until(() => slots().length === 4 && slots().every(slot => !slot.querySelector('[type="submit"]').disabled));
+    checks.push("all 5 built-in rich views (Html, Illuminate SVG, SequenceView, AutomatonView, CanvasView) execute in Cast infoview");
 
     // Independent signature mismatch fails before execution and explicit retry succeeds.
     fixture.wrongSignature = true;

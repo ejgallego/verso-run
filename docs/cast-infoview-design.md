@@ -10,7 +10,7 @@ shell.
 | Layer | Responsibility | Key modules |
 | --- | --- | --- |
 | Shared contracts | Built-in VIR call signatures and Manual block decoding | `VersoLeanRun.Contract`, `VersoLeanRun.Manual` (`Block.leanRun.decode?`) |
-| Server RPC | Resolve one admitted scalar Run entry from a checked `Page` snapshot and emit its `.irpkg` | `VersoLeanRun.Cast.Server` (`program`) |
+| Server RPC | Resolve one admitted built-in Run entry from a checked `Page` snapshot and emit its `.irpkg` | `VersoLeanRun.Cast.Server` (`program`) |
 | Lean view bridge | Configure `VersoCast.Manual.Preview.create` with KaTeX math and native `RunPlacement` leaves | `VersoLeanRun.Cast` (`View`, `widget`) |
 | Native page host | Anchor RPC at line 0, track edits/close/open/server restarts, own `selection.signal`, call `usePage`/`renderPage` | `web/cast/page.js` |
 | Native placement host | Manage per-block RAII `Scope(page.signal)`, preserve typed input across unrelated edits, cache Wasm bytes per session | `web/cast/widget.js`, `web/cast/backend.js` |
@@ -41,16 +41,19 @@ shell.
    placement and terminates its worker synchronously.
 4. **Shared host/backend boundary (`web/host.js`, `web/backend.js`)**: Both
    published sites (`siteBackend`) and the infoview (`editorBackend`) implement
-   the same plain `AbortSignal` backend interface (`acquireCall`, `createWorker`,
-   `acquireView`). `ExperimentHost` reuses an already-loaded worker on repeated
-   **Run** calls without re-issuing acquisition RPCs, and `widget.js` caches
+   the same plain `AbortSignal` backend interface (`acquireCall`, `createWorker`).
+   `ExperimentHost` reuses an already-loaded worker on repeated **Run** calls
+   without re-issuing acquisition RPCs, and `widget.js` caches
    `Lean.Vir.Infoview.readAsset` Wasm bytes per RPC session with ref-counted
-   cancellation.
+   cancellation. All built-in views (`text`, `html`, `sequence`, `automaton`,
+   `canvas`) serialize in the worker (`VersoLeanRun.Preview` for HTML/CSP) and
+   mount through thin native JS presenters (`web/presenter.js`, `web/canvas.js`)
+   with zero extra presenter bundles or RPCs.
 5. **Server admission (`src/cast/VersoLeanRun/Cast/Server.lean`)**: The
    `VersoLeanRun.Cast.Server.program` RPC enforces per-entry soundness on a
    version-matched `Page` snapshot (matching Lean's `#eval` boundary):
    unrelated errors elsewhere in the file do not block unaffected Run blocks,
-   while entries with conflicting duplicate bindings, non-scalar presentations,
+   while entries with conflicting duplicate bindings, custom result presenters,
    mismatched signatures, missing IR/externs, or compiled IR `sorryDep?` fail
    with `.invalidParams` when run. Proof-erased `Prop` `sorry` remains allowed,
    consistent with `#eval` and batch `verso-run`. The browser never selects an
@@ -58,10 +61,10 @@ shell.
 
 ## Current scope and follow-ups
 
-- **Scalar execution only**: `String`, `Nat`, `Bool`, and `UInt64` Run blocks
-  execute in the infoview. Non-scalar presentations (`Html`, `SequenceView`,
-  `AutomatonView`, custom `ResultPresenter`) are rejected on the server and
-  disabled up front in `RunPlacement`.
+- **All built-in views supported**: Scalar (`String`, `Nat`, `Bool`, `UInt64`),
+  `Html` (including Illuminate SVG), `SequenceView`, `AutomatonView`, and
+  `CanvasView` Run blocks execute in the infoview. Custom `ResultPresenter`
+  entries are rejected on the server and disabled up front in `RunPlacement`.
 - **Optional build targets**: `VersoLeanRunCast`, `LeanRunInfoviewDemo`, and
   `LeanRunInfoviewSetup` stay outside `@[default_target]` so ordinary site
   builds do not require bundling `CastWidget.mjs` or preparing `.vir/`.

@@ -6,6 +6,7 @@ Author: Emilio J. Gallego Arias
 module
 public import CastEditorFixture
 public import CastMathDoc
+public import CastRichFixture
 public import VersoLeanRun.Collect
 public import VersoLeanRun.Contract
 public import VersoManual.ExternalLean
@@ -13,6 +14,7 @@ public import Verso.Code.External.Config
 public import Verso.Code.Highlighted
 public meta import CastEditorFixture
 public meta import CastMathDoc
+public meta import CastRichFixture
 public meta import VersoLeanRun.Cast.Server
 public meta import Vir.Infoview.Package
 public meta import Lean.Elab.Command
@@ -85,6 +87,11 @@ run_cmd do
   emitWidgetPackage "tests/cast/CastEditorFixture.lean" env `greet "_out/cast-placement/greet.irpkg"
   emitWidgetPackage "tests/cast/CastEditorFixture.lean" env `CastEditorFixture.LeanRunInfoview.double.leanRun "_out/cast-placement/double.irpkg"
   emitWidgetPackage "tests/cast/CastEditorFixture.lean" env `count "_out/cast-placement/count.irpkg"
+  emitWidgetPackage "tests/cast/CastRichFixture.lean" env `CastRichFixture.htmlCard.leanRun "_out/cast-placement/htmlCard.irpkg"
+  emitWidgetPackage "tests/cast/CastRichFixture.lean" env `CastRichFixture.chainDiagram.leanRun "_out/cast-placement/chainDiagram.irpkg"
+  emitWidgetPackage "tests/cast/CastRichFixture.lean" env `CastRichFixture.LeanRunSequence.Examples.stackView.leanRun "_out/cast-placement/stackView.irpkg"
+  emitWidgetPackage "tests/cast/CastRichFixture.lean" env `CastRichFixture.LeanRunSequence.Life.lifeView.leanRun "_out/cast-placement/lifeView.irpkg"
+  emitWidgetPackage "tests/cast/CastRichFixture.lean" env `CastRichFixture.LeanRunRendered.Examples.gradientCanvas.leanRun "_out/cast-placement/gradientCanvas.irpkg"
 
   let doc := %doc CastEditorFixture
   let metaInfo : Lean.Server.DocumentMeta := {
@@ -192,13 +199,31 @@ run_cmd do
       { basePage with document := mkDocWith #[mkRunBlock greetEntry, mkRunBlock conflictForm] }
       "CastEditorFixture" "greet")
     .invalidParams "Conflicting Run placements"
-  -- 6. Non-scalar presentation rejected up front.
-  let htmlEntry := { greetEntry with form := ⟨.string .line, .html⟩ }
-  expectAdmissionError "non-scalar html"
+  -- 6. Custom result presenter rejected up front; built-in rich views admitted.
+  let customEntry := { greetEntry with form := ⟨.string .line, .custom "CustomWidget"⟩ }
+  expectAdmissionError "custom presentation"
     (← liftIO <| VersoLeanRun.Cast.Server.prepareProgram
-      { basePage with document := mkDocWith #[mkRunBlock htmlEntry] }
+      { basePage with document := mkDocWith #[mkRunBlock customEntry] }
       "CastEditorFixture" "greet")
-    .invalidParams "Only scalar Run examples"
+    .invalidParams "Custom result presenter"
+  let richPage : VersoCast.Manual.Preview.Server.Page := {
+    «meta» := { metaInfo with uri := "file:///CastRichFixture.lean", mod := `CastRichFixture }
+    env := env
+    options := {}
+    document := %doc CastRichFixture
+    hasErrors := false
+  }
+  for (decl, callable) in #[
+      ("htmlCard", "CastRichFixture.htmlCard.leanRun"),
+      ("chainDiagram", "CastRichFixture.chainDiagram.leanRun"),
+      ("LeanRunSequence.Examples.stackView", "CastRichFixture.LeanRunSequence.Examples.stackView.leanRun"),
+      ("LeanRunSequence.Life.lifeView", "CastRichFixture.LeanRunSequence.Life.lifeView.leanRun"),
+      ("LeanRunRendered.Examples.gradientCanvas", "CastRichFixture.LeanRunRendered.Examples.gradientCanvas.leanRun")] do
+    match ← liftIO <| VersoLeanRun.Cast.Server.prepareProgram richPage "CastRichFixture" decl with
+    | .error err => throwError "Server admission rejected built-in rich view {decl}: {err.message}"
+    | .ok reply =>
+      unless reply.callable == callable && !reply.packageBase64.isEmpty do
+        throwError "Server admission returned malformed reply for rich view {decl}"
   -- 7. Unregistered callable rejected.
   let unregistered := { greetEntry with callable := "Nat.succ" }
   expectAdmissionError "unregistered vir_export"
@@ -247,5 +272,16 @@ run_cmd do
       ("expectedExport", expected)]
   IO.FS.writeFile "_out/cast-placement/document.json" (Lean.toJson part).compress
   IO.FS.writeFile "_out/cast-placement/contracts.json" (Lean.Json.arr contracts).compress
+  let richPart := %doc CastRichFixture
+  let richEntries ← IO.ofExcept <| experiments Block.leanRun.decode? richPart
+  unless richEntries.size == 5 do
+    throw <| IO.userError s!"Expected 5 Run entries in CastRichFixture, found {richEntries.size}"
+  let richContracts ← richEntries.mapM fun entry => do
+    let expected ← IO.ofExcept entry.form.expectedBuiltInExport
+    pure <| Lean.Json.mkObj [
+      ("description", entry.browserDescription),
+      ("expectedExport", expected)]
+  IO.FS.writeFile "_out/cast-placement/rich-document.json" (Lean.toJson richPart).compress
+  IO.FS.writeFile "_out/cast-placement/rich-contracts.json" (Lean.Json.arr richContracts).compress
   IO.FS.writeFile "_out/cast-math/document.json" (Lean.toJson (%doc CastMathDoc)).compress
   IO.println "PASS actual leanRun and leanRunAnchor external source layouts and contracts"

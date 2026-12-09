@@ -1,8 +1,8 @@
-"""Exercise raw markup through the actual compiled Html and sequence presenters."""
-import argparse, json, shutil
+"""Exercise raw markup through VersoLeanRun.Preview.document and ViewHost."""
+import argparse, json, shutil, subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-from harness import serve_directory
+from harness import chromium_executable, serve_directory
 
 ROOT = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser()
@@ -14,7 +14,7 @@ output.mkdir(parents=True, exist_ok=True)
 checks = []
 
 with serve_directory(Path(args.site).resolve()) as base, sync_playwright() as p:
-    browser = p.chromium.launch(headless=True, executable_path=shutil.which('google-chrome'))
+    browser = p.chromium.launch(headless=True, executable_path=chromium_executable(p))
     page = browser.new_page()
     requests = []
     def external(route):
@@ -32,10 +32,15 @@ with serve_directory(Path(args.site).resolve()) as base, sync_playwright() as p:
         <iframe src="{base}preview-external-frame"></iframe>
         <a id="escape" target="_top" href="{base}preview-external-navigation">Escape</a>
         <form action="{base}preview-external-form"><button id="submit">Submit</button></form>'''
+    wrapped = subprocess.check_output(
+        ['lake', 'env', 'lean', '--stdin'],
+        input='import VersoLeanRun.Preview\n#eval IO.println (VersoLeanRun.Preview.document '
+              + json.dumps(markup) + ')\n',
+        cwd=ROOT, text=True)
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     for kind in ['html', 'sequence', 'automaton']:
-        await_result = page.evaluate('''async ({kind, markup}) => {
+        await_result = page.evaluate('''async ({kind, wrapped}) => {
             globalThis.previewMessages = [];
             globalThis.observePreview ??= event => {
                 if (String(event.data).startsWith('preview-')) previewMessages.push(event.data);
@@ -49,12 +54,12 @@ with serve_directory(Path(args.site).resolve()) as base, sync_playwright() as p:
             if (kind === 'html') { root.setAttribute('sandbox', ''); root.referrerPolicy = 'no-referrer'; }
             document.body.append(root);
             globalThis.policyView = new ViewHost(root, kind, error => { throw error; });
-            const html = {kind:'raw', value:markup};
-            const frame = {label: '<img src=x onerror=alert(1)>', content: html,
+            const html = {srcdoc: wrapped};
+            const frame = {label: '<img src=x onerror=alert(1)>', content: wrapped,
                     error: {kind:'some', value:'<script>alert(1)</script>'}};
             return await policyView.show(kind === 'html' ? html : kind === 'automaton' ? frame : {
                 initial: frame, steps: []});
-        }''', {'kind': kind, 'markup': markup})
+        }''', {'kind': kind, 'wrapped': wrapped})
         assert await_result is True
         selector = '#policy-preview' if kind == 'html' else '#policy-preview iframe' + ('[data-preview="current"]' if kind == 'automaton' else '')
         frame = page.locator(selector)

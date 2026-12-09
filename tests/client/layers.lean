@@ -1,10 +1,11 @@
 module
-import VersoLeanRunPresenter
+import VersoLeanRun.Preview
 import ClientResources
 meta import Lean.Elab.Command
 
 -- Check ordinary imports separately from the meta imports used to register and
--- classify exports. The native carrier must not import the DOM implementation.
+-- classify exports. The preview helper and native carrier must not import Verso
+-- authoring or browser DOM machinery.
 open Lean in
 private meta partial def ordinaryClosure (env : Environment) (name : Name)
     (visited : Array Name := #[]) : Array Name := Id.run do
@@ -18,9 +19,9 @@ private meta partial def ordinaryClosure (env : Environment) (name : Name)
 run_cmd do
   let env ← Lean.getEnv
   for (root, forbidden) in #[
-      (`VersoLeanRunPresenter, #[`Verso, `VersoManual, `VersoBlog, `VersoSlides,
-        `VersoLeanRun.Callable, `VersoLeanRun.Publication]),
-      (`ClientResources, #[`Verso, `Vir.Browser, `VersoLeanRunPresenter,
+      (`VersoLeanRun.Preview, #[`Verso, `VersoManual, `VersoBlog, `VersoSlides,
+        `VersoLeanRun.Callable, `VersoLeanRun.Publication, `Vir.Compiler, `Vir.Browser]),
+      (`ClientResources, #[`Verso, `Vir.Browser,
         `VersoManual, `VersoBlog, `VersoSlides, `Vir.Compiler])] do
     for imported in ordinaryClosure env root do
       for forbiddenPrefix in forbidden do

@@ -81,8 +81,8 @@ def prepareProgram (page : Page) (document declaration : String)
     for other in matching do
       unless other.callable == entry.callable && other.form.sameContract entry.form do
         throw ⟨.invalidParams, s!"Conflicting Run placements for {entry.declaration} in {entry.program}"⟩
-    unless entry.form.presentation == .text do
-      throw ⟨.invalidParams, "Only scalar Run examples are supported in the infoview preview yet"⟩
+    if let .custom name := entry.form.presentation then
+      throw ⟨.invalidParams, s!"Custom result presenter '{name}' is not supported in the infoview preview yet"⟩
     let expected ← liftInvalid entry.form.expectedBuiltInExport
     let root ← liftInvalid <| Vir.parseDottedName entry.callable
     unless (vir_export.getState page.env).contains root do
@@ -137,7 +137,8 @@ def prepareProgram (page : Page) (document declaration : String)
       expectedExport := expected
       packageBase64 := encoded }).run
 
-/-- Resolve an admitted scalar Run entry in the exact captured page. Admission is
+/-- Resolve an admitted built-in Run entry (scalar, `Html`, `SequenceView`,
+`AutomatonView`, or `CanvasView`) in the exact captured page. Admission is
 per-entry: unrelated diagnostics elsewhere in the page do not block a sound
 declaration, while entries whose compiled IR closure has missing IR/externs or
 `sorryDep?` are rejected. The browser never selects an arbitrary compiler root

@@ -1,5 +1,6 @@
 import VersoLeanRun.Publication
 import VersoLeanRun.Result
+import LeanRunGate.Resources
 import Lean.Elab.Command
 
 open Lean VersoLeanRun Vir.Resources
@@ -109,10 +110,10 @@ private def rendererOnly : ResultPresenter := {
     collapsed := false
     sourceLine := 12
     sourceColumn := 1
-    producerModule := "VersoLeanRunPresenter"
+    producerModule := "LeanRunGate.Chapter"
     callable := "PresenterFixture.packetString"
   }
-  match preparePublication #[customExperiment] VersoLeanRunPresenterResources.resources with
+  match preparePublication #[customExperiment] LeanRunGate.resources with
   | .ok _ => throw <| IO.userError "Expected preparePublication to reject missing presenter"
   | .error error =>
     unless (error.splitOn "no registered result presenter").length > 1 do
@@ -120,7 +121,7 @@ private def rendererOnly : ResultPresenter := {
     if (error.splitOn "invalid compiled VIR signature").length > 1 then
       throw <| IO.userError s!"Missing presenter should not report invalid VIR signature: {error}"
   let published ← IO.ofExcept <| preparePublication #[customExperiment]
-    VersoLeanRunPresenterResources.resources (presenters := #[presenter, secondPresenter])
+    LeanRunGate.resources (presenters := #[presenter, secondPresenter])
   let reg ← IO.ofExcept <| published.plan.getObjVal? "resultPresenters"
   discard <| IO.ofExcept <| reg.getObjVal? result.name
   match reg.getObjVal? secondaryResult.name with
@@ -131,14 +132,14 @@ private def rendererOnly : ResultPresenter := {
   if published.files.any (·.path == "lean-run/secondary/normalize.js") then
     throw <| IO.userError "Unused presenter asset should not be emitted in publication files"
   -- Invalid unused presenter is still rejected upfront in the single validation pass.
-  match preparePublication #[customExperiment] VersoLeanRunPresenterResources.resources
+  match preparePublication #[customExperiment] LeanRunGate.resources
       (presenters := #[presenter, { secondPresenter with files := #[file "outside.js"] }]) with
   | .ok _ => throw <| IO.userError "Expected upfront rejection of invalid unused presenter"
   | .error error =>
     unless (error.splitOn "Unsafe").length > 1 do
       throw <| IO.userError s!"Unexpected upfront validation error: {error}"
   for stock in #["lean-run/publication.json", "lean-run/renderer.js", "lean-run/slides.js"] do
-    match preparePublication #[] VersoLeanRunPresenterResources.resources
+    match preparePublication #[] LeanRunGate.resources
         (presenters := #[{ presenter with files := #[file stock] }]) with
     | .ok _ => throw <| IO.userError s!"Expected collision with reserved/stock path {stock}"
     | .error error =>

@@ -433,10 +433,10 @@ and compose with the stock Slides asset plan. See the [genre review](docs/multi-
 
 `Sequence` holds finite author states; `Automaton` holds pure live transitions
 and worker sessions. `Frame` supplies their shared observations and typed
-transport. `Preview` owns the sandbox document policy. `VersoLeanRunPresenter` implements browser DOM
-presentation through VIR. Its separate resource carrier keeps browser-only
-definitions out of native generator compilation. `web/presenter.js` owns loading,
-cancellation and disposal for Html, sequence and automaton views.
+transport. `Preview` owns HTML serialization and the sandbox CSP document shell
+inside the worker. `web/presenter.js` and `web/canvas.js` own thin native DOM
+mounting, paint backpressure, and RAII cleanup for HTML, sequence, automaton,
+and canvas views across published sites and the Lean infoview.
 `VersoLeanRun.Views` is the model/view import for ordinary producers. Its library
 has no document or browser-asset prerequisite. Each library owns its source
 directory; public import names remain unchanged. The Lake ownership table and

@@ -24,5 +24,5 @@ public def word (seed : UInt64) : Automaton UInt64 :=
 
 ```leanRun (entry := toggle)
 #check (toggle : Bool → Automaton Bool)
-#check (tests.AutomatonAdapter.toggle.leanRun : Bool → LiveView)
+#check (tests.AutomatonAdapter.toggle.leanRun : Bool → Preview.RenderedAutomatonView)
 ```

@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 
 from playwright.sync_api import expect, sync_playwright
-from harness import inventory, run_command, serve_directory
+from harness import chromium_executable, inventory, run_command, serve_directory
 from result_browser import qualify_result_presenters
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -106,7 +106,7 @@ try:
     assert bindings['Consumer.finite']['expectedExport']['effect'] == 'pure'
     assert bindings['Consumer.live']['expectedExport']['effect'] == 'runtime'
     assert bindings['Consumer.increment']['expectedExport']['effect'] == 'pure'
-    assert set(plan['presenters']) == {'sequence', 'automaton'}
+    assert 'presenters' not in plan
     assert set(plan['resultPresenters']) == {'Consumer.Packet', 'Consumer.BarChart'}
     assert 'workerModule' in plan['resultPresenters']['Consumer.Packet']
     assert 'workerModule' not in plan['resultPresenters']['Consumer.BarChart']
@@ -121,8 +121,7 @@ try:
     report['runtimePackSha256'] = hashlib.sha256((vir / '.vir-generated/VirResourceRuntime.virres').read_bytes()).hexdigest()
     assert runtime['contentId'] in plan['runtimeManifest']
     assert (project / '.lake/build/lib/lean/vir-assets/Consumer/Chapter.virres').is_file()
-    assert (extension_dir / '.lake/build/lib/lean/vir-assets/VersoLeanRunPresenter.virres').is_file()
-    record('public Manual/publisher imports prepare consumer and dependency presenter resources through ordinary Lake needs')
+    record('public Manual/publisher imports prepare consumer resources through ordinary Lake needs')
     packet_route = next(str(path.relative_to(site)) for path in site.rglob('*.html')
                         if 'Consumer.textPacket' in path.read_text() and 'data-experiment=' in path.read_text())
     for genre in ['blog', 'slides']:
@@ -144,7 +143,7 @@ try:
     hidden_site = project / '_out/generated-before-relocation'
     site.rename(hidden_site)
     with serve_directory(served) as base, sync_playwright() as p:
-        browser = p.chromium.launch(headless=True, executable_path=shutil.which('google-chrome'))
+        browser = p.chromium.launch(headless=True, executable_path=chromium_executable(p))
         try:
             page = browser.new_page(viewport={'width': 1280, 'height': 1000})
             errors = []

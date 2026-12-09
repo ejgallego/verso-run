@@ -2,7 +2,7 @@
 import argparse, functools, json, shutil, subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-from harness import run_command, serve_directory, wait_until_still
+from harness import chromium_executable, run_command, serve_directory, wait_until_still
 
 ROOT = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser()
@@ -36,7 +36,7 @@ for prefix in ['root','nested/prefix']:
 
 with serve_directory(served) as base:
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True,executable_path=shutil.which('google-chrome'))
+        browser = p.chromium.launch(headless=True, executable_path=chromium_executable(p))
         page = browser.new_page(viewport={'width':1280,'height':1000})
         errors = []; page.on('pageerror',lambda error: errors.append(str(error)))
         page.add_init_script("""globalThis.advanceRequests = 0;

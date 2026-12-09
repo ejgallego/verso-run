@@ -2,7 +2,7 @@
 import argparse, functools, json, shutil, subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-from harness import run_command, serve_directory
+from harness import chromium_executable, run_command, serve_directory
 from signatures import native_field, type_name
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -26,28 +26,24 @@ paths = [('manual',site/'manual/html-multi','Typed-rendering/'),
          ('post',site/'blog','notes/2026-10-8-running-lean-in-a-post/'),
          ('slides',site/'slides','')]
 with serve_directory(site) as base, sync_playwright() as p:
-    browser = p.chromium.launch(headless=True, executable_path=shutil.which('google-chrome'))
+    browser = p.chromium.launch(headless=True, executable_path=chromium_executable(p))
     page = browser.new_page()
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     for genre, root, path in paths:
         plan = json.loads((root/'lean-run/publication.json').read_text())
-        assert set(plan['presenters']) == {'html','sequence','automaton'}
-        assert plan['presenters']['automaton']['commit']['expectedExport']['effect'] == 'dom'
-        assert plan['presenters']['automaton']['expectedExport']['effect'] == 'dom'
-        assert plan['presenters']['automaton']['expectedExport']['result']['value']['tag'] == 'unit'
-        assert type_name(plan['presenters']['automaton']['expectedExport']['args'][1]) == 'VersoLeanRun.Frame'
-        assert type_name(plan['presenters']['html']['expectedExport']['args'][1]) == 'Lean.Html'
-        frame_type = plan['presenters']['automaton']['expectedExport']['args'][1]
-        assert native_field(frame_type, 'content')['metadata']['declaration'] == 'Lean.Html'
-        commit_args = plan['presenters']['automaton']['commit']['expectedExport']['args']
-        assert len(commit_args) == 3 and type_name(commit_args[1]) == 'String'
-        assert type_name(commit_args[2]) == 'Option' and commit_args[2]['value'] == {
-            'tag': 'variant', 'cases': [{'kind': 'none', 'payload': 'none'},
-                {'kind': 'some', 'payload': 'value', 'value': {'tag': 'string'}}]}
-        assert plan['presenters']['html']['expectedExport']['effect'] == 'dom'
-        assert plan['presenters']['html']['expectedExport']['result']['value']['tag'] == 'unit'
-        assert plan['presenters']['sequence']['expectedExport']['args'][1]['value']['tag'] == 'record'
+        assert 'presenters' not in plan
+        owner = 'LeanRunGate.Chapter' if genre == 'manual' else ('LeanRunBlog.Page' if genre == 'blog' else ('LeanRunBlog.Post' if genre == 'post' else 'LeanRunSlides.Deck'))
+        bindings = plan['programs'][owner]
+        assert bindings['LeanRunRendered.Examples.badge']['expectedExport']['effect'] == 'pure'
+        assert type_name(bindings['LeanRunRendered.Examples.badge']['expectedExport']['result']) == 'VersoLeanRun.Preview.RenderedHtml'
+        assert bindings['LeanRunRendered.Examples.wordSteps']['expectedExport']['effect'] == 'pure'
+        assert type_name(bindings['LeanRunRendered.Examples.wordSteps']['expectedExport']['result']) == 'VersoLeanRun.Sequence'
+        assert native_field(bindings['LeanRunRendered.Examples.wordSteps']['expectedExport']['result'], 'initial')['metadata']['declaration'] == 'VersoLeanRun.Frame'
+        assert bindings['LeanRunRendered.Examples.gradientCanvas']['expectedExport']['effect'] == 'pure'
+        assert type_name(bindings['LeanRunRendered.Examples.gradientCanvas']['expectedExport']['result']) == 'VersoLeanRun.CanvasView'
+        assert bindings['LeanRunSequence.Life.lifeView']['expectedExport']['effect'] == 'runtime'
+        assert type_name(bindings['LeanRunSequence.Life.lifeView']['expectedExport']['result']) == 'VersoLeanRun.Preview.RenderedAutomatonSession'
         prefix = 'blog' if genre == 'post' else genre
         if genre == 'manual': prefix += '/html-multi'
         page.goto(base+prefix+'/'+path)

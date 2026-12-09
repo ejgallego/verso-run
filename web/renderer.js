@@ -167,7 +167,7 @@ export function enhance(element, backend = siteBackend) {
   };
   const view = resultElement ? new ResultView(resultElement, lifetime.signal, displayError) :
     canvasElement ? new CanvasHost(canvasElement, displayError) :
-    pane ? new ViewHost(pane, automatonElement ? "automaton" : sequenceElement ? "sequence" : "html", displayError, backend) : null;
+    pane ? new ViewHost(pane, automatonElement ? "automaton" : sequenceElement ? "sequence" : "html", displayError) : null;
   let viewControls = null;
   const clearResult = () => {
     viewControls?.abort();
@@ -182,7 +182,7 @@ export function enhance(element, backend = siteBackend) {
       liveControls();
       return;
     }
-    if (automatonElement && state === "success" && view.program) {
+    if (automatonElement && state === "success" && view.hasValue) {
       presenting = view.update(value).then(shown => {
         if (!shown || lifetime.signal.aborted) return false;
         // A later error frame ends the session; its last state stays visible.
