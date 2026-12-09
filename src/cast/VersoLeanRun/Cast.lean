@@ -5,12 +5,16 @@ Author: Emilio J. Gallego Arias
 -/
 module
 public import VersoCast.Manual.Preview
+public import VersoCast.Debug
 public import VersoLeanRun.Manual
 public import Vir.Infoview.Widget
 public meta import VersoLeanRun.Cast.Server
 public meta import Vir.Infoview.Widget
 meta import all VersoCast.Manual.Preview
 meta import all VersoCast.Manual
+meta import all VersoCast.SourceMap
+meta import all VersoCast.Debug
+meta import all VersoCast.Debug.Types
 meta import all VersoCast.Highlighting
 meta import all VersoCast.Renderer
 meta import all VersoCast.Renderer.Style
@@ -84,15 +88,18 @@ def View : RuntimeM (FunctionComponent Infoview.PanelWidgetProps) := do
         let placement := nativeComponent (← Js.Object.get props (← js#"runPlacement"))
         let math := nativeComponent (← Js.Object.get props (← js#"mathComponent"))
         let bridge ← create placement math
-        let obj ← js%{ "decode" := bridge.decode, "view" := bridge.view }
+        let debugPanel ← VersoCast.Debug.PanelFromJson
+        let obj ← js%{ "decode" := bridge.decode, "view" := bridge.view, "debugPanel" := debugPanel }
         React.Ref.set bridgeRef (← Js.Nullable.ofJs obj)
         pure obj
     let decode ← Js.Object.get bridgeObj (← js#"decode")
     let view ← Js.Object.get bridgeObj (← js#"view")
+    let debugPanel ← Js.Object.get bridgeObj (← js#"debugPanel")
     let pos ← Infoview.PanelWidgetProps.pos props
     let uri ← Infoview.PanelPosition.uri pos
     let host := nativeComponent (← Js.Object.get props (← js#"pageHost"))
-    let input ← js%{ "uri" := uri, "decode" := decode, "view" := view }
+    let input ← js%{ "uri" := uri, "position" := pos, "decode" := decode, "view" := view,
+      "debugPanel" := debugPanel }
     Node.functionComponent host input (← Js.Array.empty)
 
 -- Keep `vir_proof_widget`'s generated default `widgetProps` internal so callers
