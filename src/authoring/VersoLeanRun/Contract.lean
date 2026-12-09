@@ -70,6 +70,7 @@ local elab "builtinResultSignatures%" type:ident : term => do
 private def htmlSignatures : ScalarSignatures := builtinResultSignatures% Lean.Html
 private def sequenceSignatures : ScalarSignatures := builtinResultSignatures% SequenceView
 private def automatonSignatures : ScalarSignatures := builtinResultSignatures% AutomatonView
+private def canvasSignatures : ScalarSignatures := builtinResultSignatures% CanvasView
 
 /-- Encode the admitted input/result pair through VIR for built-in forms,
 independently of the program bundle. Custom results require a registered
@@ -90,5 +91,6 @@ def FormKind.expectedBuiltInExport (form : FormKind) : Except String Lean.Json :
   | .html => htmlSignatures.expectedExport form.scalar
   | .sequence => sequenceSignatures.expectedExport form.scalar
   | .automaton => automatonSignatures.expectedExport form.scalar
+  | .canvas => canvasSignatures.expectedExport form.scalar
 
 end VersoLeanRun

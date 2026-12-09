@@ -64,6 +64,19 @@ export function workerHandler(openProgram) {
           : defaultNormalizeResult(result);
         normalizing = false;
         postMessage({ requestId, state: "success", result: packet.result }, packet.transfer);
+      } else if (presentationKind(description.form) === "canvas") {
+        const formatted = formatPublishedResult(description.form, result);
+        const transfer = [];
+        if (formatted.pixels.kind === "some") {
+          let bytes = formatted.pixels.value;
+          // Transfer only an owned standalone backing store; slice if it is a subview.
+          if (bytes.byteOffset !== 0 || bytes.byteLength !== bytes.buffer.byteLength) {
+            bytes = bytes.slice();
+            formatted.pixels = { kind: "some", value: bytes };
+          }
+          transfer.push(bytes.buffer);
+        }
+        postMessage({ requestId, state: "success", result: formatted }, transfer);
       } else {
         postMessage({ requestId, state: "success", result: formatPublishedResult(description.form, result) });
       }

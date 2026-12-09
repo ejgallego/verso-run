@@ -42,6 +42,16 @@ for (const { form, expectedExport } of forms) {
     assert.equal(expectedExport.result.native.metadata.declaration, "Lean.Html");
     const html = {kind:"text", value:input};
     assert.equal(formatPublishedResult(form, html), html);
+  } else if (presentationKind(form) === "canvas") {
+    assert.equal(expectedExport.result.value.tag, "record");
+    assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.CanvasView");
+    const view = {
+      width: 2, height: 2,
+      pixels: { kind: "some", value: new Uint8Array(16) },
+      commands: [{ kind: "clear", value: { r: 255, g: 255, b: 255, a: 255 } }],
+      caption: input,
+    };
+    assert.equal(formatPublishedResult(form, view), view);
   } else {
     assert.equal(presentationKind(form), "text");
     assert.deepEqual(expectedExport.result, descriptor);

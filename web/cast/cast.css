@@ -168,7 +168,7 @@
 }
 
 /* A result kept after an edit reads as superseded until the next Run. */
-.lean-run[data-lean-run-context="infoview"][data-stale] :is(.lean-run-output, .lean-run-preview, .lean-run-sequence) {
+.lean-run[data-lean-run-context="infoview"][data-stale] :is(.lean-run-output, .lean-run-preview, .lean-run-sequence, .lean-run-canvas) {
   border-style: dashed;
   opacity: .7;
 }
@@ -179,4 +179,36 @@
 
 .lean-run[data-lean-run-context="infoview"] noscript {
   display: none;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-canvas {
+  margin-top: .65rem;
+  padding: .6rem;
+  border: 1px solid var(--vscode-panel-border, light-dark(#dce3e9, #30363d));
+  border-radius: 5px;
+  background: var(--vscode-editor-background, light-dark(#ffffff, #0d1117));
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-canvas[hidden] {
+  display: none;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-canvas-figure {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: .4rem;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-canvas-surface {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 3px;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-canvas-caption {
+  margin: 0;
+  color: var(--vscode-descriptionForeground, light-dark(#536273, #8b949e));
+  font-size: .85rem;
 }

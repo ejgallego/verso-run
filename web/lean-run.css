@@ -180,7 +180,7 @@
 
 /* A result kept after an edit stays readable (at least 4.5:1) but reads as
    superseded until the next Run replaces it. */
-.lean-run[data-stale] :is(.lean-run-output, .lean-run-preview, .lean-run-sequence) {
+.lean-run[data-stale] :is(.lean-run-output, .lean-run-preview, .lean-run-sequence, .lean-run-canvas) {
   border-style: dashed;
   opacity: .7;
 }
@@ -210,6 +210,38 @@
 
 .lean-run .lean-run-result[hidden] {
   display: none;
+}
+
+.lean-run .lean-run-canvas {
+  margin-top: .7rem;
+  padding: .65rem;
+  border: 1px solid #dce3e9;
+  border-radius: 5px;
+  background: white;
+}
+
+.lean-run .lean-run-canvas[hidden] {
+  display: none;
+}
+
+.lean-run .lean-run-canvas-figure {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: .45rem;
+}
+
+.lean-run .lean-run-canvas-surface {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 3px;
+}
+
+.lean-run .lean-run-canvas-caption {
+  margin: 0;
+  color: #536273;
+  font-size: .85rem;
 }
 
 .lean-run noscript {
