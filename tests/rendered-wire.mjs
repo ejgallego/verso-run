@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { scalarKind, presentationKind, presenterKey, sameForm, formatPublishedResult,
-  validateValueBudget, MAX_FRAMES, MAX_OUTPUT, MAX_VALUE_DEPTH, MAX_VALUE_NODES } from "../web/contract.js";
+  validateValueBudget, MAX_FRAMES, MAX_OUTPUT, PREVIEW_SHELL_BUDGET, MAX_VALUE_DEPTH, MAX_VALUE_NODES } from "../web/contract.js";
 
 const stringInput = { kind: "string", multiline: false };
 const htmlForm = { input: stringInput, presentation: { kind: "html" } };
@@ -42,10 +42,17 @@ for (const form of [
   assert.throws(() => presentationKind(form), /Unsupported Lean Run form/);
 }
 assert.throws(() => formatPublishedResult(sequenceForm, {initial:frame, steps:Array(MAX_FRAMES).fill(frame)}), /invalid sequence/);
-const limit = {label:"", content:"🌍".repeat((MAX_OUTPUT-4)/2), error:{kind:"none"}};
+const automatonBudget = MAX_OUTPUT + PREVIEW_SHELL_BUDGET;
+const limit = {label:"", content:"x".repeat(automatonBudget - 4), error:{kind:"none"}};
 assert.equal(formatPublishedResult(automatonForm, limit), limit);
 assert.throws(() => formatPublishedResult(automatonForm, {...limit, error:{kind:"some", value:"x"}}), /exceeds/);
 assert.throws(() => formatPublishedResult(automatonForm, {...limit, label:"x"}), /exceeds/);
+// A 128-frame sequence retains the full MAX_OUTPUT content budget on top of its per-frame CSP shell.
+const denseFrame = {label:"", content:"x".repeat(PREVIEW_SHELL_BUDGET + 300), error:{kind:"none"}};
+const denseSequence = {initial:denseFrame, steps:Array(MAX_FRAMES - 1).fill(denseFrame)};
+assert.equal(formatPublishedResult(sequenceForm, denseSequence), denseSequence);
+const overBudgetFrame = {label:"", content:"x".repeat(PREVIEW_SHELL_BUDGET + 600), error:{kind:"none"}};
+assert.throws(() => formatPublishedResult(sequenceForm, {initial:overBudgetFrame, steps:Array(MAX_FRAMES - 1).fill(overBudgetFrame)}), /exceeds/);
 // Shape validation rejects malformed built-in view payloads at the worker boundary.
 assert.throws(() => formatPublishedResult(htmlForm, {}), /invalid HTML preview/);
 assert.throws(() => formatPublishedResult(htmlForm, {srcdoc: 42}), /invalid HTML preview/);

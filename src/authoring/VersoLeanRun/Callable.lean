@@ -49,9 +49,7 @@ private meta def callableAdapter (entry : Ident) (name : Name) (value : Expr) : 
   let env ← getEnv
   let isLocal := (env.getModuleIdxFor? name).isNone
   if isLocal && value == mkConst name then return name
-  let adapter :=
-    if isLocal && env.mainModule.isPrefixOf name then name ++ `leanRun
-    else env.mainModule ++ name ++ `leanRun
+  let adapter := env.mainModule ++ name ++ `leanRun
   let info ← getConstInfo name
   let type ← Lean.Meta.inferType value
   if let some existing := env.find? adapter then

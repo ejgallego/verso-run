@@ -45,7 +45,7 @@ function buildSandboxFrame(doc, className, title) {
 
 function mountSequenceDom(root, data, signal) {
   if (!data || typeof data !== "object" || !Array.isArray(data.steps) || data.steps.length >= MAX_FRAMES) {
-    throw new Error("A sequence presentation needs between 1 and 128 frames");
+    throw new Error(`A sequence presentation needs between 1 and ${MAX_FRAMES} frames`);
   }
   const frames = [data.initial, ...data.steps];
   for (const frame of frames) frameErrorText(frame);
@@ -136,8 +136,7 @@ function mountSequenceDom(root, data, signal) {
   display(0);
 }
 
-function ensureAutomatonDom(root) {
-  if (root.querySelector(".lean-run-automaton-controls")) return;
+function mountAutomatonDom(root) {
   const doc = root.ownerDocument;
   const controls = doc.createElement("div");
   controls.className = "lean-run-automaton-controls";
@@ -243,16 +242,19 @@ export class ViewHost {
     next.setAttribute("data-preview", "current");
     return true;
   }
+  _stageAutomatonFrame(frame) {
+    frameErrorText(frame);
+    const next = this.element.querySelector('[data-preview="next"]');
+    if (!next) throw new Error("Missing staged automaton preview");
+    next.setAttribute("srcdoc", frame.content);
+  }
   async update(frame) {
     if (this.disposed || this.kind !== "automaton" || !this.active) {
       throw new Error("No live presenter to update");
     }
     if (this.pending) throw new Error("A frame is already being presented");
     return this._withDeadline("Frame loading timed out. Try Run again.", async (generation, signal) => {
-      frameErrorText(frame);
-      const next = this.element.querySelector('[data-preview="next"]');
-      if (!next) throw new Error("Missing staged automaton preview");
-      next.setAttribute("srcdoc", frame.content);
+      this._stageAutomatonFrame(frame);
       return this.commitFrame(frame, generation, signal);
     });
   }
@@ -281,11 +283,8 @@ export class ViewHost {
         this.element.setAttribute("srcdoc", data.srcdoc);
         await waitForPreview(this.element, signal);
       } else {
-        frameErrorText(data);
-        ensureAutomatonDom(this.element);
-        const next = this.element.querySelector('[data-preview="next"]');
-        if (!next) throw new Error("Missing staged automaton preview");
-        next.setAttribute("srcdoc", data.content);
+        mountAutomatonDom(this.element);
+        this._stageAutomatonFrame(data);
         if (!await this.commitFrame(data, generation, signal)) return false;
       }
       if (this.disposed || generation !== this.generation) return false;

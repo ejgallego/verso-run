@@ -32,6 +32,16 @@ with serve_directory(Path(args.site).resolve()) as base, sync_playwright() as p:
         <iframe src="{base}preview-external-frame"></iframe>
         <a id="escape" target="_top" href="{base}preview-external-navigation">Escape</a>
         <form action="{base}preview-external-form"><button id="submit">Submit</button></form>'''
+    shell_len = int(subprocess.check_output(
+        ['lake', 'env', 'lean', '--stdin'],
+        input='import VersoLeanRun.Preview\n#eval IO.println (VersoLeanRun.Preview.document "").length\n',
+        cwd=ROOT, text=True).strip())
+    contract_shell = page.evaluate('''async () => {
+        const {PREVIEW_SHELL_BUDGET} = await import(new URL('../lean-run/contract.js', location.href));
+        return PREVIEW_SHELL_BUDGET;
+    }''')
+    assert shell_len == contract_shell, (shell_len, contract_shell)
+    checks.append(f'Preview.document empty shell length ({shell_len}) matches PREVIEW_SHELL_BUDGET')
     wrapped = subprocess.check_output(
         ['lake', 'env', 'lean', '--stdin'],
         input='import VersoLeanRun.Preview\n#eval IO.println (VersoLeanRun.Preview.document '

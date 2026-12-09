@@ -37,9 +37,6 @@ abbrev RenderedAutomatonView := Lean.Vir.RuntimeM RenderedAutomatonSession
 def renderHtml (html : Lean.Html) : RenderedHtml :=
   { srcdoc := document html.render }
 
-def renderFrame (frame : Frame) : Frame String :=
-  frame.map fun html => document html.render
-
 def renderSequence (view : SequenceView) : RenderedSequence :=
   view.map fun html => document html.render
 

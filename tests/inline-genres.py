@@ -159,7 +159,7 @@ with serve_directory(served) as base:
                 card = form(owner, 'card')
                 data = json.loads(card.get_attribute('data-experiment'))
                 assert data['declaration'] == owner+'.Inline.card'
-                assert data['callable'] == owner+'.Inline.card.leanRun'
+                assert data['callable'] == owner+'.'+owner+'.Inline.card.leanRun'
                 assert data['form'] == {'input': {'kind': 'string', 'multiline': False}, 'presentation': {'kind': 'html'}}
                 assert success(card, '<b>& 🌍') == ''
                 iframe = card.locator('iframe')
