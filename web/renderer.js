@@ -87,6 +87,28 @@ export function enhance(element, backend = siteBackend) {
   const sequenceElement = element.querySelector(".lean-run-sequence");
   const automatonElement = element.querySelector(".lean-run-automaton");
   const canvasElement = element.querySelector(".lean-run-canvas");
+  const id = `lean-run-${++instance}`;
+  // Live regions announce every write, even of unchanged text, and playback
+  // updates these elements on each generation.
+  const write = (target, text) => { if (target.textContent !== text) target.textContent = text; };
+  // A message about the input belongs to the field: screen readers read it
+  // with the field, and it stays beside the text it describes.
+  const inputError = element.querySelector(".lean-run-input-error");
+  inputError.id = `${id}-error`;
+  const hint = element.querySelector(".lean-run-input-hint");
+  if (hint) {
+    hint.id = `${id}-hint`;
+    const platform = navigator.userAgentData?.platform ?? navigator.platform;
+    hint.textContent = /Mac|iPhone|iPad/.test(platform) ? "\u2318 Return runs the example" : "Ctrl+Enter runs the example";
+    hint.hidden = false;
+  }
+  const showInputError = message => {
+    write(inputError, message);
+    inputError.hidden = !message;
+    if (message) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");
+    const described = [hint?.id, message && inputError.id].filter(Boolean).join(" ");
+    if (described) input.setAttribute("aria-describedby", described); else input.removeAttribute("aria-describedby");
+  };
   const emit = (state, result = null) => element.dispatchEvent(new CustomEvent("lean-run-result", {
     bubbles: true, detail: { state, result },
   }));
@@ -100,9 +122,6 @@ export function enhance(element, backend = siteBackend) {
     run.textContent = ready ? "Restart" : "Run";
     note.textContent = ready && input.value !== appliedInput ? "Edits apply on Restart." : "";
   };
-  // Live regions announce every write, even of unchanged text, and playback
-  // updates these elements on each generation.
-  const write = (target, text) => { if (target.textContent !== text) target.textContent = text; };
   // A disabled control drops keyboard focus to the page. Hand focus to the
   // control that takes over: Stop while work runs, otherwise Run. A stop can
   // come from leaving the console, so moving focus must not scroll back to it.
@@ -156,7 +175,10 @@ export function enhance(element, backend = siteBackend) {
     run.disabled = busy && !(automatonElement && ready);
     stop.disabled = !busy && !(automatonElement && ready) && !(view?.stoppable);
     showStatus();
-    write(output, value);
+    // Invalid input is reported at the field; the result box stays empty.
+    const invalid = state === "invalid input";
+    showInputError(invalid ? value : "");
+    write(output, invalid ? "" : value);
     inputState();
     keepFocus(focused);
   };
@@ -209,7 +231,7 @@ export function enhance(element, backend = siteBackend) {
           if (automatonElement) ready = value.error.kind === "none";
           // An error first frame means the input cannot start a session.
           const shownState = automatonElement && !ready ? "invalid input" : "success";
-          setState(shownState);
+          setState(shownState, shownState === "invalid input" ? value.error.value ?? "" : "");
           emit(shownState, ready || !automatonElement ? value : null);
           if (automatonElement) {
             viewControls = new AbortController();
@@ -259,6 +281,9 @@ export function enhance(element, backend = siteBackend) {
         delete element.dataset.enhanced;
         element.removeAttribute("data-stale");
         run.textContent = "Run";
+        showInputError("");
+        input.removeAttribute("aria-describedby");
+        if (hint) hint.hidden = true;
         run.disabled = true;
         stop.disabled = true;
         if (note) note.textContent = "";
@@ -322,6 +347,6 @@ export function enhance(element, backend = siteBackend) {
   }, binding);
   owners.set(element, owner);
   element.dataset.enhanced = "true";
-  element.dataset.instance = `lean-run-${++instance}`;
+  element.dataset.instance = id;
   return owner;
 }

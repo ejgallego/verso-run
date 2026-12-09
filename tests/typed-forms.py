@@ -131,6 +131,21 @@ with serve_directory(served) as base:
                 index = {'flip': 4, 'increment': 5, 'lines': 6}[role]
                 page.evaluate('(n) => Reveal.slide(n, 0)', index)
                 page.wait_for_function('(n) => Reveal.getIndices().h === n', arg=index)
+            # Inputs are named by purpose: the author's label, else the parameter.
+            caption = selected.locator('form label > :first-child')
+            assert caption.text_content() == {'flip': 'value : Bool', 'increment': 'value : UInt64',
+                                              'lines': 'Lines to number'}[role]
+            assert caption.evaluate('e => e.localName') == ('span' if role == 'lines' else 'code')
+            field = selected.locator('input, select, textarea')
+            if role == 'increment':
+                assert field.get_attribute('inputmode') == 'numeric'
+            if role == 'lines':
+                assert field.get_attribute('spellcheck') == 'false'
+                assert field.get_attribute('autocapitalize') == 'off'
+                assert field.get_attribute('aria-keyshortcuts') == 'Control+Enter Meta+Enter'
+                hint = selected.locator('.lean-run-input-hint')
+                assert hint.is_visible() and hint.text_content() == 'Ctrl+Enter runs the example'
+                assert field.get_attribute('aria-describedby') == hint.get_attribute('id')
 
         for prefix in ['root', 'nested/prefix']:
             for genre in ['manual', 'blog', 'slides']:
@@ -149,7 +164,17 @@ with serve_directory(served) as base:
                     selected.locator('[type=submit]').click()
                     assert selected.get_attribute('data-state') == 'invalid input', value
                     assert len(page.workers) <= worker_count
+                    # The message is at the field, not in the result box.
+                    message = selected.locator('.lean-run-input-error')
+                    assert message.is_visible() and message.text_content(), value
+                    assert selected.locator('.lean-run-output').text_content() == ''
+                    field = selected.locator('input')
+                    assert field.get_attribute('aria-invalid') == 'true'
+                    assert field.get_attribute('aria-describedby') == message.get_attribute('id')
                 assert call('increment', '41') == oracle('increment', '41')
+                assert selected.locator('.lean-run-input-error').is_hidden()
+                assert selected.locator('input').get_attribute('aria-invalid') is None
+                assert selected.locator('input').get_attribute('aria-describedby') is None
                 record(prefix+'/'+genre+': UInt64 exact large/max/wrap values and invalid-input recovery')
                 visit(prefix, genre, 'lines')
                 textarea = form('lines').locator('textarea')

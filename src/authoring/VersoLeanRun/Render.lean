@@ -23,22 +23,35 @@ def Experiment.browserDescription (experiment : Experiment) : Json :=
 
 /-- Shared input, state, output, and preview controls. -/
 def renderControls (experiment : Experiment) : Html := Id.run do
-  let label := match experiment.form.scalar with
-    | .nat => "Natural number"
-    | .uint64 => "Unsigned 64-bit integer"
-    | .bool => "Boolean"
-    | .string => "Text"
+  let scalar := experiment.form.scalar
+  let typeName := match scalar with
+    | .nat => "Nat" | .uint64 => "UInt64" | .bool => "Bool" | .string => "String"
+  -- Name the input by its purpose: the author's label, else the parameter.
+  let label := match experiment.label, experiment.parameter with
+    | some label, _ => html%{<span>{label}</span>}
+    | none, some parameter => html%{<code>{parameter ++ " : " ++ typeName}</code>}
+    | none, none => html%{<span>{match scalar with
+        | .nat => "Natural number"
+        | .uint64 => "Unsigned 64-bit integer"
+        | .bool => "Boolean"
+        | .string => "Text"}</span>}
   let initial := experiment.initialInput
-  let placeholder := if experiment.form.scalar == .nat || experiment.form.scalar == .uint64 then "0" else "Enter text"
-  let control := if experiment.form.scalar == .bool then
+  let numeric := scalar == .nat || scalar == .uint64
+  let placeholder := if numeric then "0" else "Enter text"
+  let control := if scalar == .bool then
     let options := if initial == "true" then
       html%{<option value="false">false</option><option value="true" selected="selected">true</option>}
       else html%{<option value="false" selected="selected">false</option><option value="true">true</option>}
     html%{<select>{options}</select>}
     else if experiment.form.multiline then
       -- HTML removes the first leading LF in textarea contents. Preserve the preset.
-      html%{<textarea rows="4" maxlength="4096" placeholder={placeholder}>{"\n" ++ initial}</textarea>}
-    else html%{<input type="text" value={initial} placeholder={placeholder} maxlength="4096" autocomplete="off"/>}
+      html%{<textarea rows="4" maxlength="4096" placeholder={placeholder} spellcheck="false" autocapitalize="off" autocorrect="off" aria-keyshortcuts="Control+Enter Meta+Enter">{"\n" ++ initial}</textarea>}
+    else if numeric then
+      html%{<input type="text" inputmode="numeric" value={initial} placeholder={placeholder} maxlength="4096" autocomplete="off"/>}
+    else html%{<input type="text" value={initial} placeholder={placeholder} maxlength="4096" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off"/>}
+  -- The browser fills the hint with the platform's key.
+  let hint := if experiment.form.multiline then
+    html%{<p class="lean-run-input-hint" hidden="hidden"></p>} else .empty
   let preview := if experiment.form.isHtml then
     html%{<iframe class="lean-run-preview" title="HTML result" sandbox="" referrerpolicy="no-referrer" hidden="hidden"></iframe>}
     else if experiment.form.isAutomaton then
@@ -58,6 +71,8 @@ def renderControls (experiment : Experiment) : Html := Id.run do
         <button type="submit" disabled="disabled">Run</button>
         <button type="button" class="lean-run-stop" disabled="disabled">Stop</button>
       </form>
+      {hint}
+      <p class="lean-run-input-error" role="alert" hidden="hidden"></p>
       {inputNote}
       <p class="lean-run-status" role="status" aria-live="polite">Ready</p>
       <pre class="lean-run-output" aria-label="Result"/>

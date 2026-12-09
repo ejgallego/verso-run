@@ -89,6 +89,10 @@ tag := "guide-authoring-block-arguments"
   * Initial reader input; does not run on page load
   * Empty String, `"0"` for Nat/UInt64, `"false"` for Bool
 *
+  * `(label := "...")`
+  * Caption for the input
+  * The parameter and its type, such as `seed : String`
+*
   * `+multiline`
   * A textarea for a String argument
   * Off
@@ -99,6 +103,15 @@ tag := "guide-authoring-block-arguments"
 :::
 
 
+An entry written `def lifeView (seed : String)` labels its input
+`seed : String`. A function whose parameter has no name, such as one declared
+`String → String`, falls back to the input type, such as “Text”. `label` replaces
+either with a caption you choose.
+
+When the browser rejects an input before running it, for example `-1` for a
+`Nat`, the message appears under the field and the field is marked invalid for
+screen readers.
+
 `Bool` inputs use a true/false selector, with presets written as the strings
 `"true"` or `"false"`. `Nat` and `UInt64` inputs accept up to 256 decimal digits,
 including leading zeros. UInt64 values cannot exceed `18446744073709551615`,
@@ -106,7 +119,8 @@ and arithmetic uses Lean's normal wraparound. Values beyond JavaScript's safe
 integer range remain exact.
 
 `+multiline` displays a String input in a textarea, preserving whitespace and
-blank lines. Enter adds a newline; Ctrl+Enter or ⌘+Enter runs the function.
+blank lines. Enter adds a newline; Ctrl+Enter or ⌘+Enter runs the function, as
+a hint under the textarea shows.
 The option is only available for String inputs. String input is limited to
 4096 UTF-16 code units; result limits are described below.
 
@@ -497,7 +511,7 @@ Opening the page leaves the example idle:
 
 Hiding the tab, Stop, and leaving the example cancel any pending restart
 resumption. Showing the tab again does not resume playback. A seed whose first
-frame is an error reports Invalid input and shows only its message. A later
+frame is an error reports Invalid input and shows its message under the seed. A later
 error frame reports Failed, keeps the last state and disables Play and Step;
 Stop still ends the run.
 
