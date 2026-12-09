@@ -82,6 +82,8 @@ with serve_directory(served) as base:
             current(expected[0])
             if expected[0]['error']:
                 assert form().locator('.lean-run-status').inner_text().strip() == 'Invalid input'
+                # One error colour for the status and the message.
+                assert form().evaluate('e => getComputedStyle(e.querySelector(".lean-run-status")).color === getComputedStyle(e.querySelector(".lean-run-sequence-error")).color')
                 assert form().locator('.lean-run-automaton-preview').is_hidden()
                 assert form().frame_locator('iframe[data-preview="current"]').locator('svg').count() == 0
                 assert form().locator('.lean-run-play').is_disabled()
