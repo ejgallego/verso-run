@@ -5,9 +5,8 @@ import { EditorContext, EnvPosContext, useClientNotificationEffect,
 import { usePage, renderPage } from "verso-cast/preview";
 
 const headerStyle = {
-  display: "flex",
-  alignItems: "center",
-  gap: "1em",
+  display: "grid",
+  gap: ".25em",
   position: "sticky",
   top: 0,
   zIndex: 1,
@@ -15,27 +14,118 @@ const headerStyle = {
   background: "var(--vscode-editor-background, light-dark(#ffffff, #0d1117))",
   padding: ".5em 0",
 };
+const controlsStyle = {
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  gap: ".25em 1em",
+};
 const statusStyle = {
   margin: 0,
   minWidth: 0,
+  height: "1.4em",
+  lineHeight: "1.4em",
   whiteSpace: "nowrap",
   overflow: "hidden",
   textOverflow: "ellipsis",
 };
+const noteStyle = {
+  margin: "6px 0 0",
+  fontSize: "0.85em",
+  color: "var(--vscode-descriptionForeground, light-dark(#57606a, #9198a1))",
+};
+const followStyle = `[data-cast-preview] .vir-verso-block-focused {
+  scroll-margin-top: calc(var(--cast-shell-height, 0px) + .5em); scroll-margin-bottom: .5em; }`;
+
+function kilobytes(bytes) {
+  const tenths = Math.floor((bytes + 50) / 100);
+  return `${Math.floor(tenths / 10)}.${tenths % 10} kB`;
+}
+
+const nanos = ms => Math.round(ms * 1e6);
+
+function measure(update, committed, first) {
+  const { notified, requested, received, decoded } = update.times ?? {};
+  const server = update.phases.filter(phase => phase.key !== "decode");
+  const serverNanos = server.reduce((sum, phase) => sum + phase.nanos, 0);
+  const start = notified ?? requested;
+  const label = `${notified !== undefined ? "Last edit" : first ? "Initial preview" : "Refresh"} · v${update.version}`;
+  const ordered = [start, requested, received, decoded, committed].every(Number.isFinite) &&
+    start <= requested && requested <= received && received <= decoded && decoded <= committed;
+  if (!ordered || serverNanos > nanos(received - requested)) {
+    return {
+      measurement: { label, span: "server phases only", phases: server },
+      note: "The browser readings were inconsistent with the server's; showing the server phases.",
+    };
+  }
+  const phases = [
+    ...(notified !== undefined ? [{ key: "lean", label: "Lean processing", nanos: nanos(requested - notified) }] : []),
+    ...server,
+    { key: "transport", label: "Transport", nanos: nanos(received - requested) - serverNanos },
+    { key: "decode", label: "Decode", nanos: nanos(decoded - received) },
+    { key: "render", label: "Render / commit", nanos: nanos(committed - decoded) },
+  ];
+  return {
+    measurement: {
+      label,
+      span: notified !== undefined ? "edit → content committed" : "request → content committed",
+      phases,
+      total: nanos(committed - start),
+    },
+    note: notified !== undefined
+      ? "Lean processing runs from the edit notification until Lean reports the file processed and the page is requested."
+      : "Earlier elaboration is not measured; the request waits for nothing that Lean already finished.",
+  };
+}
+
+function createTimingStore() {
+  let value = { measurement: null, details: [], notes: [] };
+  const listeners = new Set();
+  return {
+    get: () => value,
+    set(next) { value = next; for (const listener of listeners) listener(); },
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+  };
+}
+
+function TimingPanel({ store, debugPanel }) {
+  const report = React.useSyncExternalStore(store.subscribe, store.get);
+  return debugPanel ? React.createElement(debugPanel, { reportJson: JSON.stringify(report) }) : null;
+}
+
+const toggle = (label, checked, set) => React.createElement("label", { style: { whiteSpace: "nowrap" } },
+  React.createElement("input", {
+    type: "checkbox",
+    checked,
+    onChange: event => set(event.target.checked),
+  }), ` ${label}`);
+
+function useFollowedCursor(position, current) {
+  const [held, setHeld] = React.useState(null);
+  const line = position?.line, character = position?.character;
+  if (current && Number.isInteger(line) && Number.isInteger(character) &&
+      (held?.line !== line || held?.character !== character)) {
+    const cursor = { line, character };
+    setHeld(cursor);
+    return cursor;
+  }
+  return held;
+}
 
 // One native selection lifetime for the displayed Manual page. Anchor RPC at
 // the imported header so ordinary cursor movement does not select a new session.
-export function PageHost({ uri, decode, view }) {
+export function PageHost({ uri, position, decode, view, debugPanel }) {
   const anchor = React.useMemo(() => ({ uri, line: 0, character: 0 }), [uri]);
   return React.createElement(EnvPosContext.Provider, { value: anchor },
-    React.createElement(PageAtUri, { key: uri, uri, decode, view }));
+    React.createElement(PageAtUri, { key: uri, uri, position, decode, view, debugPanel }));
 }
 
-function PageAtUri({ uri, decode, view }) {
+function PageAtUri({ uri, position, decode, view, debugPanel }) {
   const session = useRpcSession();
   const editor = React.useContext(EditorContext);
   const owner = React.useRef(null);
   const versionRef = React.useRef(undefined);
+  const notifiedAtRef = React.useRef(undefined);
   // `verso-cast/preview`'s `usePage` validates `reply.hasErrors` without exposing
   // it on `state.lastGood`; cache it per selection signal until `verso-cast` does.
   const hasErrorsBySelection = React.useRef(new WeakMap());
@@ -46,6 +136,13 @@ function PageAtUri({ uri, decode, view }) {
   const [serverStopped, setServerStopped] = React.useState(false);
   const [selection, setSelection] = React.useState(null);
   const [debug, setDebug] = React.useState(false);
+  const [followCursor, setFollowCursor] = React.useState(true);
+  const [highlightChanges, setHighlightChanges] = React.useState(false);
+  const section = React.useRef(null);
+  const header = React.useRef(null);
+  const followed = React.useRef(null);
+  const [store] = React.useState(createTimingStore);
+  const recorded = React.useRef({ lastId: null, completed: 0 });
 
   const invalidate = () => {
     // Run placement owners bind directly to this signal in native effects.
@@ -57,6 +154,7 @@ function PageAtUri({ uri, decode, view }) {
   useClientNotificationEffect("textDocument/didChange", event => {
     if (event.textDocument.uri !== uri || event.contentChanges.length === 0) return;
     invalidate();
+    notifiedAtRef.current = performance.now();
     versionRef.current = event.textDocument.version;
     setVersion(event.textDocument.version);
     setProcessing(true);
@@ -65,6 +163,7 @@ function PageAtUri({ uri, decode, view }) {
   useClientNotificationEffect("textDocument/didClose", event => {
     if (event.textDocument.uri !== uri) return;
     invalidate();
+    notifiedAtRef.current = undefined;
     versionRef.current = undefined;
     setClosed(true);
     setProcessing(false);
@@ -74,6 +173,7 @@ function PageAtUri({ uri, decode, view }) {
   useClientNotificationEffect("textDocument/didOpen", event => {
     if (event.textDocument.uri !== uri) return;
     invalidate();
+    notifiedAtRef.current = undefined;
     versionRef.current = event.textDocument.version;
     setClosed(false);
     setProcessing(false);
@@ -114,6 +214,7 @@ function PageAtUri({ uri, decode, view }) {
 
   useEvent(editor.events.serverRestarted, () => {
     invalidate();
+    notifiedAtRef.current = undefined;
     versionRef.current = undefined;
     setServerStopped(false);
     setProcessing(false);
@@ -125,7 +226,9 @@ function PageAtUri({ uri, decode, view }) {
     if (processing || closed || serverStopped) return;
     const controller = new AbortController();
     owner.current = controller;
-    setSelection(Object.freeze({ session, uri, expectedVersion: version, signal: controller.signal }));
+    const notifiedAt = notifiedAtRef.current;
+    notifiedAtRef.current = undefined;
+    setSelection(Object.freeze({ session, uri, expectedVersion: version, notifiedAt, signal: controller.signal }));
     return () => { controller.abort(); owner.current = null; };
   }, [session, uri, version, processing, closed, serverStopped, refresh]);
 
@@ -135,6 +238,33 @@ function PageAtUri({ uri, decode, view }) {
   }, [decode]);
 
   const state = usePage(selection, trackingDecode);
+  const cursor = useFollowedCursor(position, state.matchesSelection);
+
+  React.useEffect(() => {
+    const node = section.current?.querySelector("article .vir-verso-block-focused") ?? null;
+    if (node === followed.current) return;
+    followed.current = node;
+    if (!node) return;
+    section.current.style.setProperty("--cast-shell-height", `${header.current?.offsetHeight ?? 0}px`);
+    node.scrollIntoView({ block: "nearest" });
+  });
+
+  React.useEffect(() => {
+    const update = state.lastUpdate;
+    if (!update || update.id === recorded.current.lastId) return;
+    recorded.current.lastId = update.id;
+    const previous = store.get();
+    if (!update.ok) {
+      store.set({
+        ...previous,
+        details: [...previous.details.filter(([key]) => key !== "last update"), ["last update", update.kind || "failed"]],
+      });
+      return;
+    }
+    const { measurement, note } = measure(update, performance.now(), recorded.current.completed++ === 0);
+    store.set({ measurement, details: [["payload", kilobytes(update.bytes)]], notes: [note] });
+  }, [state.lastUpdate, store]);
+
   const pageHasErrors = Boolean(
     state.matchesSelection &&
     state.lastGood?.selection?.signal &&
@@ -148,20 +278,26 @@ function PageAtUri({ uri, decode, view }) {
     : message;
 
   return React.createElement("section", {
+    ref: section,
+    "data-cast-preview": true,
     "data-cast-preview-current": state.matchesSelection,
     "data-cast-page-errors": pageHasErrors ? "true" : undefined,
   },
-    React.createElement("header", { "data-cast-preview-shell": true, style: headerStyle },
-      React.createElement("label", { style: { whiteSpace: "nowrap" } },
-        React.createElement("input", {
-          type: "checkbox",
-          checked: debug,
-          onChange: event => setDebug(event.target.checked),
-        }),
-        " Debug",
-      ),
+    React.createElement("style", null, followStyle),
+    React.createElement("header", { ref: header, "data-cast-preview-shell": true, style: headerStyle },
+      React.createElement("div", { style: controlsStyle },
+        toggle("Debug", debug, setDebug),
+        toggle("Follow cursor", followCursor, setFollowCursor)),
       React.createElement("p", { role: "status", title: messageTitle, style: statusStyle }, message)),
-    debug && React.createElement("aside", { "data-cast-debug": true },
-      "Whole checked page · raw document · no website traversal"),
-    renderPage({ view }, state, { debug }));
+    debug && React.createElement("div", { "data-cast-debug": true },
+      React.createElement("div", { style: controlsStyle },
+        toggle("Highlight changes", highlightChanges, setHighlightChanges)),
+      React.createElement("p", { style: noteStyle },
+        "Whole checked page · raw document · no website traversal"),
+      React.createElement(TimingPanel, { store, debugPanel })),
+    renderPage({ view }, state, {
+      debug,
+      cursor: followCursor ? cursor : null,
+      highlightChanges: debug && highlightChanges,
+    }));
 }

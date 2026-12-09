@@ -61,6 +61,7 @@ window.checkPlacement = async () => {
     version: 1,
     hasErrors: false,
     documentJson,
+    sourceMapJson: '{"entries":[]}',
     reference: Object.freeze({ __rpcref: "page-1" }),
     wrongSignature: false,
     corruptWasm: false,
@@ -91,6 +92,7 @@ window.checkPlacement = async () => {
           version: fixture.version,
           snapshotRef: fixture.reference,
           documentJson: fixture.documentJson,
+          sourceMapJson: fixture.sourceMapJson,
           hasErrors: fixture.hasErrors,
         };
         fixture.docRequests.push({ signal: options.abortSignal, version: fixture.version });
@@ -374,6 +376,29 @@ window.checkPlacement = async () => {
     fixture.wrongSignature = false;
     await runAndExpect(0, "Hello, Ada!");
     checks.push("independent signature refusal fails cleanly and retry succeeds");
+
+    // VersoCast cursor-following, debug timing panel, and highlight-changes controls.
+    fixture.sourceMapJson = JSON.stringify({
+      entries: [{ path: "part-root-block-0", range: { start: { line: 0, character: 0 }, end: { line: 10, character: 0 } } }],
+    });
+    await editAndFinish({ nextDoc: documentJson });
+    const headerCheckboxes = [...document.querySelectorAll('[data-cast-preview-shell] input[type="checkbox"]')];
+    check(headerCheckboxes.length === 2, "header renders Debug and Follow cursor toggles");
+    const [debugToggle, followToggle] = headerCheckboxes;
+    check(!debugToggle.checked && followToggle.checked, "Follow cursor defaults on and Debug defaults off");
+    await until(() => Boolean(document.querySelector("article .vir-verso-block-focused")));
+    await act(() => { followToggle.click(); });
+    check(!document.querySelector("article .vir-verso-block-focused"), "unchecking Follow cursor clears focus outline");
+    await act(() => { followToggle.click(); });
+    await until(() => Boolean(document.querySelector("article .vir-verso-block-focused")));
+    await act(() => { debugToggle.click(); });
+    const debugBox = document.querySelector("[data-cast-debug]");
+    check(debugBox && debugBox.textContent.includes("Highlight changes"), "Debug reveals Highlight changes toggle");
+    check(debugBox.textContent.includes("Last edit") || debugBox.textContent.includes("Refresh"),
+      "Debug renders VersoCast timing panel");
+    await act(() => { debugToggle.click(); });
+    fixture.sourceMapJson = '{"entries":[]}';
+    checks.push("VersoCast cursor following, Highlight changes, and debug timing panel work end-to-end");
   } finally {
     await act(() => root.unmount());
     globalThis.Worker = NativeWorker;

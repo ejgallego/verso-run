@@ -6,7 +6,7 @@ require verso from git "https://github.com/leanprover/verso.git" @ "c0fce8ca212d
 require lean_vir from git "https://github.com/leanprover/lean-vir" @ "1a7ce9a1110dcb79f175d9405fc102534d855c8f"
 require illuminate from git "https://github.com/leanprover/illuminate" @ "4e249858218b92b0fe8860eadfa59e97b0f37f2a"
 require «verso-slides» from git "https://github.com/leanprover/verso-slides" @ "ad0402e4d76c6efc8a397a3782ac4f652739264e"
-require «verso-cast» from git "https://github.com/ejgallego/verso-cast" @ "6777ed557bd7c6bc55f93efe1142f7b29bb4c3fb"
+require «verso-cast» from git "https://github.com/ejgallego/verso-cast" @ "b2a5dc236677da0d785a6a561cec4dd0ffe38cbe"
 
 package verso_run
 

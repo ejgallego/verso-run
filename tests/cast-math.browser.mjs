@@ -29,6 +29,7 @@ window.checkMath = async () => {
         uri: "file:///CastMathDoc.lean",
         version: 1,
         documentJson,
+        sourceMapJson: '{"entries":[]}',
         snapshotRef: Object.freeze({ __rpcref: "controlled-page" }),
         hasErrors: false,
       });
