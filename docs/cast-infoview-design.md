@@ -10,7 +10,7 @@ shell.
 | Layer | Responsibility | Key modules |
 | --- | --- | --- |
 | Shared contracts | Built-in VIR call signatures and Manual block decoding | `VersoLeanRun.Contract`, `VersoLeanRun.Manual` (`Block.leanRun.decode?`) |
-| Server RPC | Resolve one admitted scalar Run entry from a checked `Page` snapshot and emit its `.irpkg` | `VersoLeanRun.Cast.Server` (`program`) |
+| Server RPC | Resolve one admitted built-in Run entry from a checked `Page` snapshot (`program`) and supply the shared `VersoLeanRunPresenter` package set (`presenter`) | `VersoLeanRun.Cast.Server` (`program`, `presenter`) |
 | Lean view bridge | Configure `VersoCast.Manual.Preview.create` with KaTeX math and native `RunPlacement` leaves | `VersoLeanRun.Cast` (`View`, `widget`) |
 | Native page host | Anchor RPC at line 0, track edits/close/open/server restarts, own `selection.signal`, call `usePage`/`renderPage` | `web/cast/page.js` |
 | Native placement host | Manage per-block RAII `Scope(page.signal)`, preserve typed input across unrelated edits, cache Wasm bytes per session | `web/cast/widget.js`, `web/cast/backend.js` |
@@ -50,18 +50,24 @@ shell.
    `VersoLeanRun.Cast.Server.program` RPC enforces per-entry soundness on a
    version-matched `Page` snapshot (matching Lean's `#eval` boundary):
    unrelated errors elsewhere in the file do not block unaffected Run blocks,
-   while entries with conflicting duplicate bindings, non-scalar presentations,
+   while entries with conflicting duplicate bindings, custom result presenters,
    mismatched signatures, missing IR/externs, or compiled IR `sorryDep?` fail
    with `.invalidParams` when run. Proof-erased `Prop` `sorry` remains allowed,
    consistent with `#eval` and batch `verso-run`. The browser never selects an
-   arbitrary compiler root or supplies the expected signature.
+   arbitrary compiler root or supplies the expected signature. The shared
+   `VersoLeanRun.Cast.Server.presenter` RPC serves `VersoLeanRunPresenter`'s
+   embedded package set and compiler-derived DOM contracts once per session for
+   `Html`, `SequenceView`, and `AutomatonView` blocks.
 
 ## Current scope and follow-ups
 
-- **Scalar execution only**: `String`, `Nat`, `Bool`, and `UInt64` Run blocks
-  execute in the infoview. Non-scalar presentations (`Html`, `SequenceView`,
-  `AutomatonView`, custom `ResultPresenter`) are rejected on the server and
-  disabled up front in `RunPlacement`.
+- **All built-in Run views supported**: Scalar (`String`, `Nat`, `Bool`,
+  `UInt64`), `Lean.Html` (including Illuminate SVG drawing commands),
+  `SequenceView`, and `AutomatonView` blocks execute in the infoview through
+  the same `editorBackend` + `ViewHost` path used by published sites. Custom
+  `ResultPresenter` blocks remain disabled up front in `RunPlacement` and
+  rejected by `Cast.Server` until custom JS/CSS asset loading under VS Code's
+  webview CSP is designed.
 - **Optional build targets**: `VersoLeanRunCast`, `LeanRunInfoviewDemo`, and
   `LeanRunInfoviewSetup` stay outside `@[default_target]` so ordinary site
   builds do not require bundling `CastWidget.mjs` or preparing `.vir/`.

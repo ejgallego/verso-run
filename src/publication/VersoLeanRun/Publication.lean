@@ -124,20 +124,20 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
       let expected ← VersoLeanRunPresenterResources.expectedAutomaton
       let commit ← VersoLeanRunPresenterResources.expectedAutomatonCommit
       viewPresenters := viewPresenters ++ [("automaton", Lean.Json.mkObj [
-        ("manifest", .str manifest), ("declaration", .str "VersoLeanRun.Presenter.stageAutomaton"),
+        ("manifest", .str manifest), ("declaration", .str VersoLeanRunPresenterResources.automatonDeclaration),
         ("expectedExport", expected),
         ("commit", Lean.Json.mkObj [
-          ("declaration", .str "VersoLeanRun.Presenter.commitAutomaton"),
+          ("declaration", .str VersoLeanRunPresenterResources.automatonCommitDeclaration),
           ("expectedExport", commit)])])]
     if sequence then
       let expected ← VersoLeanRunPresenterResources.expectedMount
       viewPresenters := viewPresenters ++ [("sequence", Lean.Json.mkObj [
-        ("manifest", .str manifest), ("declaration", .str "VersoLeanRun.Presenter.mount"),
+        ("manifest", .str manifest), ("declaration", .str VersoLeanRunPresenterResources.sequenceDeclaration),
         ("expectedExport", expected)])]
     if html then
       let expected ← VersoLeanRunPresenterResources.expectedHtml
       viewPresenters := viewPresenters ++ [("html", Lean.Json.mkObj [
-        ("manifest", .str manifest), ("declaration", .str "VersoLeanRun.Presenter.mountHtml"),
+        ("manifest", .str manifest), ("declaration", .str VersoLeanRunPresenterResources.htmlDeclaration),
         ("expectedExport", expected)])]
     fields := fields ++ [("presenters", Lean.Json.mkObj viewPresenters)]
   let mut files := site.files

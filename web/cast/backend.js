@@ -1,8 +1,9 @@
 import { presentationKind } from "../contract.js";
 import { waitForSignal } from "../lifetime.js";
 
-const SCALAR_ONLY_MESSAGE = "Only scalar Run examples are supported in the infoview preview yet";
+const CUSTOM_UNSUPPORTED_MESSAGE = "Custom result presenters are not supported in the infoview preview yet";
 const RUNTIME_FAILURE_PHASES = new Set(["integrity", "runtime-manifest", "runtime-creation", "compatibility"]);
+const VIEW_KINDS = new Set(["html", "sequence", "automaton"]);
 
 export function decodeBase64(value) {
   if (typeof value !== "string") throw new TypeError("Expected base64 string");
@@ -16,15 +17,18 @@ export function decodeBase64(value) {
 // This backend retains the displayed snapshot, never a global latest reference.
 export function editorBackend(page, runtime, createWorker) {
   const current = () => !!page.signal && !page.signal.aborted;
+  const joinSignal = signal => {
+    const signals = [signal, page.signal].filter(Boolean);
+    return signals.length > 1 ? AbortSignal.any(signals) : signals[0];
+  };
   return {
     async acquireCall(description, signal) {
       if (signal?.aborted) throw signal.reason;
-      if (presentationKind(description.form) !== "text") {
-        throw new Error(SCALAR_ONLY_MESSAGE);
+      if (presentationKind(description.form) === "custom") {
+        throw new Error(CUSTOM_UNSUPPORTED_MESSAGE);
       }
       if (!current()) throw new Error("Wait for a current checked page before running this example");
-      const signals = [signal, page.signal].filter(Boolean);
-      const joined = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
+      const joined = joinSignal(signal);
       const work = (async () => {
         const reply = await page.session.call("VersoLeanRun.Cast.Server.program", {
           snapshotRef: page.snapshotRef,
@@ -62,8 +66,48 @@ export function editorBackend(page, runtime, createWorker) {
       // Evict cached Wasm bytes if runtime verification fails so fixing disk assets recovers on retry.
       if (phase && RUNTIME_FAILURE_PHASES.has(phase)) runtime.evict?.(page.session);
     },
-    acquireView() {
-      throw new Error(SCALAR_ONLY_MESSAGE);
+    async acquireView(kind, signal) {
+      if (signal?.aborted) throw signal.reason;
+      if (!VIEW_KINDS.has(kind)) throw new Error(`Unsupported infoview view '${kind}'`);
+      if (!current()) throw new Error("Wait for a current checked page before displaying this view");
+      const joined = joinSignal(signal);
+      const work = (async () => {
+        let prepared, bundle;
+        try {
+          [prepared, bundle] = await Promise.all([
+            runtime.preparedRuntime(page.session, joined),
+            runtime.presenterBundle(page.session, joined),
+          ]);
+        } catch (error) {
+          if (typeof error?.phase === "string" && RUNTIME_FAILURE_PHASES.has(error.phase)) {
+            runtime.evict?.(page.session);
+          }
+          throw error;
+        }
+        if (joined?.aborted) throw joined.reason;
+        if (!current()) throw new Error("The displayed page was replaced");
+        const spec = bundle.specs[kind];
+        if (!spec) throw new Error(`Missing infoview ${kind} presenter contract`);
+        const expectedExports = { [spec.declaration]: spec.expectedExport };
+        if (kind === "automaton") {
+          expectedExports[spec.commitDeclaration] = spec.commitExpectedExport;
+        }
+        const program = await prepared.createProgram({
+          irPackageSet: bundle.irPackageSet,
+          expectedExports,
+          signal: joined,
+        });
+        if (joined?.aborted || !current()) {
+          try { program.dispose(); } catch {}
+          throw joined?.aborted ? joined.reason : new Error("The displayed page was replaced");
+        }
+        return {
+          program,
+          declaration: spec.declaration,
+          commitDeclaration: spec.commitDeclaration,
+        };
+      })();
+      return joined ? waitForSignal(work, joined) : work;
     },
   };
 }

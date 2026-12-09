@@ -282,5 +282,5 @@ lean_exe «lean-run-infoview-assets» where
 
 lean_lib LeanRunInfoviewSourceGate where
   srcDir := "tests/cast"
-  roots := #[`CastEditorFixture, `CastMathDoc]
+  roots := #[`CastEditorFixture, `CastMathDoc, `CastRichFixture]
   requiresModuleSystem := true

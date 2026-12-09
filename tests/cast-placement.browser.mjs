@@ -30,7 +30,12 @@ const toBase64 = bytes => {
 window.checkPlacement = async () => {
   const checks = [];
   const uri = "file:///CastEditorFixture.lean";
-  const [wasmBytes, viewPackage, documentJson, contracts, runtimeManifest, greetPkg, doublePkg, countPkg] =
+  const [
+    wasmBytes, viewPackage, documentJson, contracts, runtimeManifest,
+    greetPkg, doublePkg, countPkg,
+    presenterBundle, richDocumentJson, richContracts,
+    htmlCardPkg, diagramPkg, stackViewPkg, lifeViewPkg,
+  ] =
     await Promise.all([
       fetch("runtime.wasm").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
       fetch("view.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
@@ -40,13 +45,25 @@ window.checkPlacement = async () => {
       fetch("greet.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
       fetch("double.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
       fetch("count.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
+      fetch("presenter.json").then(r => r.json()),
+      fetch("rich-document.json").then(r => r.text()),
+      fetch("rich-contracts.json").then(r => r.json()),
+      fetch("htmlCard.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
+      fetch("diagram.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
+      fetch("stackView.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
+      fetch("lifeView.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
     ]);
   const wasmBase64 = toBase64(wasmBytes);
   const corruptWasmBase64 = toBase64(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
+  const allContracts = [...contracts, ...richContracts];
   const packagesByDeclaration = {
     greet: toBase64(greetPkg),
     "LeanRunInfoview.double": toBase64(doublePkg),
     count: toBase64(countPkg),
+    htmlCard: toBase64(htmlCardPkg),
+    chainDiagram: toBase64(diagramPkg),
+    "LeanRunSequence.Examples.stackView": toBase64(stackViewPkg),
+    "LeanRunSequence.Life.lifeView": toBase64(lifeViewPkg),
   };
 
   const virRuntime = await createVirRuntime({
@@ -70,6 +87,7 @@ window.checkPlacement = async () => {
     heldProgram: null,
     readAssetCalls: 0,
     programCalls: 0,
+    presenterCalls: 0,
     docRequests: [],
   };
 
@@ -96,6 +114,10 @@ window.checkPlacement = async () => {
         fixture.docRequests.push({ signal: options.abortSignal, version: fixture.version });
         return Promise.resolve(reply);
       }
+      if (method === "VersoLeanRun.Cast.Server.presenter") {
+        fixture.presenterCalls++;
+        return Promise.resolve(presenterBundle);
+      }
       if (method === "VersoLeanRun.Cast.Server.program") {
         fixture.programCalls++;
         check(params.snapshotRef === fixture.reference, "program RPC retains exact captured snapshotRef");
@@ -105,7 +127,7 @@ window.checkPlacement = async () => {
             message: `Cannot run ${params.declaration}: it depends on sorry or an elaboration error`,
           });
         }
-        const contract = contracts.find(row => row.description.declaration === params.declaration);
+        const contract = allContracts.find(row => row.description.declaration === params.declaration);
         check(contract, `known contract for ${params.declaration}`);
         const expectedExport = fixture.wrongSignature
           ? { args: [{ native: { type: { tag: "bool" } }, value: { tag: "boolean" } }],
@@ -346,21 +368,105 @@ window.checkPlacement = async () => {
     await runAndExpect(0, "Hello, Linus!");
     checks.push("per-entry soundness keeps sound blocks runnable alongside page errors, refuses sorry entries, and handles stale state cleanly");
 
-    // Non-scalar presentation is disabled up front; collapsed := true renders <details>.
+    // Custom ResultPresenter placement is disabled up front; collapsed := true renders <details>.
     const variantDoc = documentJson
-      .replace('"presentation":{"kind":"text"}', '"presentation":{"kind":"html"}')
+      .replace('"presentation":{"kind":"text"}', '"presentation":{"kind":"custom","resultType":"CustomWidget"}')
       .replace('"collapsed":false', '"collapsed":true');
     check(variantDoc !== documentJson, "fixture contains scalar and collapsed tags to replace");
-    const workersBeforeNonScalar = workers.length;
+    const workersBeforeCustom = workers.length;
     await editAndFinish({ nextDoc: variantDoc });
-    check(slots()[0].querySelector('[type="submit"]').disabled, "non-scalar placement disabled up front");
-    check(/scalar/i.test(slots()[0].querySelector(".lean-run-status").textContent),
-      "non-scalar placement explains limitation");
-    check(workers.length === workersBeforeNonScalar, "non-scalar placement spawns no worker");
+    check(slots()[0].querySelector('[type="submit"]').disabled, "custom presenter placement disabled up front");
+    check(/Custom result presenters/i.test(slots()[0].querySelector(".lean-run-status").textContent),
+      "custom presenter placement explains limitation");
+    check(workers.length === workersBeforeCustom, "custom presenter placement spawns no worker");
     check(document.querySelector("details.lean-run-source > summary")?.textContent === "View Lean implementation",
       "collapsed := true renders source inside <details class='lean-run-source'>");
     await editAndFinish({ nextDoc: documentJson });
-    checks.push("non-scalar placement is disabled up front and collapsed := true renders <details>");
+    checks.push("custom result presenter is disabled up front and collapsed := true renders <details>");
+
+    // Generic built-in rich views: Lean.Html, Illuminate SVG, SequenceView, and AutomatonView
+    // all run through real Wasm workers and the session-cached VersoLeanRunPresenter bundle.
+    await editAndFinish({ nextDoc: richDocumentJson });
+    await until(() => slots().length === 4 && slots().every(slot => !slot.querySelector('[type="submit"]').disabled));
+    check(fixture.presenterCalls === 0, "rendering rich placements does not fetch presenter before Run");
+
+    // 1) Lean.Html card with escaped user input and stale marking on edit.
+    slots()[0].querySelector("input").value = "<b>Ada</b>";
+    submit(0);
+    await until(() => slots()[0].dataset.state === "success");
+    const htmlFrame = slots()[0].querySelector("iframe.lean-run-preview");
+    check(htmlFrame && !htmlFrame.hidden && htmlFrame.getAttribute("sandbox") === "",
+      "Html preview renders in a visible sandboxed iframe");
+    check(htmlFrame.getAttribute("srcdoc")?.includes("Hello, &lt;b&gt;Ada&lt;/b&gt;!"),
+      "Html preview escapes reader input");
+    const htmlInput = slots()[0].querySelector("input");
+    htmlInput.value = "Grace";
+    htmlInput.dispatchEvent(new Event("input", { bubbles: true }));
+    check(slots()[0].hasAttribute("data-stale") && !htmlFrame.hidden,
+      "editing Html input keeps stale preview visible");
+    submit(0);
+    await until(() => slots()[0].dataset.state === "success" && !slots()[0].hasAttribute("data-stale"));
+    check(htmlFrame.getAttribute("srcdoc")?.includes("Hello, Grace!"),
+      "re-running Html replaces stale preview");
+
+    // 2) Illuminate SVG diagram updates geometry cleanly.
+    submit(1);
+    await until(() => slots()[1].dataset.state === "success");
+    const svgFrame = slots()[1].querySelector("iframe.lean-run-preview");
+    check(svgFrame && !svgFrame.hidden && (svgFrame.getAttribute("srcdoc")?.includes("<svg") ?? false),
+      "Illuminate SVG renders inside sandboxed iframe");
+    check(svgFrame.getAttribute("srcdoc")?.includes("4 nodes, 3 links"),
+      "Illuminate SVG renders initial 4-node count");
+    slots()[1].querySelector("input").value = "2";
+    submit(1);
+    await until(() => slots()[1].dataset.state === "success" &&
+      (svgFrame.getAttribute("srcdoc")?.includes("2 nodes, 1 links") ?? false));
+
+    // 3) SequenceView stack stepper navigates frames without extra worker calls.
+    submit(2);
+    await until(() => slots()[2].dataset.state === "success");
+    check(slots()[2].querySelector(".lean-run-status").textContent === "Trace ready",
+      "SequenceView reports Trace ready");
+    const seqFrame = slots()[2].querySelector(".lean-run-sequence-frame");
+    check(seqFrame && (seqFrame.getAttribute("srcdoc")?.includes("Empty stack") ?? false),
+      "SequenceView renders initial step");
+    const workersAfterSeq = workers.length;
+    slots()[2].querySelector(".lean-run-sequence-next").click();
+    await until(() => slots()[2].querySelector(".lean-run-sequence-position").textContent.startsWith("Step 2 of "));
+    check(workers.length === workersAfterSeq, "SequenceView navigation uses no extra worker");
+
+    // 4) AutomatonView Game of Life steps, plays, rejects invalid seed, and stops on edit.
+    submit(3);
+    await until(() => slots()[3].dataset.state === "success");
+    check(slots()[3].querySelector(".lean-run-sequence-position").textContent === "Generation 0",
+      "AutomatonView starts at Generation 0");
+    const lifeFrame = () => slots()[3].querySelector('iframe[data-preview="current"]');
+    check(lifeFrame()?.getAttribute("srcdoc")?.includes("Game of Life generation 0"),
+      "AutomatonView renders Generation 0 SVG");
+    slots()[3].querySelector(".lean-run-step").click();
+    await until(() => slots()[3].querySelector(".lean-run-sequence-position").textContent === "Generation 1");
+    slots()[3].querySelector(".lean-run-play").click();
+    await until(() => {
+      const text = slots()[3].querySelector(".lean-run-sequence-position").textContent;
+      const match = /^Generation (\d+)$/.exec(text);
+      return match && Number(match[1]) >= 3;
+    });
+    slots()[3].querySelector(".lean-run-play").click();
+    await until(() => slots()[3].querySelector(".lean-run-status").textContent === "Paused");
+    slots()[3].querySelector("textarea").value = "#x#";
+    submit(3);
+    await until(() => slots()[3].dataset.state === "invalid input");
+    check(slots()[3].querySelector(".lean-run-sequence-error").textContent.includes("# and ."),
+      "AutomatonView reports invalid seed clearly");
+    slots()[3].querySelector("textarea").value = ".#.\n..#\n###";
+    submit(3);
+    await until(() => slots()[3].dataset.state === "success");
+    slots()[3].querySelector(".lean-run-play").click();
+    await until(() => slots()[3].querySelector(".lean-run-status").textContent === "Playing");
+    check(fixture.presenterCalls === 1,
+      `presenter bundle cached across all rich views (expected 1 call, got ${fixture.presenterCalls})`);
+    await editAndFinish({ nextDoc: documentJson });
+    checks.push("generic built-in rich views (Html, Illuminate SVG, SequenceView, AutomatonView) run with cached presenter and clean edit disposal");
 
     // Independent signature mismatch fails before execution and explicit retry succeeds.
     fixture.wrongSignature = true;

@@ -1,4 +1,5 @@
 import React from "react";
+import { prepareRuntime } from "lean-vir";
 import css from "./cast.css";
 import VirShell from "__VIR_SHELL__";
 import workerSource from "__RUN_WORKER__";
@@ -49,6 +50,79 @@ function wasmFlightFor(session, wasmPath) {
   return flight;
 }
 
+const preparedRuntimeFlights = new WeakMap();
+function preparedRuntimeFlightFor(session, wasmPath, manifest, contentId) {
+  let byPath = preparedRuntimeFlights.get(session);
+  if (!byPath) {
+    byPath = new Map();
+    preparedRuntimeFlights.set(session, byPath);
+  }
+  let flight = byPath.get(wasmPath);
+  if (!flight) {
+    flight = singleFlight(async signal => {
+      const wasmBytes = await wasmFlightFor(session, wasmPath).acquire(signal);
+      if (signal?.aborted) throw signal.reason;
+      return prepareRuntime({
+        wasmBytes,
+        runtimeManifest: manifest,
+        expectedRuntimeContentId: contentId,
+        signal,
+      });
+    }, {
+      timeoutMs: 15000,
+      timeoutMessage: "Infoview view runtime preparation timed out. Choose Run to retry.",
+    });
+    byPath.set(wasmPath, flight);
+  }
+  return flight;
+}
+
+function validatePresenterSpec(spec, kind, requireCommit) {
+  if (!spec || typeof spec !== "object" ||
+      typeof spec.declaration !== "string" || !spec.declaration.length ||
+      !spec.expectedExport || typeof spec.expectedExport !== "object") {
+    throw new Error(`Invalid infoview ${kind} presenter contract`);
+  }
+  if (requireCommit && (
+      typeof spec.commitDeclaration !== "string" || !spec.commitDeclaration.length ||
+      !spec.commitExpectedExport || typeof spec.commitExpectedExport !== "object")) {
+    throw new Error(`Invalid infoview ${kind} commit presenter contract`);
+  }
+  return {
+    declaration: spec.declaration,
+    expectedExport: spec.expectedExport,
+    commitDeclaration: spec.commitDeclaration ?? undefined,
+    commitExpectedExport: spec.commitExpectedExport ?? undefined,
+  };
+}
+
+const presenterFlights = new WeakMap();
+function presenterFlightFor(session) {
+  let flight = presenterFlights.get(session);
+  if (!flight) {
+    flight = singleFlight(async signal => {
+      const reply = await session.call("VersoLeanRun.Cast.Server.presenter", {}, { abortSignal: signal });
+      if (!reply || typeof reply !== "object" ||
+          !Array.isArray(reply.packageSetBase64) || reply.packageSetBase64.length === 0 ||
+          reply.packageSetBase64.some(entry => typeof entry !== "string" || !entry.length)) {
+        throw new Error("Invalid infoview presenter package reply");
+      }
+      const specs = {
+        html: validatePresenterSpec(reply.html, "html", false),
+        sequence: validatePresenterSpec(reply.sequence, "sequence", false),
+        automaton: validatePresenterSpec(reply.automaton, "automaton", true),
+      };
+      const irPackageSet = reply.packageSetBase64.map(decodeBase64);
+      return { irPackageSet, specs };
+    }, {
+      timeoutMs: 15000,
+      timeoutMessage: "Infoview view presenter loading timed out. Choose Run to retry.",
+    });
+    presenterFlights.set(session, flight);
+  }
+  return flight;
+}
+
 export function RunPlacement({ page, matchesSelection, description, controlsHtml }) {
   const runtime = React.useContext(RuntimeContext);
   const slot = React.useRef(null);
@@ -83,8 +157,8 @@ export function RunPlacement({ page, matchesSelection, description, controlsHtml
       if (output) output.textContent = "";
     };
     const parsed = JSON.parse(description);
-    if (presentationKind(parsed.form) !== "text") {
-      disable("Only scalar Run examples are supported in the infoview preview yet");
+    if (presentationKind(parsed.form) === "custom") {
+      disable("Custom result presenters are not supported in the infoview preview yet");
       return;
     }
     if (!runtime) {
@@ -124,11 +198,19 @@ export default function Widget(props) {
     if (!manifest || typeof manifest !== "object" || typeof wasmPath !== "string" || !wasmPath.length) {
       return null;
     }
+    const contentId = __RUN_RUNTIME_CONTENT_ID__;
     return {
       manifest,
-      contentId: __RUN_RUNTIME_CONTENT_ID__,
+      contentId,
       bytes(session, signal) { return wasmFlightFor(session, wasmPath).acquire(signal); },
-      evict(session) { wasmFlights.get(session)?.get(wasmPath)?.evict(); },
+      preparedRuntime(session, signal) {
+        return preparedRuntimeFlightFor(session, wasmPath, manifest, contentId).acquire(signal);
+      },
+      presenterBundle(session, signal) { return presenterFlightFor(session).acquire(signal); },
+      evict(session) {
+        wasmFlights.get(session)?.get(wasmPath)?.evict();
+        preparedRuntimeFlights.get(session)?.get(wasmPath)?.evict();
+      },
     };
   }, [manifest, wasmPath]);
   return React.createElement(RuntimeContext.Provider, { value: runtime },

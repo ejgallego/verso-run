@@ -1,6 +1,6 @@
-/* Scoped styles for scalar Run controls and preview error status inside VS Code's
-   Lean infoview. Uses VS Code theme variables with light-dark() fallbacks and
-   never styles code blocks outside .lean-run. */
+/* Scoped styles for Run controls, rich views (Html, Sequence, Automaton), and
+   preview error status inside VS Code's Lean infoview. Uses VS Code theme
+   variables with light-dark() fallbacks and never styles code blocks outside .lean-run. */
 [data-cast-page-errors="true"] [data-cast-preview-shell] [role="status"] {
   color: var(--vscode-editorWarning-foreground, light-dark(#8a5300, #d29922));
 }
@@ -144,7 +144,7 @@
   content: "";
 }
 
-.lean-run[data-lean-run-context="infoview"][data-state="success"]:not([data-stale]) .lean-run-status {
+.lean-run[data-lean-run-context="infoview"]:is([data-state="success"], [data-state="advancing"]):not([data-stale]) .lean-run-status {
   color: var(--vscode-testing-iconPassed, light-dark(#26613f, #3fb950));
 }
 
@@ -174,6 +174,132 @@
 }
 
 .lean-run[data-lean-run-context="infoview"] .lean-run-output:empty {
+  display: none;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-preview {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 220px;
+  margin-top: .65rem;
+  border: 1px solid var(--vscode-panel-border, light-dark(#dce3e9, #30363d));
+  border-radius: 5px;
+  background: white;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-preview[hidden],
+.lean-run[data-lean-run-context="infoview"] .lean-run-sequence[hidden],
+.lean-run[data-lean-run-context="infoview"] .lean-run-automaton[hidden] {
+  display: none;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-sequence,
+.lean-run[data-lean-run-context="infoview"] .lean-run-automaton {
+  margin-top: .65rem;
+  padding: .65rem;
+  border: 1px solid var(--vscode-panel-border, light-dark(#dce3e9, #30363d));
+  border-radius: 5px;
+  background: var(--vscode-editor-background, light-dark(#ffffff, #0d1117));
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-automaton-controls,
+.lean-run[data-lean-run-context="infoview"] .lean-run-sequence-controls {
+  display: grid;
+  gap: .6rem;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-sequence-strip {
+  display: flex;
+  gap: .35rem;
+  flex-wrap: wrap;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-sequence-step {
+  padding: .25rem .5rem;
+  min-height: 30px;
+  font-size: .8rem;
+}
+
+.lean-run[data-lean-run-context="infoview"] button.lean-run-sequence-step[aria-pressed="true"] {
+  border-color: var(--vscode-button-background, #285575);
+  background: var(--vscode-button-background, #285575);
+  color: var(--vscode-button-foreground, #ffffff);
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-sequence-navigation {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-sequence-navigation label {
+  flex: 1;
+  min-width: 0;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-sequence-range {
+  width: 100%;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-sequence-position {
+  margin: 0;
+  color: var(--vscode-descriptionForeground, light-dark(#536273, #8b949e));
+  font-size: .85rem;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-sequence-error {
+  margin: 0;
+  color: var(--vscode-errorForeground, light-dark(#9c3b31, #f85149));
+  font-size: .85rem;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-sequence-error:empty {
+  display: none;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-sequence-frame {
+  width: 100%;
+  height: 240px;
+  border: 1px solid var(--vscode-panel-border, light-dark(#dce3e9, #30363d));
+  border-radius: 4px;
+  background: white;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-sequence-navigation [aria-disabled="true"] {
+  opacity: .5;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-automaton-preview {
+  position: relative;
+  height: 240px;
+}
+
+.lean-run[data-lean-run-context="infoview"][data-state="invalid input"] .lean-run-automaton-controls > :not(.lean-run-sequence-error) {
+  display: none;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-automaton-preview iframe {
+  position: absolute;
+  inset: 0;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-automaton-preview [data-preview="next"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-input-note {
+  margin: .4rem 0 0;
+  color: var(--vscode-descriptionForeground, light-dark(#536273, #8b949e));
+  font-size: .85rem;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-input-note:empty {
   display: none;
 }
 

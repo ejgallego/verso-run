@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 output = ROOT / '_out/cast-placement'
 output.mkdir(parents=True, exist_ok=True)
 for command, log in [
-    (['lake', 'build', '+CastEditorFixture:olean', '+CastMathDoc:olean'], 'build'),
+    (['lake', 'build', '+CastEditorFixture:olean', '+CastMathDoc:olean', '+CastRichFixture:olean'], 'build'),
     (['lake', 'env', 'lean', 'tests/CastSources.lean'], 'prepare'),
     (['node', 'scripts/check-cast-placement.mjs'], 'bundle'),
 ]:
