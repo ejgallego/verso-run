@@ -18,7 +18,8 @@ shutil.copyfile(ROOT / '.vir/infoview.wasm', output / 'runtime.wasm')
 shutil.copyfile(ROOT / '.vir/infoview-runtime.json', output / 'runtime.json')
 errors = []
 with serve_directory(output) as url, sync_playwright() as playwright:
-    browser = playwright.chromium.launch(headless=True, executable_path=shutil.which('google-chrome'))
+    executable = None if Path(playwright.chromium.executable_path).is_file() else shutil.which('google-chrome')
+    browser = playwright.chromium.launch(headless=True, executable_path=executable)
     try:
         page = browser.new_page()
         page.on('pageerror', lambda error: errors.append(str(error)))
