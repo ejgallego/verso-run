@@ -1,5 +1,5 @@
 """Typed Lean sequences and the Lean/VIR DOM player, with real worker/native agreement."""
-from harness import run_command, serve_directory
+from harness import run_command, serve_directory, wait_until_still
 from signatures import scalar_descriptor, type_name
 import argparse, functools, json, shutil, subprocess, sys, time
 from pathlib import Path
@@ -67,6 +67,7 @@ with serve_directory(served) as base:
             page.wait_for_function('e => ["success","failed"].includes(e.dataset.state)',arg=f.element_handle(),timeout=30000)
             assert f.get_attribute('data-state') == 'success', f.inner_text()
             assert f.locator('.lean-run-sequence-frame').is_visible()
+            wait_until_still(f)
             return oracle(value)
         def select(index, expected):
             f=form();f.locator(f'[data-step="{index}"]').click()

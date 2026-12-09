@@ -2,7 +2,7 @@
 import argparse, functools, json, shutil, subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-from harness import run_command, serve_directory
+from harness import run_command, serve_directory, wait_until_still
 
 ROOT = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser()
@@ -75,6 +75,7 @@ with serve_directory(served) as base:
             form().locator('textarea').fill(seed)
             form().locator('[type=submit]').click()
             page.wait_for_function('e => ["success","failed","invalid input"].includes(e.dataset.state)',arg=form().element_handle(),timeout=30000)
+            wait_until_still(form())
             expected = oracle(seed)
             # A seed that cannot start a session reports invalid input, not success.
             assert form().get_attribute('data-state')==('invalid input' if expected[0]['error'] else 'success'),form().inner_text()

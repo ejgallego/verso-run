@@ -51,3 +51,22 @@ def serve_directory(directory):
         server.shutdown()
         server.server_close()
         thread.join()
+
+
+def wait_until_still(element, frames=5):
+    """Wait until the slide holding element stops scrolling.
+
+    A result that ends below a slide scrolls it into view; a click aimed
+    during that motion can land on whatever has moved under its point.
+    Outside a deck this returns after the given number of frames."""
+    element.evaluate("""(element, frames) => new Promise(done => {
+      const slide = element.closest('.reveal .slides > section');
+      let last = slide?.scrollTop, still = 0;
+      const tick = () => {
+        const top = slide?.scrollTop;
+        still = top === last ? still + 1 : 0;
+        last = top;
+        if (still >= frames) done(); else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    })""", frames)
