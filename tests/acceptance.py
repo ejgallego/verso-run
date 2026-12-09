@@ -613,11 +613,13 @@ with serve_directory(server_root) as base:
         if args.mutations:
             chapter=ROOT/'demo/chapters/LeanRunGate/Chapter.lean'
             helper=ROOT/'demo/chapters/LeanRunGate/Helper.lean'
+            blog_page=ROOT/'demo/chapters/LeanRunBlog/Page.lean'
+            slides_deck=ROOT/'demo/chapters/LeanRunSlides/Deck.lean'
             lakefile=ROOT/'lakefile.lean'
             resources=ROOT/'demo/resources'
             moved=ROOT/'_registration-layout/resources'
             carrier=resources/"LeanRunGate/Resources.lean"
-            originals={p:p.read_text() for p in [chapter, helper, lakefile, carrier]}
+            originals={p:p.read_text() for p in [chapter, helper, blog_page, slides_deck, lakefile, carrier]}
             identity=plan['programs']['LeanRunGate.Chapter']['LeanRunGate.greet']['manifest']
             try:
                 # A rejected replacement must not launch the generator or replace the
@@ -649,8 +651,9 @@ with serve_directory(server_root) as base:
                     (helper,'n + n','n + n + 1','double','9007199254740993')]:
                     source.write_text(originals[source].replace(before,after))
                     if source == helper:
-                        # Both ordinary and runnable anchors enforce source equality.
-                        chapter.write_text(originals[chapter].replace(before, after))
+                        # Every document anchoring Helper.twice enforces source equality.
+                        for anchored in [chapter, blog_page, slides_deck]:
+                            anchored.write_text(originals[anchored].replace(before, after))
                     command(['lake','build'],'mutate-'+role)
                     changed=OUTPUT/('mutation-'+role)
                     generate(changed)
@@ -665,7 +668,8 @@ with serve_directory(server_root) as base:
                         assert call(form_for('LeanRunGate.Helper.twice'), value) == oracle(role, value)
                     record('implementation invalidation '+role, program=changed_plan['programs']['LeanRunGate.Chapter']['LeanRunGate.greet']['manifest'])
                     source.write_text(originals[source])
-                    chapter.write_text(originals[chapter])
+                    for anchored in [chapter, blog_page, slides_deck]:
+                        anchored.write_text(originals[anchored])
 
                 # Redirect the stock resource library program Module to a real but different module.
                 # The carrier still builds; publication must reject the missing Chapter bundle.
@@ -703,8 +707,13 @@ with serve_directory(server_root) as base:
                 staged=moved/'.vir-generated'
                 if staged.exists():
                     staged.rename(Path(tempfile.mkdtemp(prefix='old-prepared-', dir=moved.parent))/'packs')
-                layout=originals[lakefile].replace('package verso_run\n',
-                    'package verso_run where\n  buildDir := ".lake/registration-build"\n')
+                if 'package verso_run where\n' in originals[lakefile]:
+                    layout=originals[lakefile].replace('package verso_run where\n',
+                        'package verso_run where\n  buildDir := ".lake/registration-build"\n', 1)
+                else:
+                    layout=originals[lakefile].replace('package verso_run\n',
+                        'package verso_run where\n  buildDir := ".lake/registration-build"\n', 1)
+                assert layout != originals[lakefile]
                 layout=layout.replace('srcDir := "demo/resources"', 'srcDir := "_registration-layout/resources"')
                 lakefile.write_text(layout)
                 command(['lake','build'],'custom-carrier-layout-build')

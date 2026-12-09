@@ -8,7 +8,9 @@ require illuminate from git "https://github.com/leanprover/illuminate" @ "4e2498
 require «verso-slides» from git "https://github.com/leanprover/verso-slides" @ "ad0402e4d76c6efc8a397a3782ac4f652739264e"
 require «verso-cast» from git "https://github.com/ejgallego/verso-cast" @ "6777ed557bd7c6bc55f93efe1142f7b29bb4c3fb"
 
-package verso_run
+package verso_run where
+  enableArtifactCache := true
+  restoreAllArtifacts := true
 
 -- Browser files are embedded by the public library. Tracking the directory makes
 -- edits invalidate its consumers even when Lean source is unchanged.
@@ -91,9 +93,46 @@ lean_exe «verso-run-guide» where
   root := `GuideMain
   needs := #[leanRunWeb]
 
+-- Anchored producer sources are read as raw text during document elaboration
+-- (for `-- ANCHOR:` regions), which comments can change without altering `.olean`
+-- hashes. Track them explicitly so Lake's artifact cache stays sound.
+input_file anchorGateHelper where
+  path := "demo/chapters/LeanRunGate/Helper.lean"
+  text := true
+
+input_file anchorGateStack where
+  path := "demo/chapters/LeanRunGate/Stack.lean"
+  text := true
+
+input_file anchorBlogExamples where
+  path := "demo/chapters/LeanRunBlog/Examples.lean"
+  text := true
+
+input_file anchorTypedExamples where
+  path := "demo/chapters/LeanRunTyped/Examples.lean"
+  text := true
+
+input_file anchorSequenceExamples where
+  path := "demo/chapters/LeanRunSequence/Examples.lean"
+  text := true
+
+input_file anchorSequenceLife where
+  path := "demo/chapters/LeanRunSequence/Life.lean"
+  text := true
+
+input_file anchorRenderedExamples where
+  path := "demo/chapters/LeanRunRendered/Examples.lean"
+  text := true
+
+input_file anchorInfoviewHelper where
+  path := "demo/infoview/LeanRunInfoview/Helper.lean"
+  text := true
+
 lean_lib LeanRunGateProgram where
   srcDir := "demo/chapters"
   roots := #[`LeanRunGate.Chapter, `LeanRunGate.Helper, `LeanRunGate.Stack]
+  needs := #[anchorGateHelper, anchorGateStack, anchorTypedExamples,
+    anchorSequenceExamples, anchorSequenceLife, anchorRenderedExamples]
 
 lean_lib LeanRunBlogExamples where
   srcDir := "demo/chapters"
@@ -102,10 +141,14 @@ lean_lib LeanRunBlogExamples where
 lean_lib LeanRunBlogDocuments where
   srcDir := "demo/chapters"
   roots := #[`LeanRunBlog.Home, `LeanRunBlog.Page, `LeanRunBlog.Index, `LeanRunBlog.Post]
+  needs := #[anchorGateHelper, anchorBlogExamples, anchorTypedExamples,
+    anchorSequenceExamples, anchorSequenceLife, anchorRenderedExamples]
 
 lean_lib LeanRunSlidesDocuments where
   srcDir := "demo/chapters"
   roots := #[`LeanRunSlides.Deck]
+  needs := #[anchorGateHelper, anchorBlogExamples, anchorTypedExamples,
+    anchorSequenceExamples, anchorSequenceLife, anchorRenderedExamples]
 
 lean_lib LeanRunTypedExamples where
   srcDir := "demo/chapters"
@@ -269,6 +312,7 @@ lean_lib LeanRunInfoviewDemo where
   srcDir := "demo/infoview"
   roots := #[`LeanRunInfoview.Demo, `LeanRunInfoview.Helper]
   requiresModuleSystem := true
+  needs := #[anchorInfoviewHelper]
 
 lean_lib LeanRunInfoviewSetup where
   srcDir := "demo/infoview-resources"
@@ -284,3 +328,4 @@ lean_lib LeanRunInfoviewSourceGate where
   srcDir := "tests/cast"
   roots := #[`CastEditorFixture, `CastMathDoc]
   requiresModuleSystem := true
+  needs := #[anchorInfoviewHelper]
