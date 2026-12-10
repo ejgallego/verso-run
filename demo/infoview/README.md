@@ -62,6 +62,21 @@ UV_CACHE_DIR="$PWD/.cache/uv" uv run --with playwright python tests/cast-editor-
   --cdp http://127.0.0.1:9449
 ```
 
+## What the demo showcases
+
+`demo/infoview/LeanRunInfoview/Demo.lean` exercises the full built-in
+`verso-run` + `verso-cast` surface in one document:
+
+- KaTeX inline and display math, cursor-following, and the *Debug* timing panel
+- Inline editable scalar calls (`greet`) and anchored exact `Nat` (`double`)
+- Parametric Illuminate SVG (`chainDiagram`)
+- Recorded step-by-step `SequenceView` with keyboard tabs (`stackView`)
+- Live `AutomatonView` Game of Life with Play/Pause/Step/Restart (`lifeView`)
+- Zero-copy 2D `CanvasView` Mandelbrot fractal with vector axes (`mandelbrotCanvas`)
+- Zero-copy 3D WebGL2 `Scene3DView` shaded torus (`torusScene`) and RK4 Lorenz
+  strange attractor (`lorenzScene`) with interactive drag/wheel/keyboard orbit
+- Collapsed long-running loop (`count`) demonstrating real worker `Stop`
+
 ## Current limits
 
 All built-in Run views (scalars, `Html` / Illuminate SVG, `SequenceView`,

@@ -302,7 +302,7 @@ lean_lib LeanRunInfoviewDemo where
   srcDir := "demo/infoview"
   roots := #[`LeanRunInfoview.Demo, `LeanRunInfoview.Helper]
   requiresModuleSystem := true
-  needs := #[anchorInfoviewHelper]
+  needs := #[anchorInfoviewHelper, anchorSequenceExamples, anchorSequenceLife, anchorRenderedExamples]
 
 lean_lib LeanRunInfoviewSetup where
   srcDir := "demo/infoview-resources"
