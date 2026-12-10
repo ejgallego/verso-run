@@ -136,6 +136,9 @@ compiled VIR export name.
 `producerModule` identifies the callable's owning module. Forwarding exports
 for imported entries belong to the document, leaving producer modules
 unchanged. Source anchor names and callable export names remain separate.
+`label` is the author's input caption and `parameter` the entry's parameter
+name, when its type names one; rendering turns them into the input's caption
+in static HTML, so neither reaches the browser description.
 The native block metadata retains these identities and source locations for
 collection and publication diagnostics. At HTML rendering, `data-experiment`
 contains only `program`, `declaration`, `callable`, `form`, `initialInput`, and

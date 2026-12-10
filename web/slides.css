@@ -26,8 +26,8 @@
 }
 .reveal .lean-run-source { padding: max(1rem, calc(14px / var(--lean-run-scale, 1))); }
 .reveal .lean-run-console { padding: max(18px, calc(14px / var(--lean-run-scale, 1))); }
-.reveal .lean-run label, .reveal .lean-run-status,
-.reveal .lean-run-source summary { font-size: var(--lean-run-slide-small); }
+.reveal .lean-run label, .reveal .lean-run-status, .reveal .lean-run-input-hint,
+.reveal .lean-run-input-error, .reveal .lean-run-source summary { font-size: var(--lean-run-slide-small); }
 .reveal .lean-run input, .reveal .lean-run select, .reveal .lean-run textarea,
 .reveal .lean-run button { font-size: var(--lean-run-slide-text); min-height: var(--lean-run-slide-target); }
 /* Undo Reveal's centred, shadowed pre and keep long results scrollable. */

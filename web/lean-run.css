@@ -83,6 +83,16 @@
   font-weight: 600;
 }
 
+/* A parameter caption such as `seed : String`; hosts style code as panels. */
+.lean-run label > code {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lean-run-control-ink);
+  font-family: var(--verso-code-font-family, monospace);
+  font-size: 1.05em;
+}
+
 .lean-run input,
 .lean-run select,
 .lean-run textarea,
@@ -238,13 +248,9 @@
 .lean-run .lean-run-canvas {
   margin-top: .7rem;
   padding: .65rem;
-  border: 1px solid #dce3e9;
+  border: 1px solid var(--lean-run-line);
   border-radius: 5px;
-  background: white;
-}
-
-.lean-run .lean-run-canvas[hidden] {
-  display: none;
+  background: var(--lean-run-field);
 }
 
 .lean-run .lean-run-canvas-figure {
@@ -263,7 +269,7 @@
 
 .lean-run .lean-run-canvas-caption {
   margin: 0;
-  color: #536273;
+  color: var(--lean-run-muted);
   font-size: .85rem;
 }
 
@@ -303,10 +309,15 @@
 
 .lean-run-automaton-preview { position: relative; height: 240px; }
 /* An input that cannot start a session has only its message to show. */
-.lean-run[data-state="invalid input"] .lean-run-automaton-controls > :not(.lean-run-sequence-error) { display: none; }
+/* A seed that cannot start a session has no board; its message is at the field. */
+.lean-run[data-state="invalid input"] .lean-run-automaton { display: none; }
 .lean-run-automaton-preview iframe { position: absolute; inset: 0; }
 .lean-run-automaton-preview [data-preview="next"] { visibility: hidden; pointer-events: none; }
 .lean-run-input-note { margin: .4rem 0; color: var(--lean-run-muted); font-size: .9rem; }
+.lean-run-input-hint { margin: .4rem 0 0; color: var(--lean-run-muted); font-size: .8rem; }
+/* Without a hardware keyboard the shortcut does not apply. */
+@media (hover: none) and (pointer: coarse) { .lean-run-input-hint { display: none; } }
+.lean-run-input-error { margin: .6rem 0 0; color: var(--lean-run-error); font-size: .9rem; white-space: pre-wrap; }
 .lean-run-input-note:empty { display: none; }
 
 /* Checked source excerpts also appear outside a Run console. Keep their

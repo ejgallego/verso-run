@@ -163,6 +163,10 @@ structure Experiment where
   producerModule : String
   /-- Actual full Lean export name; the declaration remains the author-selected entry. -/
   callable : String
+  /-- The input's caption, when the author names it. -/
+  label : Option String := none
+  /-- The entry's parameter name, when its source gives one. -/
+  parameter : Option String := none
   deriving ToJson, FromJson
 
 end VersoLeanRun

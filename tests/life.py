@@ -82,8 +82,13 @@ with serve_directory(served) as base:
             current(expected[0])
             if expected[0]['error']:
                 assert form().locator('.lean-run-status').inner_text().strip() == 'Invalid input'
-                # One error colour for the status and the message.
-                assert form().evaluate('e => getComputedStyle(e.querySelector(".lean-run-status")).color === getComputedStyle(e.querySelector(".lean-run-sequence-error")).color')
+                # The message is at the seed field, in the status's error colour.
+                message = form().locator('.lean-run-input-error')
+                assert message.is_visible() and message.text_content() == expected[0]['error']
+                assert form().locator('textarea').get_attribute('aria-invalid') == 'true'
+                assert message.get_attribute('id') in form().locator('textarea').get_attribute('aria-describedby').split()
+                assert form().evaluate('e => getComputedStyle(e.querySelector(".lean-run-status")).color === getComputedStyle(e.querySelector(".lean-run-input-error")).color')
+                assert form().locator('.lean-run-automaton').is_hidden()
                 assert form().locator('.lean-run-automaton-preview').is_hidden()
                 assert form().frame_locator('iframe[data-preview="current"]').locator('svg').count() == 0
                 assert form().locator('.lean-run-play').is_disabled()

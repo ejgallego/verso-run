@@ -272,7 +272,7 @@ public def LeanRunTyped.Examples.increment (value : UInt64) : UInt64 := value + 
 
 Enter adds a line break. Ctrl+Enter or ⌘+Enter runs the example.
 
-```leanRunAnchor lines (module := LeanRunTyped.Examples) (entry := LeanRunTyped.Examples.lines) (input := "Hello\nLean") +multiline
+```leanRunAnchor lines (module := LeanRunTyped.Examples) (entry := LeanRunTyped.Examples.lines) (input := "Hello\nLean") (label := "Lines to number") +multiline
 public def LeanRunTyped.Examples.lines (text : String) : String :=
   String.intercalate "\n" <|
     (text.splitOn "\n").zipIdx.map fun (line, index) =>

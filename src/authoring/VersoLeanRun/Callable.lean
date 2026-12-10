@@ -28,12 +28,13 @@ end
 structure Config where
   entry : Ident
   input : Option String
+  label : Option String := none
   collapsed : Bool
   multiline : Bool := false
 
 meta instance : FromArgs Config DocElabM where
   fromArgs := Config.mk <$> .named `entry .ident false <*> .named `input .string true <*>
-    .flag `collapsed false <*> .flag `multiline false
+    .named `label .string true <*> .flag `collapsed false <*> .flag `multiline false
 
 /-- Registration is selected by the Run entry, after independent type/form checks.
 Keep VIR's attribute validator authoritative for executable IR and dependencies. -/
@@ -191,6 +192,14 @@ meta def describeEntry (config : Config) (name : Name) (source : Syntax) : DocEl
     if let some input := config.input then
       unless input == "true" || input == "false" do
         throwErrorAt config.entry "Lean Run Boolean preset must be 'true' or 'false'"
+  if config.label.any (·.all Char.isWhitespace) then
+    throwErrorAt config.entry "Lean Run label must not be empty"
+  -- `(seed : String) → ...` names its input; an arrow type's binder is anonymous.
+  let parameter := match entryType with
+    | .forallE binder .. =>
+      if binder.isAnonymous || binder.hasMacroScopes || binder.isInaccessibleUserName then none
+      else some (binder.toString (escape := false))
+    | _ => none
   let name ← callableAdapter config.entry name value
   registerEntry config.entry name
   let env ← getEnv
@@ -203,7 +212,8 @@ meta def describeEntry (config : Config) (name : Name) (source : Syntax) : DocEl
     initialInput := config.input.getD (if form.scalar == .nat || form.scalar == .uint64 then "0"
       else if form.scalar == .bool then "false" else ""),
     collapsed := config.collapsed,
-    sourceLine := pos.line, sourceColumn := pos.column }
+    sourceLine := pos.line, sourceColumn := pos.column,
+    label := config.label, parameter }
   return experiment
 
 /-- Quote validated metadata for native genre constructors. -/
@@ -213,6 +223,7 @@ meta def quoteExperiment (experiment : Experiment) : DocElabM Term := do
     $(quote experiment.initialInput)
     $(quote experiment.collapsed)
     $(quote experiment.sourceLine) $(quote experiment.sourceColumn)
-    $(quote experiment.producerModule) $(quote experiment.callable))
+    $(quote experiment.producerModule) $(quote experiment.callable)
+    $(quote experiment.label) $(quote experiment.parameter))
 
 end VersoLeanRun

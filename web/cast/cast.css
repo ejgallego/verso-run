@@ -317,7 +317,7 @@
   height: 240px;
 }
 
-.lean-run[data-lean-run-context="infoview"][data-state="invalid input"] .lean-run-automaton-controls > :not(.lean-run-sequence-error) {
+.lean-run[data-lean-run-context="infoview"][data-state="invalid input"] .lean-run-automaton {
   display: none;
 }
 
@@ -339,4 +339,32 @@
 
 .lean-run[data-lean-run-context="infoview"] .lean-run-input-note:empty {
   display: none;
+}
+
+.lean-run[data-lean-run-context="infoview"] label > code {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--vscode-foreground, inherit);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 1.05em;
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-input-hint {
+  margin: .35rem 0 0;
+  color: var(--vscode-descriptionForeground, light-dark(#536273, #8b949e));
+  font-size: .8rem;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .lean-run[data-lean-run-context="infoview"] .lean-run-input-hint {
+    display: none;
+  }
+}
+
+.lean-run[data-lean-run-context="infoview"] .lean-run-input-error {
+  margin: .5rem 0 0;
+  color: var(--vscode-errorForeground, light-dark(#9c3b31, #f85149));
+  font-size: .85rem;
+  white-space: pre-wrap;
 }
