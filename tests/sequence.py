@@ -1,5 +1,5 @@
 """Typed Lean sequences and the thin native browser player, with real worker/native agreement."""
-from harness import chromium_executable, run_command, serve_directory, settled_workers, wait_until_still
+from harness import chromium_executable, run_command, serve_directory, wait_until_still
 from signatures import scalar_descriptor, type_name
 import argparse, functools, json, shutil, subprocess
 from pathlib import Path
@@ -49,6 +49,14 @@ with serve_directory(served) as base:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, executable_path=chromium_executable(p))
         page = browser.new_page(viewport={'width':1280,'height':1000})
+        # Count evaluator calls directly: consoles open and release workers by
+        # themselves as they enter and leave the view.
+        page.add_init_script("""globalThis.invokeRequests = 0;
+          const send = Worker.prototype.postMessage;
+          Worker.prototype.postMessage = function(data, ...rest) {
+            if (data?.operation === 'invoke') ++invokeRequests;
+            return send.call(this, data, ...rest);
+          };""")
         errors = []
         page.on('pageerror',lambda error:errors.append(str(error)))
         def form(): return page.locator('.lean-run[data-experiment*="LeanRunSequence.Examples.stackView"]')
@@ -79,9 +87,9 @@ with serve_directory(served) as base:
                                ('blog','notes/2026-10-8-running-lean-in-a-post/'),('slides','')]:
                 visit(prefix,genre,path)
                 expected=run('6 7 * 2 +')
-                count=settled_workers(page)
+                calls=page.evaluate('invokeRequests'); assert calls >= 1, calls
                 for index in range(len(expected['frames'])): select(index,expected)
-                assert len(page.workers)==count, 'Selecting a state must not rerun the evaluator'
+                assert page.evaluate('invokeRequests')==calls, 'Selecting a state must not rerun the evaluator'
                 pressed=form().locator('[aria-selected="true"]')
                 pressed.hover()
                 assert pressed.evaluate('e => getComputedStyle(e).backgroundColor') == 'rgb(30, 65, 91)', 'The hovered selected step keeps a dark fill under its white text'
