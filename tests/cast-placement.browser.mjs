@@ -420,7 +420,7 @@ window.checkPlacement = async () => {
       "AutomatonView mounts Generation 0");
     slots()[3].querySelector(".lean-run-step").click();
     await until(() => slots()[3].querySelector(".lean-run-sequence-position")?.textContent === "Generation 1");
-    check(slots()[3].querySelector('iframe[data-preview="current"]')?.getAttribute("srcdoc")?.includes("Generation 1"),
+    check(slots()[3].querySelector('iframe[data-preview="current"]')?.getAttribute("srcdoc")?.includes("Game of Life generation 1,"),
       "AutomatonView Step advances to Generation 1");
     slots()[3].querySelector(".lean-run-stop").click();
     check(lifeWorker1.terminated && slots()[3].dataset.state === "stopped",

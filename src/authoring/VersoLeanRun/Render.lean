@@ -52,12 +52,17 @@ def renderControls (experiment : Experiment) : Html := Id.run do
   -- The browser fills the hint with the platform's key.
   let hint := if experiment.form.multiline then
     html%{<p class="lean-run-input-hint" hidden="hidden"></p>} else .empty
+  -- Name each result after its entry, as a page can hold several.
+  let entry := match experiment.declaration.toName with
+    | .str _ name => name
+    | name => name.toString (escape := false)
+  let resultName := s!"Result of {entry}"
   let preview := if experiment.form.isHtml then
-    html%{<iframe class="lean-run-preview" title="HTML result" sandbox="" referrerpolicy="no-referrer" hidden="hidden"></iframe>}
+    html%{<iframe class="lean-run-preview" title={resultName} sandbox="" referrerpolicy="no-referrer" hidden="hidden"></iframe>}
     else if experiment.form.isAutomaton then
-      html%{<div class="lean-run-automaton" hidden="hidden"/>}
+      html%{<div class="lean-run-automaton" role="group" aria-label={resultName} hidden="hidden"/>}
     else if experiment.form.isSequence then
-      html%{<div class="lean-run-sequence" hidden="hidden"/>}
+      html%{<div class="lean-run-sequence" role="group" aria-label={resultName} hidden="hidden"/>}
     else if experiment.form.isCanvas then
       html%{<div class="lean-run-canvas" hidden="hidden"/>}
     else if experiment.form.customResult?.isSome then
@@ -65,20 +70,24 @@ def renderControls (experiment : Experiment) : Html := Id.run do
     else .empty
   let inputNote := if experiment.form.isAutomaton then
     html%{<p class="lean-run-input-note" role="status"></p>} else .empty
-  return html%{<div class="lean-run-console">
+  let console := html%{<div class="lean-run-console">
       <form>
         <label>{label}{control}</label>
-        <button type="submit" disabled="disabled">Run</button>
+        <button type="submit" data-primary="" disabled="disabled">Run</button>
         <button type="button" class="lean-run-stop" disabled="disabled">Stop</button>
       </form>
       {hint}
       <p class="lean-run-input-error" role="alert" hidden="hidden"></p>
       {inputNote}
       <p class="lean-run-status" role="status" aria-live="polite">Ready</p>
-      <pre class="lean-run-output" aria-label="Result"/>
+      <output class="lean-run-output" aria-label="Result"></output>
       {preview}
       <noscript>Enable JavaScript to run this compiled Lean example.</noscript>
     </div>}
+  -- An author-chosen height for frame views; readers can still resize them.
+  return match experiment.height with
+    | some height => console.setAttribute "style" s!"--lean-run-frame-height: {height}px"
+    | none => console
 
 /-- Shared console markup around source already rendered by its native genre. -/
 def renderConsole (experiment : Experiment) (source : Array Html) (instanceId : String)

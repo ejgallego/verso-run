@@ -78,8 +78,9 @@ run; hidden examples cannot run. The same rules apply to mobile scroll navigatio
 If leaving scroll view makes Reveal restore saved slide HTML, the old workers are
 disposed and the restored controls start fresh examples.
 
-Focused inputs handle Enter, arrows, and Space, so typing and submitting do not
-navigate the slides. After JavaScript loads, `+collapsed` places the source in a
+Focused inputs handle Enter, arrows, and Space, and a sequence's step tabs
+handle arrows, Home and End, so typing, submitting and stepping do not navigate
+the slides. After JavaScript loads, `+collapsed` places the source in a
 disclosure panel.
 Without JavaScript, the deck becomes a readable static document with visible
 source and disabled controls. Slides has no TeX backend here.

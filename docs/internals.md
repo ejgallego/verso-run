@@ -303,7 +303,10 @@ transfers pixel buffers zero-copy (`Uint8Array`) and 2D drawing commands directl
 On the browser side, thin native JS presenters (`web/presenter.js` for `html`,
 `sequence`, and `automaton`; `web/canvas.js` for `canvas`) own DOM controls,
 sandboxed iframe mounting, canvas rendering, double-buffered paint backpressure,
-and RAII cleanup (`AbortController` listener scopes). Because built-in views need
+and RAII cleanup (`AbortController` listener scopes). On Run, `ViewHost.retain`
+keeps a shown view on screen, inert and `aria-busy`, until `show` replaces it or
+the run ends without a result; an automaton stages the new first frame behind
+the old board. Because built-in views need
 no separate main-thread Wasm presenter bundle or presenter RPC, Manual, Blog,
 Slides, and the Cast infoview share the exact same built-in view pipeline.
 

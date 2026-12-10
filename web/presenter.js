@@ -43,6 +43,26 @@ function buildSandboxFrame(doc, className, title) {
   return frame;
 }
 
+let panels = 0;
+
+// A toolbar row: the view's controls, then one line of status about the shown
+// frame. Live regions announce every write; callers write only on change.
+function toolbar(doc, label, controls, position) {
+  const bar = doc.createElement("div");
+  bar.className = "lean-run-view-toolbar";
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", label);
+  bar.append(...controls, position);
+  return bar;
+}
+
+function positionOutput(doc) {
+  const position = doc.createElement("output");
+  position.className = "lean-run-sequence-position";
+  position.setAttribute("aria-live", "polite");
+  return position;
+}
+
 function mountSequenceDom(root, data, signal) {
   if (!data || typeof data !== "object" || !Array.isArray(data.steps) || data.steps.length >= MAX_FRAMES) {
     throw new Error(`A sequence presentation needs between 1 and ${MAX_FRAMES} frames`);
@@ -53,56 +73,43 @@ function mountSequenceDom(root, data, signal) {
   const controls = doc.createElement("div");
   controls.className = "lean-run-sequence-controls";
 
+  const previous = doc.createElement("button");
+  previous.type = "button";
+  previous.className = "lean-run-sequence-prev";
+  previous.textContent = "Previous";
+  const next = doc.createElement("button");
+  next.type = "button";
+  next.className = "lean-run-sequence-next";
+  next.textContent = "Next";
+  const position = positionOutput(doc);
+
+  // The steps are tabs over one frame: a single tab stop, with arrow keys,
+  // Home and End moving the selection.
+  const panel = `lean-run-frame-${++panels}`;
   const strip = doc.createElement("div");
   strip.className = "lean-run-sequence-strip";
-  strip.setAttribute("aria-label", "Sequence steps");
+  strip.setAttribute("role", "tablist");
+  strip.setAttribute("aria-label", "Steps");
   const buttons = frames.map((frame, i) => {
     const button = doc.createElement("button");
     button.type = "button";
     button.className = "lean-run-sequence-step";
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-controls", panel);
     button.setAttribute("data-step", String(i));
     button.textContent = frame.label;
     strip.appendChild(button);
     return button;
   });
 
-  const nav = doc.createElement("div");
-  nav.className = "lean-run-sequence-navigation";
-  const previous = doc.createElement("button");
-  previous.type = "button";
-  previous.className = "lean-run-sequence-prev";
-  previous.setAttribute("aria-label", "Previous step");
-  previous.textContent = "Previous";
-
-  const rangeLabel = doc.createElement("label");
-  rangeLabel.textContent = "Step";
-  const range = doc.createElement("input");
-  range.type = "range";
-  range.className = "lean-run-sequence-range";
-  range.min = "0";
-  range.max = String(frames.length - 1);
-  range.value = "0";
-  rangeLabel.appendChild(range);
-
-  const next = doc.createElement("button");
-  next.type = "button";
-  next.className = "lean-run-sequence-next";
-  next.setAttribute("aria-label", "Next step");
-  next.textContent = "Next";
-
-  nav.append(previous, rangeLabel, next);
-
-  const position = doc.createElement("p");
-  position.className = "lean-run-sequence-position";
-  position.setAttribute("role", "status");
-  position.setAttribute("aria-live", "polite");
-
   const error = doc.createElement("p");
   error.className = "lean-run-sequence-error";
   error.setAttribute("role", "alert");
 
-  const preview = buildSandboxFrame(doc, "lean-run-sequence-frame", "Sequence state");
-  controls.append(strip, nav, position, error, preview);
+  const preview = buildSandboxFrame(doc, "lean-run-sequence-frame", "Selected step");
+  preview.setAttribute("id", panel);
+  preview.setAttribute("role", "tabpanel");
+  controls.append(toolbar(doc, "Step through", [previous, next], position), strip, error, preview);
   root.replaceChildren(controls);
 
   let selected = -1;
@@ -117,22 +124,30 @@ function mountSequenceDom(root, data, signal) {
     preview.setAttribute("srcdoc", frame.content);
     previous.setAttribute("aria-disabled", clamped === 0 ? "true" : "false");
     next.setAttribute("aria-disabled", clamped + 1 === frames.length ? "true" : "false");
-    range.value = String(clamped);
     for (let i = 0; i < buttons.length; ++i) {
-      buttons[i].setAttribute("aria-pressed", i === clamped ? "true" : "false");
+      buttons[i].setAttribute("aria-selected", i === clamped ? "true" : "false");
+      buttons[i].setAttribute("tabindex", i === clamped ? "0" : "-1");
     }
   };
 
   const opts = { signal };
   previous.addEventListener("click", () => { if (selected > 0) display(selected - 1); }, opts);
   next.addEventListener("click", () => { if (selected + 1 < frames.length) display(selected + 1); }, opts);
-  range.addEventListener("input", () => {
-    const parsed = Number.parseInt(range.value, 10);
-    if (Number.isInteger(parsed)) display(parsed);
-  }, opts);
   for (let i = 0; i < buttons.length; ++i) {
     buttons[i].addEventListener("click", () => display(i), opts);
   }
+  const keys = {
+    ArrowLeft: () => selected - 1, ArrowUp: () => selected - 1,
+    ArrowRight: () => selected + 1, ArrowDown: () => selected + 1,
+    Home: () => 0, End: () => frames.length - 1,
+  };
+  strip.addEventListener("keydown", event => {
+    const target = keys[event.key];
+    if (!target || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    display(target());
+    buttons[selected].focus();
+  }, opts);
   display(0);
 }
 
@@ -141,8 +156,6 @@ function mountAutomatonDom(root) {
   const controls = doc.createElement("div");
   controls.className = "lean-run-automaton-controls";
 
-  const nav = doc.createElement("div");
-  nav.className = "lean-run-sequence-navigation";
   const play = doc.createElement("button");
   play.type = "button";
   play.className = "lean-run-play";
@@ -151,11 +164,7 @@ function mountAutomatonDom(root) {
   step.type = "button";
   step.className = "lean-run-step";
   step.textContent = "Step";
-  nav.append(play, step);
-
-  const position = doc.createElement("p");
-  position.className = "lean-run-sequence-position";
-  position.setAttribute("role", "status");
+  const position = positionOutput(doc);
 
   const error = doc.createElement("p");
   error.className = "lean-run-sequence-error";
@@ -163,15 +172,15 @@ function mountAutomatonDom(root) {
 
   const previewWrap = doc.createElement("div");
   previewWrap.className = "lean-run-automaton-preview";
-  const current = buildSandboxFrame(doc, "lean-run-sequence-frame", "Automaton state");
+  const current = buildSandboxFrame(doc, "lean-run-automaton-frame", "Current state");
   current.setAttribute("data-preview", "current");
   current.setAttribute("aria-hidden", "false");
-  const next = buildSandboxFrame(doc, "lean-run-sequence-frame", "Next automaton state");
+  const next = buildSandboxFrame(doc, "lean-run-automaton-frame", "Next state");
   next.setAttribute("data-preview", "next");
   next.setAttribute("aria-hidden", "true");
   previewWrap.append(current, next);
 
-  controls.append(nav, position, error, previewWrap);
+  controls.append(toolbar(doc, "Playback", [play, step], position), error, previewWrap);
   root.replaceChildren(controls);
 }
 
@@ -186,6 +195,7 @@ export class ViewHost {
     this.disposed = false;
     this.listeners = null;
     this.pending = null;
+    this.retained = false;
   }
   get hasValue() { return this.active; }
   get shown() { return this.active && !this.element.hidden; }
@@ -193,13 +203,38 @@ export class ViewHost {
     this.disposed = true;
     this.clear();
   }
-  clear() {
+  // Invalidate the shown value but keep it on screen, inert and marked busy,
+  // until the next show() replaces it, so a rerun does not collapse the page.
+  retain() {
+    if (!this.active && !this.retained) { this.clear(); return; }
     ++this.generation;
     this.pending?.close();
     this.pending = null;
     this.listeners?.close();
     this.listeners = null;
     this.active = false;
+    if (this.retained) return;
+    this.retained = true;
+    this.element.inert = true;
+    this.element.setAttribute("aria-busy", "true");
+  }
+  _release() {
+    if (!this.retained) return;
+    this.retained = false;
+    this.element.inert = false;
+    this.element.removeAttribute("aria-busy");
+  }
+  // Without `shown`, also remove the view; show() keeps a retained sequence
+  // on screen while it mounts the new one in its place.
+  clear(shown = false) {
+    ++this.generation;
+    this.pending?.close();
+    this.pending = null;
+    this.listeners?.close();
+    this.listeners = null;
+    this.active = false;
+    this._release();
+    if (shown) return;
     this.element.replaceChildren();
     if (this.kind === "html") this.element.removeAttribute("srcdoc");
     this.element.hidden = true;
@@ -235,9 +270,9 @@ export class ViewHost {
     position.textContent = frame.label;
     error.textContent = frameErrorText(frame);
     current.setAttribute("aria-hidden", "true");
-    current.setAttribute("title", "Next automaton state");
+    current.setAttribute("title", "Next state");
     next.setAttribute("aria-hidden", "false");
-    next.setAttribute("title", "Automaton state");
+    next.setAttribute("title", "Current state");
     current.setAttribute("data-preview", "next");
     next.setAttribute("data-preview", "current");
     return true;
@@ -260,7 +295,9 @@ export class ViewHost {
   }
   async show(data) {
     if (this.disposed) return false;
-    this.clear();
+    // A retained automaton stages the new first frame behind the old board.
+    const reuse = this.retained && this.kind !== "sequence";
+    if (reuse) this.retain(); else this.clear(this.retained);
     if (this.kind === "sequence") {
       try {
         this.listeners = new Scope();
@@ -283,11 +320,12 @@ export class ViewHost {
         this.element.setAttribute("srcdoc", data.srcdoc);
         await waitForPreview(this.element, signal);
       } else {
-        mountAutomatonDom(this.element);
+        if (!reuse) mountAutomatonDom(this.element);
         this._stageAutomatonFrame(data);
         if (!await this.commitFrame(data, generation, signal)) return false;
       }
       if (this.disposed || generation !== this.generation) return false;
+      this._release();
       this.active = true;
       this.element.hidden = false;
       return true;

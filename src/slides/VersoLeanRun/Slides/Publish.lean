@@ -65,6 +65,7 @@ def slidesMain (config : VersoSlides.Config) (doc : Part VersoSlides.Slides)
   let config := { config with
     extraCss := config.extraCss ++ #[
       { filename := "lean-run/console.css", contents := ⟨include_str "../../../../web/lean-run.css"⟩ },
+      { filename := "lean-run/page.css", contents := ⟨include_str "../../../../web/lean-run-page.css"⟩ },
       { filename := "lean-run/slides.css", contents := ⟨include_str "../../../../web/slides.css"⟩ }],
     extraHead := config.extraHead ++ #[
       html%{<script type="module" src="lean-run/slides.js"/>},

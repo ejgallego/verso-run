@@ -30,13 +30,12 @@
 .reveal .lean-run-input-error, .reveal .lean-run-source summary { font-size: var(--lean-run-slide-small); }
 .reveal .lean-run input, .reveal .lean-run select, .reveal .lean-run textarea,
 .reveal .lean-run button { font-size: var(--lean-run-slide-text); min-height: var(--lean-run-slide-target); }
-/* Undo Reveal's centred, shadowed pre and keep long results scrollable. */
+/* Keep long results scrollable within the slide. */
 .reveal .lean-run .lean-run-output {
-  width: auto;
-  max-width: none;
-  margin: .7rem 0 0;
   font-size: var(--lean-run-slide-text);
-  box-shadow: none;
   max-height: 160px;
   overflow-y: auto;
 }
+/* Reveal caps media at 95% of their box; console frames take the author's
+   height and the console's width. */
+.reveal .lean-run iframe { max-width: none; max-height: none; }

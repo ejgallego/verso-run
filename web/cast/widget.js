@@ -1,4 +1,5 @@
 import React from "react";
+import consoleCss from "../lean-run.css";
 import css from "./cast.css";
 import VirShell from "__VIR_SHELL__";
 import workerSource from "__RUN_WORKER__";
@@ -134,6 +135,7 @@ export default function Widget(props) {
     };
   }, [manifest, wasmPath]);
   return React.createElement(RuntimeContext.Provider, { value: runtime },
+    React.createElement("style", null, consoleCss),
     React.createElement("style", null, css),
     React.createElement("style", null, mathCss),
     React.createElement(VirShell, {

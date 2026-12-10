@@ -1,10 +1,13 @@
 import { enhance, busyStates } from "./renderer.js";
 
 const deckKeys = new Set(["Escape", "PageUp", "PageDown"]);
+const tabKeys = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "Enter", " "]);
 function consumesKey({ target, key }) {
   if (target instanceof HTMLTextAreaElement) return key !== "Escape";
-  // Text fields, selects and the step slider use arrows, Home, End and Space.
+  // Text fields and selects use arrows, Home, End and Space.
   if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) return !deckKeys.has(key);
+  // A sequence's step tabs move the selection with arrows, Home and End.
+  if (target.getAttribute?.("role") === "tab") return tabKeys.has(key);
   if (target instanceof HTMLButtonElement || target.localName === "summary") return key === "Enter" || key === " ";
   return false;
 }

@@ -122,7 +122,7 @@ end LeanRunSlides.Deck.Inline
 
 Run a program, then choose a step to inspect its before and after stacks.
 
-```leanRunAnchor stackView (module := LeanRunSequence.Examples) (entry := LeanRunSequence.Examples.stackView) (input := "6 7 * 2 +")
+```leanRunAnchor stackView (module := LeanRunSequence.Examples) (entry := LeanRunSequence.Examples.stackView) (input := "6 7 * 2 +") (height := 140)
 public def stackView (program : String) : VersoLeanRun.SequenceView :=
   (evaluate program).view renderSnapshot
 ```
@@ -210,7 +210,7 @@ the generation and number of live cells.
 ```anchor lifeSvg (module := LeanRunSequence.Life)
 def renderState (state : State) : Html :=
   html%{<div style="padding:.5rem">
-    <p style="margin:0 0 .5rem;font-weight:600">{s!"Generation {state.generation} · {state.board.population} living cells"}</p>
+    <p style="margin:0 0 .5rem;font-weight:600">{s!"{state.board.population} living cells"}</p>
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img"
          aria-label={s!"Game of Life generation {state.generation}, {state.board.population} living cells"}
          style="display:block;width:176px;height:176px;max-width:100%;background:#f3f6fa">

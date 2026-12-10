@@ -82,16 +82,35 @@ with serve_directory(served) as base:
                 count=len(page.workers)
                 for index in range(len(expected['frames'])): select(index,expected)
                 assert len(page.workers)==count, 'Selecting a state must not rerun the evaluator'
-                pressed=form().locator('[aria-pressed="true"]')
+                pressed=form().locator('[aria-selected="true"]')
                 pressed.hover()
                 assert pressed.evaluate('e => getComputedStyle(e).backgroundColor') == 'rgb(30, 65, 91)', 'The hovered selected step keeps a dark fill under its white text'
                 form().locator('.lean-run-sequence-prev').click()
                 assert 'Step 5 of 6' in form().locator('.lean-run-sequence-position').text_content()
-                slider=form().locator('input[type=range]')
-                slider.evaluate('(e) => {e.value="0";e.dispatchEvent(new Event("input",{bubbles:true}));}')
+                # The steps are one tab stop; arrow keys, Home and End move the
+                # selection and focus together.
+                tabs=form().locator('[role=tab]')
+                assert tabs.evaluate_all('ts => ts.map(t => t.tabIndex)') == [-1,-1,-1,-1,0,-1]
+                tabs.nth(4).focus()
+                page.keyboard.press('Home')
                 assert 'Step 1 of 6' in form().locator('.lean-run-sequence-position').text_content()
+                page.keyboard.press('ArrowRight')
+                assert 'Step 2 of 6' in form().locator('.lean-run-sequence-position').text_content()
+                assert page.evaluate('document.activeElement.dataset.step') == '1'
+                page.keyboard.press('End')
+                assert 'Step 6 of 6' in form().locator('.lean-run-sequence-position').text_content()
+                page.keyboard.press('ArrowLeft'); page.keyboard.press('Home'); page.keyboard.press('ArrowLeft')
+                assert 'Step 1 of 6' in form().locator('.lean-run-sequence-position').text_content()
+                panel=form().locator('[role=tabpanel]')
+                assert tabs.nth(0).get_attribute('aria-controls') == panel.get_attribute('id')
+                assert panel.get_attribute('title') == 'Selected step'
+                assert form().locator('.lean-run-sequence').get_attribute('role') == 'group'
+                assert form().locator('.lean-run-sequence').get_attribute('aria-label') == 'Result of stackView'
+                assert form().locator('.lean-run-output').evaluate('e => e.tagName') == 'OUTPUT'
+                # The author set (height := 140); readers can resize the frame.
+                assert panel.evaluate('e => [e.offsetHeight, getComputedStyle(e).resize]') == [140, 'vertical']
                 if genre=='slides': assert page.evaluate('Reveal.getIndices().h')==10
-                record(prefix+'/'+genre+'/'+path+': sequence controls select every native frame, navigate and scrub without another worker call')
+                record(prefix+'/'+genre+'/'+path+': sequence tabs select every native frame and move by keyboard without another worker call')
                 for value in ['9007199254740993 2 *','2 +','2 unknown','', ' '.join(['1']*33)]:
                     expected=run(value)
                     for index in range(len(expected['frames'])): select(index,expected)
@@ -131,7 +150,7 @@ with serve_directory(served) as base:
             frameObserver.observe(e.querySelector('iframe'), {attributes:true});
             e.querySelector('.lean-run-sequence-next').click();
             e.querySelector('[data-step="2"]').click();
-            e.querySelector('input[type=range]').dispatchEvent(new Event('input',{bubbles:true}));
+            e.querySelector('[role=tablist]').dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}));
         }''')
         page.wait_for_timeout(100)
         assert page.evaluate('frameWrites') == 0
@@ -164,12 +183,24 @@ with serve_directory(served) as base:
         assert form().get_attribute('data-stale') == ''
         form().locator('.lean-run-sequence-prev').click()
         assert f"Step 2 of {len(oracle('2 +')['frames'])}" in form().locator('.lean-run-sequence-position').text_content()
+        # Run keeps the old trace on screen, dimmed and inert, until the new one
+        # replaces it, so the page does not collapse and reflow.
+        form().evaluate('''e => {
+            const view = e.querySelector('.lean-run-sequence');
+            globalThis.viewChanges = [];
+            globalThis.viewObserver = new MutationObserver(records =>
+                viewChanges.push(...records.map(r => r.attributeName + ' was ' + r.oldValue)));
+            viewObserver.observe(view, {attributes: true, attributeOldValue: true, attributeFilter: ['hidden', 'aria-busy']});
+        }''')
         expected=run('5 dup *')
+        page.evaluate('viewObserver.disconnect()')
+        assert page.evaluate('viewChanges') == ['aria-busy was null', 'aria-busy was true'], page.evaluate('viewChanges')
+        assert not form().locator('.lean-run-sequence').evaluate('e => e.inert')
         assert form().get_attribute('data-stale') is None
         page.evaluate('oldStep.click()')
         assert 'Step 1 of 4' in form().locator('.lean-run-sequence-position').text_content()
         select(3,expected)
-        record('stale traces stay navigable until Run; replaced controls lose their listeners and new input gets a fresh presentation')
+        record('stale traces stay navigable until Run, which keeps them dimmed until replaced; replaced controls lose their listeners')
 
         visit('root','manual','Stack-stepper/')
         bad=json.loads(json.dumps(plans['manual']))

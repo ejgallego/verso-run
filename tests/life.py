@@ -107,7 +107,7 @@ with serve_directory(served) as base:
                 assert page.evaluate('invokeRequests') == 0
                 expected=run('.#.\n..#\n###')
                 assert len(expected)==141 and all(f['error'] is None for f in expected)
-                assert 'Generation 12 · 5 living cells' in expected[12]['html']
+                assert '5 living cells' in expected[12]['html']
                 record(prefix+'/'+genre+'/'+path+': editable glider and every Lean generation agree with native execution')
         visit('root','manual','Game-of-Life/')
         for seed in ['.##.\n.##.','...\n###\n...','#', '\n'.join(['########']*8)]:
@@ -179,14 +179,42 @@ with serve_directory(served) as base:
         record('simultaneous live placements have independent models and can be disposed independently')
         # Editing is a draft even while playback or a transition is active.
         expected = run('...\n###\n...', count=0)
+        # Play is the main action while the session plays its seed.
+        primary = lambda: form().evaluate('e => [...e.querySelectorAll("[data-primary]")].map(b => b.className || b.type)')
+        assert primary() == ['lean-run-play'], primary()
+        assert form().locator('.lean-run-play').get_attribute('aria-pressed') is None
+        assert form().locator('.lean-run-automaton').get_attribute('role') == 'group'
+        assert form().locator('.lean-run-automaton').get_attribute('aria-label') == 'Result of lifeView'
+        assert form().locator('.lean-run-view-toolbar').get_attribute('role') == 'group'
         form().locator('.lean-run-play').click()
+        # The note's line is reserved while a board is shown: editing moves nothing.
+        layout = lambda: form().evaluate('''e => [".lean-run-input-note", ".lean-run-automaton-preview"].map(s => {
+            const r = e.querySelector(s).getBoundingClientRect(), o = e.getBoundingClientRect();
+            return [r.top - o.top, r.height];
+        })''')
+        before_edit = layout()
         form().locator('textarea').fill('.##.\n.##.')
+        assert primary() == ['submit'], primary()
+        after_edit = layout()
+        # Font metrics may round the note's line box by a fraction of a pixel.
+        assert all(abs(a - b) < .5 for x, y in zip(before_edit, after_edit) for a, b in zip(x, y)), (before_edit, after_edit)
         page.wait_for_function('e => e.querySelector(".lean-run-sequence-position").textContent === "Generation 3"',arg=form().element_handle())
         assert form().locator('.lean-run-status').inner_text() == 'Playing'
         assert expected[3]['html'] in form().locator('iframe[data-preview="current"]').get_attribute('srcdoc')
         assert 'Restart' in form().locator('.lean-run-input-note').inner_text()
+        # Restart keeps the old board, dimmed and inert, until the new seed's
+        # first frame commits in its place.
+        form().evaluate('''e => {
+            const view = e.querySelector('.lean-run-automaton');
+            globalThis.boardChanges = [];
+            globalThis.boardObserver = new MutationObserver(records =>
+                boardChanges.push(...records.map(r => r.attributeName + ' was ' + r.oldValue)));
+            boardObserver.observe(view, {attributes: true, attributeOldValue: true, attributeFilter: ['hidden', 'aria-busy']});
+        }''')
         form().locator('[type=submit]').click()
         page.wait_for_function('e => e.querySelector(".lean-run-status").textContent === "Playing" && e.querySelector(".lean-run-sequence-position").textContent === "Generation 2"',arg=form().element_handle())
+        page.evaluate('boardObserver.disconnect()')
+        assert page.evaluate('boardChanges') == ['aria-busy was null', 'aria-busy was true'], page.evaluate('boardChanges')
         form().locator('.lean-run-play').click()
         page.wait_for_function('e => e.querySelector(".lean-run-status").textContent === "Paused"',arg=form().element_handle())
         index = int(form().locator('.lean-run-sequence-position').text_content().split()[-1])
@@ -315,12 +343,16 @@ with serve_directory(served) as base:
         page.wait_for_function('e => e.dataset.state === "success"', arg=form().element_handle())
         assert form().locator('.lean-run-status').inner_text() == 'Paused'
         count = page.evaluate('advanceRequests')
-        page.evaluate('retiredControls.forEach(e => {e.disabled = false; e.click();})')
         page.wait_for_timeout(300)
         assert form().locator('.lean-run-sequence-position').inner_text() == 'Generation 0'
         assert page.evaluate('advanceRequests') == count
+        # Restart keeps the board and its buttons; the old session's listeners
+        # are gone, so one Step makes exactly one advance request.
+        assert page.evaluate('retiredControls.every(e => e.isConnected)')
         step(oracle('...\n###\n...')[1])
-        record('hiding during Restart cancels resume intent even after visibility returns; retired controls cannot advance the new session')
+        page.wait_for_timeout(300)
+        assert page.evaluate('advanceRequests') == count + 1
+        record('hiding during Restart cancels resume intent even after visibility returns; the old session\'s listeners cannot advance the new one')
 
         form().locator('.lean-run-play').click()
         hold_new_preview()

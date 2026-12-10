@@ -167,6 +167,8 @@ structure Experiment where
   label : Option String := none
   /-- The entry's parameter name, when its source gives one. -/
   parameter : Option String := none
+  /-- The initial height of an HTML, sequence or automaton frame, in CSS pixels. -/
+  height : Option Nat := none
   deriving ToJson, FromJson
 
 end VersoLeanRun
