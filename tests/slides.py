@@ -288,6 +288,30 @@ with serve_directory(served) as base:
         record('Reveal and Run controls fit desktop, landscape phone and narrow viewports')
         page.wait_for_function('Reveal.isScrollView()')
         page.evaluate('document.fonts.ready')
+        # Each slide starts at the top of its page and fills the screen-tall part
+        # Reveal keeps in view (pages with fragments are taller, to scroll through
+        # them), so nothing is clipped at its bottom edge: a taller slide scrolls.
+        pages = page.evaluate("""() => [...document.querySelectorAll('.scroll-page')].map(p => {
+            const s = p.querySelector('section'), b = s.getBoundingClientRect();
+            const a = p.querySelector('.scroll-page-sticky').getBoundingClientRect();
+            const scroll = s.scrollHeight > s.clientHeight;
+            return {top: b.top - a.top, bottom: b.bottom - a.bottom, height: innerHeight,
+                    scrollable: !scroll || getComputedStyle(s).overflowY === 'auto'};
+        })""")
+        assert pages and all(abs(p['top']) < 1 and abs(p['bottom']) <= 1 and p['scrollable'] for p in pages), pages
+        heading = page.locator('.scroll-page').nth(0).locator('h1, h2').first.bounding_box()
+        assert 0 <= heading['y'] - page.locator('.scroll-page').nth(0).bounding_box()['y'] <= 40, heading
+        # Captions and positions that views add after Run stay readable too.
+        rendered = form('LeanRunGate.Helper.twice').evaluate("""e => ['lean-run-sequence-position', 'lean-run-canvas-caption',
+            'lean-run-scene3d-hint', 'lean-run-scene3d-caption'].map(name => {
+            const probe = e.appendChild(document.createElement('span'));
+            probe.className = name; probe.textContent = 'x';
+            const size = parseFloat(getComputedStyle(probe).fontSize) * Reveal.getScale();
+            probe.remove(); return size;
+        })""")
+        assert min(rendered) >= 14.5, rendered
+        page.screenshot(path=str(output/'slides-scroll-view.png'))
+        record('narrow scroll view starts each slide at the top of its page and keeps it unclipped')
         slide(2)
         count = form('LeanRunBlog.Examples.count')
         count.locator('input').fill('1000000000000')

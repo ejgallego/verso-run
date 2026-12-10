@@ -409,11 +409,12 @@ export function validateInput(shape, value) {
   if (shape === "string") {
     if (value.length > MAX_STRING) throw new Error(`Use at most ${MAX_STRING} UTF-16 code units`);
   } else if (shape === "nat" || shape === "uint64") {
-    if (!/^[0-9]+$/.test(value)) throw new Error("Enter a non-negative decimal natural number");
-    if (value.length > MAX_NAT_DIGITS) throw new Error(`Use at most ${MAX_NAT_DIGITS} decimal digits`);
-    if (shape === "uint64" && BigInt(value) > MAX_UINT64) {
-      throw new Error(`Enter an unsigned 64-bit integer from 0 to ${MAX_UINT64}`);
+    const uint64 = `Enter an unsigned 64-bit integer from 0 to ${MAX_UINT64}`;
+    if (!/^[0-9]+$/.test(value)) {
+      throw new Error(shape === "uint64" ? uint64 : "Enter a non-negative decimal natural number");
     }
+    if (value.length > MAX_NAT_DIGITS) throw new Error(`Use at most ${MAX_NAT_DIGITS} decimal digits`);
+    if (shape === "uint64" && BigInt(value) > MAX_UINT64) throw new Error(uint64);
   } else if (shape === "bool") {
     if (value !== "true" && value !== "false") throw new Error("Choose true or false");
   } else throw new Error("Unsupported Lean Run interface");

@@ -166,7 +166,8 @@ with serve_directory(served) as base:
                     assert len(page.workers) <= worker_count
                     # The message is at the field, not in the result box.
                     message = selected.locator('.lean-run-input-error')
-                    assert message.is_visible() and message.text_content(), value
+                    assert message.text_content() == 'Enter an unsigned 64-bit integer from 0 to 18446744073709551615', value
+                    assert message.is_visible(), value
                     assert selected.locator('.lean-run-output').text_content() == ''
                     field = selected.locator('input')
                     assert field.get_attribute('aria-invalid') == 'true'
