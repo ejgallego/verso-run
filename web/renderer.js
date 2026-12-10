@@ -344,6 +344,7 @@ export function enhance(element, backend = siteBackend) {
     stop: state => {
       if (lifetime.signal.aborted) return;
       rerun = false;
+      clearTimeout(viewTimer);
       host.stop(state);
     },
     dispose: () => {
@@ -404,7 +405,9 @@ export function enhance(element, backend = siteBackend) {
     rerun = typeof view?.retain === "function" && view.hasValue && element.dataset.state !== "invalid input";
     if (automatonElement) {
       const wasPlaying = player.playing;
-      host.stop("idle");
+      // Restart ends a running or advancing session; a first Run keeps the
+      // worker prepared ahead of it, or joins its opening.
+      if (host.session || host.pending) host.stop("idle");
       resumeAfterStart = wasPlaying;
       appliedInput = input.value;
     }

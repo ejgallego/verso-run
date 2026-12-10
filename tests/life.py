@@ -42,6 +42,7 @@ with serve_directory(served) as base:
         page.add_init_script("""globalThis.advanceRequests = 0;
           globalThis.invokeRequests = 0;
           globalThis.terminatedWorkers = 0;
+          globalThis.openRequests = 0;
           const terminate = Worker.prototype.terminate;
           Worker.prototype.terminate = function() {
             ++terminatedWorkers;
@@ -51,6 +52,7 @@ with serve_directory(served) as base:
           Worker.prototype.postMessage = function(data, ...rest) {
             if (data.operation === 'advance') ++advanceRequests;
             if (data.operation === 'invoke') ++invokeRequests;
+            if (data.operation === 'open') ++openRequests;
             return send.call(this, data, ...rest);
           };""")
         def form(): return page.locator('.lean-run[data-experiment*="LeanRunSequence.Life.lifeView"]').first
@@ -110,6 +112,15 @@ with serve_directory(served) as base:
                 assert '5 living cells' in expected[12]['html']
                 record(prefix+'/'+genre+'/'+path+': editable glider and every Lean generation agree with native execution')
         visit('root','manual','Game-of-Life/')
+        # The console opens its program once it settles in view. The first Run
+        # uses that worker; Restart ends the session and opens a fresh one.
+        page.wait_for_function('openRequests === 1')
+        terminated = page.evaluate('terminatedWorkers')
+        run('.#.\n..#\n###', count=1)
+        assert page.evaluate('[openRequests, terminatedWorkers]') == [1, terminated]
+        run('...\n###\n...', count=1)
+        assert page.evaluate('[openRequests, terminatedWorkers]') == [2, terminated + 1]
+        record('first Run uses the worker prepared in view; Restart opens a fresh session worker')
         for seed in ['.##.\n.##.','...\n###\n...','#', '\n'.join(['########']*8)]:
             expected=run(seed)
             assert len(expected)==141 and all(f['error'] is None for f in expected)
