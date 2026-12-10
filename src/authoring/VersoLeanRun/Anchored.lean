@@ -39,7 +39,7 @@ meta def elabAnchoredRun
         of module '{config.source.module.getId}'. Choose an entry defined in the selected source region."
     let experiment ← describeEntry config.run name str
     let sourceArgs := args.filter fun
-      | .named _ name _ => !([`entry, `input, `label].contains name.getId)
+      | .named _ name _ => !([`entry, `input, `label, `height].contains name.getId)
       | .flag _ name _ => !([`collapsed, `multiline].contains name.getId)
       | _ => true
     -- The second lookup uses Verso's populated cache. Delegate body validation,

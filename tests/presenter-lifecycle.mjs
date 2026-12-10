@@ -126,6 +126,19 @@ function htmlFixture() {
   f.load(); f.paint(); f.paint();
   assert.equal(await pending, true);
   assert.equal(f.view.hasValue, true); assert.equal(f.view.shown, true);
+  // A rerun keeps the shown document, inert, until the next one loads.
+  f.view.retain();
+  assert.equal(f.element.hidden, false);
+  assert.equal(f.element.inert, true);
+  assert.equal(f.element.attrs.get("aria-busy"), "true");
+  assert.equal(f.element.attrs.get("srcdoc"), "<!doctype html><p>A</p>");
+  const rerun = f.view.show({ srcdoc: "<!doctype html><p>A2</p>" });
+  assert.equal(f.element.hidden, false);
+  assert.equal(f.element.inert, true);
+  f.load(); f.paint(); f.paint();
+  assert.equal(await rerun, true);
+  assert.equal(f.element.inert, false);
+  assert.equal(f.element.attrs.has("aria-busy"), false);
   // Consecutive show clears active state until the new iframe loads.
   const second = f.view.show({ srcdoc: "<!doctype html><p>B</p>" });
   assert.equal(f.view.hasValue, false);
@@ -158,27 +171,66 @@ function htmlFixture() {
       setAttribute(k, v) { this.attrs.set(k, v); },
       append(...xs) { this.children.push(...xs); },
       appendChild(x) { this.children.push(x); return x; },
+      focus() { focused = this; },
     });
     return node;
   };
+  let focused = null;
   const ownerDocument = { createElement: makeNode };
   let mounted = null;
-  const root = { ownerDocument, hidden: true, replaceChildren(child) { mounted = child ?? null; } };
+  const root = Object.assign(makeNode("div"), {
+    ownerDocument, hidden: true, replaceChildren(child) { mounted = child ?? null; },
+    removeAttribute(k) { this.attrs.delete(k); },
+  });
   const view = new ViewHost(root, "sequence", error => errors.push(error.message));
   const f0 = { label: "Zero", content: "<!doctype html>0", error: { kind: "none" } };
   const f1 = { label: "One", content: "<!doctype html>1", error: { kind: "some", value: "warn" } };
   assert.equal(await view.show({ initial: f0, steps: [f1] }), true);
-  const [strip, nav, position, errorNode, preview] = mounted.children;
+  const [toolbar, strip, errorNode, preview] = mounted.children;
+  const [previous, next, position] = toolbar.children;
+  assert.equal(toolbar.attrs.get("role"), "group");
+  assert.equal(strip.attrs.get("role"), "tablist");
+  assert.equal(preview.attrs.get("role"), "tabpanel");
+  assert.equal(strip.children[0].attrs.get("aria-controls"), preview.attrs.get("id"));
+  assert.equal(position.tag, "output");
   assert.equal(position.textContent, "Step 1 of 2: Zero");
   assert.equal(preview.attrs.get("srcdoc"), f0.content);
-  nav.children[2].dispatchEvent(new Event("click")); // Next
+  next.dispatchEvent(new Event("click"));
   assert.equal(position.textContent, "Step 2 of 2: One");
   assert.equal(errorNode.textContent, "warn");
-  const retiredPrev = nav.children[0];
+  assert.deepEqual(strip.children.map(tab => [tab.attrs.get("aria-selected"), tab.attrs.get("tabindex")]),
+    [["false", "-1"], ["true", "0"]]);
+  // Arrow keys move the selection and focus; other keys pass through.
+  const key = name => Object.assign(new Event("keydown", { cancelable: true }), { key: name });
+  const home = key("Home");
+  strip.dispatchEvent(home);
+  assert.equal(home.defaultPrevented, true);
+  assert.equal(position.textContent, "Step 1 of 2: Zero");
+  assert.equal(focused, strip.children[0]);
+  strip.dispatchEvent(key("ArrowRight"));
+  assert.equal(position.textContent, "Step 2 of 2: One");
+  const tab = key("Tab");
+  strip.dispatchEvent(tab);
+  assert.equal(tab.defaultPrevented, false);
+  // Rerunning keeps the trace on screen, inert, until the next show replaces it.
+  view.retain();
+  assert.equal(root.hidden, false);
+  assert.equal(root.inert, true);
+  assert.equal(root.attrs.get("aria-busy"), "true");
+  assert.equal(view.hasValue, false);
+  previous.dispatchEvent(new Event("click"));
+  assert.equal(position.textContent, "Step 2 of 2: One"); // listener aborted on retain()
+  assert.equal(await view.show({ initial: f1, steps: [] }), true);
+  assert.equal(root.inert, false);
+  assert.equal(root.attrs.has("aria-busy"), false);
+  assert.equal(mounted.children[0].children[2].textContent, "Step 1 of 1: One");
   view.clear();
   assert.equal(root.hidden, true);
-  retiredPrev.dispatchEvent(new Event("click"));
-  assert.equal(position.textContent, "Step 2 of 2: One"); // listener aborted on clear()
+  assert.equal(mounted, null);
+  // Retaining a view that shows nothing just clears it.
+  view.retain();
+  assert.equal(root.inert, false);
+  assert.equal(root.attrs.has("aria-busy"), false);
   assert.equal(await view.show({ initial: f0, steps: Array(128).fill(f0) }), false);
   assert.match(errors[0], /between 1 and 128 frames/);
 }

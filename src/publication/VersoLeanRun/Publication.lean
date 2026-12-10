@@ -123,7 +123,7 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
       ("lifetime.js", include_str "../../../web/lifetime.js"),
       ("automaton.js", include_str "../../../web/automaton.js")] do
     files := files.push { path := "lean-run/" ++ name, bytes := contents.toUTF8 }
-  let reserved := #["publication.json", "bootstrap.js", "console.css", "slides.js", "slides.css"]
+  let reserved := #["publication.json", "bootstrap.js", "console.css", "page.css", "slides.js", "slides.css"]
     |>.map (fun name => ({ path := "lean-run/" ++ name, bytes := ⟨#[]⟩ } : File))
   let usedCustom : Array String := rendered.filterMap (·.form.customResult?)
   let (inventory, registry) ← ResultPresenter.inventory presenters (files ++ reserved)

@@ -136,7 +136,7 @@ verso-run supplies the navigation controls.
 Unlike the calculator, the stepper accepts programs that leave several values on
 the stack. The calculator's implementation above contains their shared evaluator.
 
-```leanRunAnchor stackView (module := LeanRunSequence.Examples) (entry := LeanRunSequence.Examples.stackView) (input := "6 7 * 2 +")
+```leanRunAnchor stackView (module := LeanRunSequence.Examples) (entry := LeanRunSequence.Examples.stackView) (input := "6 7 * 2 +") (height := 140)
 public def stackView (program : String) : VersoLeanRun.SequenceView :=
   (evaluate program).view renderSnapshot
 ```
@@ -147,7 +147,7 @@ Lean can also return HTML. Change the name and run this example to build a small
 The function returns Lean's `Html` type, which the preview renders.
 HTML interpolation escapes the name, so reader input appears as text.
 
-```leanRun (entry := LeanRunGate.htmlGreeting) (input := "Ada")
+```leanRun (entry := LeanRunGate.htmlGreeting) (input := "Ada") (height := 150)
 
 public def LeanRunGate.htmlGreeting (name : String) : Verso.Output.Html :=
   let name := if name.isEmpty then "friend" else name
@@ -416,7 +416,7 @@ the generation and number of live cells.
 ```anchor lifeSvg (module := LeanRunSequence.Life)
 def renderState (state : State) : Html :=
   html%{<div style="padding:.5rem">
-    <p style="margin:0 0 .5rem;font-weight:600">{s!"Generation {state.generation} · {state.board.population} living cells"}</p>
+    <p style="margin:0 0 .5rem;font-weight:600">{s!"{state.board.population} living cells"}</p>
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img"
          aria-label={s!"Game of Life generation {state.generation}, {state.board.population} living cells"}
          style="display:block;width:176px;height:176px;max-width:100%;background:#f3f6fa">

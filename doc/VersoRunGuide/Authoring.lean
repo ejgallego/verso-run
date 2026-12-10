@@ -93,6 +93,10 @@ tag := "guide-authoring-block-arguments"
   * Caption for the input
   * The parameter and its type, such as `seed : String`
 *
+  * `(height := 320)`
+  * Initial height of an HTML, sequence or automaton frame, in pixels (80–1200)
+  * 190 for HTML, 240 for sequences and automata
+*
   * `+multiline`
   * A textarea for a String argument
   * Off
@@ -146,9 +150,15 @@ Lean's typed HTML syntax escapes interpolated text and attributes. Entering a
 name containing `<b>&` displays those characters as text in the heading.
 Raw HTML nodes remain an explicit author choice. The preview supports static
 HTML, inline CSS and data images; scripts and external embedded resources are
-disabled. It clears when the input changes, a new call starts, Stop is pressed,
-or a call fails. Errors appear as plain text. Larger results can be scrolled
-within the preview.
+disabled. An input edit marks the preview as out of date; a new call keeps it,
+dimmed, until the new result replaces it. Stop and a failed call clear it.
+Errors appear as plain text.
+
+The preview is a frame 190 pixels tall, and the browser cannot size it to its
+content. Larger results scroll within the frame, and readers can drag its lower
+edge to resize it. `(height := 120)` sets a different initial height, so a small
+card does not leave empty space and a tall diagram does not need scrolling.
+Sequence and automaton frames, 240 pixels by default, accept the same argument.
 
 The supported function types are:
 
@@ -164,7 +174,7 @@ The supported function types are:
   * An isolated HTML preview
 *
   * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.Sequence α` or `SequenceView`
-  * Labelled states with selection and scrubbing
+  * Labelled states that readers can step through
 *
   * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.Automaton α` or `AutomatonView`
   * A live simulation with Step, Play, Pause, and Stop
@@ -433,9 +443,12 @@ functions:
 ```
 ````
 
-The result provides step selection and a scrubber. Selecting a frame displays a
-recorded value; it does not rerun the computation. Input edits, Stop, and leaving
-the example clear its view. The [stack-machine demo](../Stack-stepper/)
+The result shows each step's label as a tab above the frame, with Previous and
+Next buttons. Readers select a step by pointer, or with the arrow, Home and End
+keys once a tab has focus. Selecting a step displays a recorded value; it does
+not rerun the computation. An input edit marks the trace as out of date until the
+next Run, which keeps it on screen, dimmed, until the new trace replaces it.
+Stop and leaving the example clear the view. The [stack-machine demo](../Stack-stepper/)
 shows a longer trace with a display for each instruction.
 
 A displayed sequence contains 1–128 frames. Labels, content, and error messages
@@ -503,7 +516,8 @@ Opening the page leaves the example idle:
   * Keep running the current model; edits are a draft.
 *
   * Restart
-  * Apply the draft to a fresh model; resume only if previously playing.
+  * Apply the draft to a fresh model; resume only if previously playing. The old
+    board stays, dimmed, until the new model's first state replaces it.
 *
   * Stop or leave the example, including navigating away
   * End the run and clear the view.

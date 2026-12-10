@@ -83,7 +83,7 @@ private def gridPath : String := Id.run do
 -- ANCHOR: lifeSvg
 def renderState (state : State) : Html :=
   html%{<div style="padding:.5rem">
-    <p style="margin:0 0 .5rem;font-weight:600">{s!"Generation {state.generation} · {state.board.population} living cells"}</p>
+    <p style="margin:0 0 .5rem;font-weight:600">{s!"{state.board.population} living cells"}</p>
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img"
          aria-label={s!"Game of Life generation {state.generation}, {state.board.population} living cells"}
          style="display:block;width:176px;height:176px;max-width:100%;background:#f3f6fa">

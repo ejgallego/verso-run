@@ -29,12 +29,14 @@ structure Config where
   entry : Ident
   input : Option String
   label : Option String := none
+  height : Option Nat := none
   collapsed : Bool
   multiline : Bool := false
 
 meta instance : FromArgs Config DocElabM where
   fromArgs := Config.mk <$> .named `entry .ident false <*> .named `input .string true <*>
-    .named `label .string true <*> .flag `collapsed false <*> .flag `multiline false
+    .named `label .string true <*> .named `height .nat true <*> .flag `collapsed false <*>
+    .flag `multiline false
 
 /-- Registration is selected by the Run entry, after independent type/form checks.
 Keep VIR's attribute validator authoritative for executable IR and dependencies. -/
@@ -194,6 +196,11 @@ meta def describeEntry (config : Config) (name : Name) (source : Syntax) : DocEl
         throwErrorAt config.entry "Lean Run Boolean preset must be 'true' or 'false'"
   if config.label.any (·.all Char.isWhitespace) then
     throwErrorAt config.entry "Lean Run label must not be empty"
+  if let some height := config.height then
+    unless form.isHtml || form.isSequence || form.isAutomaton do
+      throwErrorAt config.entry "Lean Run height applies only to HTML, sequence and automaton results"
+    unless 80 ≤ height && height ≤ 1200 do
+      throwErrorAt config.entry "Lean Run height must be between 80 and 1200 pixels"
   -- `(seed : String) → ...` names its input; an arrow type's binder is anonymous.
   let parameter := match entryType with
     | .forallE binder .. =>
@@ -213,7 +220,7 @@ meta def describeEntry (config : Config) (name : Name) (source : Syntax) : DocEl
       else if form.scalar == .bool then "false" else ""),
     collapsed := config.collapsed,
     sourceLine := pos.line, sourceColumn := pos.column,
-    label := config.label, parameter }
+    label := config.label, parameter, height := config.height }
   return experiment
 
 /-- Quote validated metadata for native genre constructors. -/
@@ -224,6 +231,6 @@ meta def quoteExperiment (experiment : Experiment) : DocElabM Term := do
     $(quote experiment.collapsed)
     $(quote experiment.sourceLine) $(quote experiment.sourceColumn)
     $(quote experiment.producerModule) $(quote experiment.callable)
-    $(quote experiment.label) $(quote experiment.parameter))
+    $(quote experiment.label) $(quote experiment.parameter) $(quote experiment.height))
 
 end VersoLeanRun

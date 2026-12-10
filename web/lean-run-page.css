@@ -1,0 +1,9 @@
+/* Rules for the host page around Run consoles. The console stylesheet styles
+   only .lean-run, so the infoview can share it; Manual, Blog and Slides pages
+   also load these.
+
+   Checked source excerpts also appear outside a Run console. Keep their
+   original indentation and scroll long lines within the available width.
+   :where() gives this page-wide default no specificity, so any host rule for
+   code blocks takes precedence. */
+:where(code.hl.lean.block) { display: block; max-width: 100%; overflow-x: auto; }

@@ -27,7 +27,7 @@ block_extension Block.leanRun (experiment : Experiment) where
     let source ← contents.mapM go
     pure <| renderConsole experiment source (toString id)
   extraJs := [include_str "../../../web/bootstrap.js"]
-  extraCss := [include_str "../../../web/lean-run.css"]
+  extraCss := [include_str "../../../web/lean-run.css", include_str "../../../web/lean-run-page.css"]
 
 /-- Decode a Manual Run block payload when `block` is `VersoLeanRun.Block.leanRun`. -/
 def Block.leanRun.decode? (block : Verso.Genre.Manual.Block) : Except String (Option Experiment) := do

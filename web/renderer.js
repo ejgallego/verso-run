@@ -117,10 +117,17 @@ export function enhance(element, backend = siteBackend) {
   let resumeAfterStart = false;
   let presenting = Promise.resolve(true);
   const note = element.querySelector(".lean-run-input-note");
+  // While a session plays its seed, Play is the main action; an edited seed
+  // makes Restart the main action again.
   const inputState = () => {
     if (!automatonElement) return;
+    const edited = ready && input.value !== appliedInput;
     run.textContent = ready ? "Restart" : "Run";
-    note.textContent = ready && input.value !== appliedInput ? "Edits apply on Restart." : "";
+    write(note, edited ? "Edits apply on Restart." : "");
+    const play = automatonElement.querySelector(".lean-run-play");
+    const playLeads = Boolean(play) && ready && !edited;
+    run.toggleAttribute("data-primary", !playLeads);
+    play?.toggleAttribute("data-primary", playLeads);
   };
   // A disabled control drops keyboard focus to the page. Hand focus to the
   // control that takes over: Stop while work runs, otherwise Run. A stop can
@@ -136,8 +143,8 @@ export function enhance(element, backend = siteBackend) {
     const step = automatonElement.querySelector(".lean-run-step");
     if (!play || !step) return;
     const focused = document.activeElement;
+    // The label names the action; a pressed state would repeat it.
     write(play, player.playing ? "Pause" : "Play");
-    play.setAttribute("aria-pressed", String(player.playing));
     play.disabled = !ready;
     // The player ignores Step while a transition is pending; keeping the
     // button enabled keeps keyboard focus on it.
@@ -193,10 +200,13 @@ export function enhance(element, backend = siteBackend) {
     canvasElement ? new CanvasHost(canvasElement, displayError) :
     pane ? new ViewHost(pane, automatonElement ? "automaton" : sequenceElement ? "sequence" : "html", displayError) : null;
   let viewControls = null;
-  const clearResult = () => {
+  // Run on a shown view keeps it, dimmed and inert, until the new result
+  // replaces it or the run ends without one.
+  let rerun = false;
+  const clearResult = keep => {
     viewControls?.abort();
     viewControls = null;
-    view?.clear();
+    if (keep) view.retain(); else view?.clear();
   };
   const host = new ExperimentHost(description, (state, value = "", meta = null) => {
     if (lifetime.signal.aborted) return;
@@ -219,7 +229,9 @@ export function enhance(element, backend = siteBackend) {
       return;
     }
     if (automatonElement) { ready = false; player.reset(); }
-    clearResult();
+    const keep = rerun && ["idle", "loading", "running", "success"].includes(state);
+    rerun = keep && state !== "success";
+    clearResult(keep);
     if (state === "success" && view) {
       if (view.paused) {
         view.stash(value, meta);
@@ -267,7 +279,11 @@ export function enhance(element, backend = siteBackend) {
   // Hiding it cancels automatic resumption even while Restart is loading.
   const owner = {
     signal: lifetime.signal,
-    stop: state => { if (!lifetime.signal.aborted) host.stop(state); },
+    stop: state => {
+      if (lifetime.signal.aborted) return;
+      rerun = false;
+      host.stop(state);
+    },
     dispose: () => {
       if (lifetime.signal.aborted) return;
       lifetime.abort();
@@ -281,6 +297,7 @@ export function enhance(element, backend = siteBackend) {
         delete element.dataset.enhanced;
         element.removeAttribute("data-stale");
         run.textContent = "Run";
+        run.setAttribute("data-primary", "");
         showInputError("");
         input.removeAttribute("aria-describedby");
         if (hint) hint.hidden = true;
@@ -319,6 +336,7 @@ export function enhance(element, backend = siteBackend) {
       setState("invalid input", error.message);
       return;
     }
+    rerun = typeof view?.retain === "function" && view.hasValue;
     if (automatonElement) {
       const wasPlaying = player.playing;
       host.stop("idle");
@@ -337,7 +355,7 @@ export function enhance(element, backend = siteBackend) {
     // work, clear errors, which describe the previous input, and invalidate
     // custom presenters, as their contract states.
     else if (element.dataset.state === "success" && !resultElement) showStatus();
-    else host.stop("idle");
+    else { rerun = false; host.stop("idle"); }
   }, binding);
   if (input.tagName === "TEXTAREA") input.addEventListener("keydown", event => {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {

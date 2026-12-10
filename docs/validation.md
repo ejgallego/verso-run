@@ -65,7 +65,8 @@ is checked again before Pages upload. Build and preview commands are in
   pending-load guards, and readable static source.
 - Typed frames and sequences, imported forwarding exports, independently classified
   `Preview.RenderedSequence` contracts, every native frame, exact stacks and
-  errors, previous/next and scrubbing, independent placements, and stale
+  errors, previous/next and keyboard step selection, reruns that keep the old
+  trace until the new one replaces it, independent placements, and stale
   listeners.
 - Game of Life rules and parsing, exact native generations, SVG views, edited seeds,
   and invalid-input recovery.
