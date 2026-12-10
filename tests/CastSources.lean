@@ -92,6 +92,7 @@ run_cmd do
   emitWidgetPackage "tests/cast/CastRichFixture.lean" env `CastRichFixture.LeanRunSequence.Examples.stackView.leanRun "_out/cast-placement/stackView.irpkg"
   emitWidgetPackage "tests/cast/CastRichFixture.lean" env `CastRichFixture.LeanRunSequence.Life.lifeView.leanRun "_out/cast-placement/lifeView.irpkg"
   emitWidgetPackage "tests/cast/CastRichFixture.lean" env `CastRichFixture.LeanRunRendered.Examples.gradientCanvas.leanRun "_out/cast-placement/gradientCanvas.irpkg"
+  emitWidgetPackage "tests/cast/CastRichFixture.lean" env `CastRichFixture.LeanRunRendered.Examples.torusScene.leanRun "_out/cast-placement/torusScene.irpkg"
 
   let doc := %doc CastEditorFixture
   let metaInfo : Lean.Server.DocumentMeta := {
@@ -218,7 +219,8 @@ run_cmd do
       ("chainDiagram", "CastRichFixture.chainDiagram.leanRun"),
       ("LeanRunSequence.Examples.stackView", "CastRichFixture.LeanRunSequence.Examples.stackView.leanRun"),
       ("LeanRunSequence.Life.lifeView", "CastRichFixture.LeanRunSequence.Life.lifeView.leanRun"),
-      ("LeanRunRendered.Examples.gradientCanvas", "CastRichFixture.LeanRunRendered.Examples.gradientCanvas.leanRun")] do
+      ("LeanRunRendered.Examples.gradientCanvas", "CastRichFixture.LeanRunRendered.Examples.gradientCanvas.leanRun"),
+      ("LeanRunRendered.Examples.torusScene", "CastRichFixture.LeanRunRendered.Examples.torusScene.leanRun")] do
     match ← liftIO <| VersoLeanRun.Cast.Server.prepareProgram richPage "CastRichFixture" decl with
     | .error err => throwError "Server admission rejected built-in rich view {decl}: {err.message}"
     | .ok reply =>
@@ -274,8 +276,8 @@ run_cmd do
   IO.FS.writeFile "_out/cast-placement/contracts.json" (Lean.Json.arr contracts).compress
   let richPart := %doc CastRichFixture
   let richEntries ← IO.ofExcept <| experiments Block.leanRun.decode? richPart
-  unless richEntries.size == 5 do
-    throw <| IO.userError s!"Expected 5 Run entries in CastRichFixture, found {richEntries.size}"
+  unless richEntries.size == 6 do
+    throw <| IO.userError s!"Expected 6 Run entries in CastRichFixture, found {richEntries.size}"
   let richContracts ← richEntries.mapM fun entry => do
     let expected ← IO.ofExcept entry.form.expectedBuiltInExport
     pure <| Lean.Json.mkObj [

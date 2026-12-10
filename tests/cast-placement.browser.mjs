@@ -32,7 +32,7 @@ window.checkPlacement = async () => {
   const uri = "file:///CastEditorFixture.lean";
   const [wasmBytes, viewPackage, documentJson, contracts, richDocumentJson, richContracts,
     runtimeManifest, greetPkg, doublePkg, countPkg,
-    htmlCardPkg, chainDiagramPkg, stackViewPkg, lifeViewPkg, gradientCanvasPkg] =
+    htmlCardPkg, chainDiagramPkg, stackViewPkg, lifeViewPkg, gradientCanvasPkg, torusScenePkg] =
     await Promise.all([
       fetch("runtime.wasm").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
       fetch("view.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
@@ -49,6 +49,7 @@ window.checkPlacement = async () => {
       fetch("stackView.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
       fetch("lifeView.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
       fetch("gradientCanvas.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
+      fetch("torusScene.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
     ]);
   const allContracts = [...contracts, ...richContracts];
   const wasmBase64 = toBase64(wasmBytes);
@@ -62,6 +63,7 @@ window.checkPlacement = async () => {
     "LeanRunSequence.Examples.stackView": toBase64(stackViewPkg),
     "LeanRunSequence.Life.lifeView": toBase64(lifeViewPkg),
     "LeanRunRendered.Examples.gradientCanvas": toBase64(gradientCanvasPkg),
+    "LeanRunRendered.Examples.torusScene": toBase64(torusScenePkg),
   };
 
   const virRuntime = await createVirRuntime({
@@ -382,7 +384,7 @@ window.checkPlacement = async () => {
     // All 5 built-in rich views (Html, Illuminate SVG, SequenceView, AutomatonView, CanvasView)
     // run in Cast infoview with zero extra presenter RPCs.
     await editAndFinish({ nextDoc: richDocumentJson });
-    await until(() => slots().length === 5 && slots().every(slot => !slot.querySelector('[type="submit"]').disabled));
+    await until(() => slots().length === 6 && slots().every(slot => !slot.querySelector('[type="submit"]').disabled));
     // 1. Html card with escaping check and stale-edit marking
     const htmlInput = slots()[0].querySelector("input");
     htmlInput.value = "<b>& Ada";
@@ -469,6 +471,22 @@ window.checkPlacement = async () => {
       `CanvasView pixel buffer and vector overlay match expected colors (corner=${corner}, center=${center})`);
     check(slots()[4].querySelector(".lean-run-canvas-caption")?.textContent === "64x64 RGB gradient with vector overlay",
       "CanvasView renders caption");
+    // 6. Scene3DView WebGL2 interactive 3D torus
+    submit(5);
+    await until(() => slots()[5].dataset.state === "success");
+    const canvas3d = slots()[5].querySelector("canvas.lean-run-scene3d-surface");
+    check(canvas3d && canvas3d.width === 360 && canvas3d.height === 240, "Scene3DView renders 360x240 WebGL2 canvas");
+    const gl3d = canvas3d.getContext("webgl2");
+    check(Boolean(gl3d), "Scene3DView acquires WebGL2 context");
+    const px3d = new Uint8Array(360 * 240 * 4);
+    gl3d.readPixels(0, 0, 360, 240, gl3d.RGBA, gl3d.UNSIGNED_BYTE, px3d);
+    let nonBg3d = 0;
+    for (let i = 0; i < px3d.length; i += 4) {
+      if (Math.abs(px3d[i] - 18) > 8 || Math.abs(px3d[i + 1] - 24) > 8 || Math.abs(px3d[i + 2] - 34) > 8) ++nonBg3d;
+    }
+    check(nonBg3d > 2000, `Scene3DView renders shaded 3D torus pixels (nonBg=${nonBg3d})`);
+    check(slots()[5].querySelector(".lean-run-scene3d-caption")?.textContent === "16x16 parametric torus",
+      "Scene3DView renders caption");
     // Lean file edit while Automaton has Restart label/note must terminate workers and reset Restart UI cleanly.
     await act(() => {
       fixture.version++;
@@ -491,7 +509,7 @@ window.checkPlacement = async () => {
     await until(() => slots().every(slot => !slot.querySelector('[type="submit"]').disabled));
     await editAndFinish({ nextDoc: documentJson });
     await until(() => slots().length === 4 && slots().every(slot => !slot.querySelector('[type="submit"]').disabled));
-    checks.push("all 5 built-in rich views (Html, Illuminate SVG, SequenceView, AutomatonView, CanvasView) execute, stop, and reset cleanly in Cast infoview");
+    checks.push("all 6 built-in rich views (Html, Illuminate SVG, SequenceView, AutomatonView, CanvasView, Scene3DView) execute, stop, and reset cleanly in Cast infoview");
 
     // Independent signature mismatch fails before execution and explicit retry succeeds.
     fixture.wrongSignature = true;

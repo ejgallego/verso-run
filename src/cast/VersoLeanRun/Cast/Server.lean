@@ -138,7 +138,7 @@ def prepareProgram (page : Page) (document declaration : String)
       packageBase64 := encoded }).run
 
 /-- Resolve an admitted built-in Run entry (scalar, `Html`, `SequenceView`,
-`AutomatonView`, or `CanvasView`) in the exact captured page. Admission is
+`AutomatonView`, `CanvasView`, or `Scene3DView`) in the exact captured page. Admission is
 per-entry: unrelated diagnostics elsewhere in the page do not block a sound
 declaration, while entries whose compiled IR closure has missing IR/externs or
 `sorryDep?` are rejected. The browser never selects an arbitrary compiler root

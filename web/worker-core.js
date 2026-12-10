@@ -77,6 +77,34 @@ export function workerHandler(openProgram) {
           transfer.push(bytes.buffer);
         }
         postMessage({ requestId, state: "success", result: formatted }, transfer);
+      } else if (presentationKind(description.form) === "scene3d") {
+        const formatted = formatPublishedResult(description.form, result);
+        const transfer = [];
+        const seen = new Set();
+        const own = bytes => {
+          if (bytes.byteLength === 0) return bytes;
+          if (bytes.byteOffset !== 0 || bytes.byteLength !== bytes.buffer.byteLength || seen.has(bytes.buffer)) {
+            bytes = bytes.slice();
+          }
+          seen.add(bytes.buffer);
+          transfer.push(bytes.buffer);
+          return bytes;
+        };
+        for (const mesh of formatted.meshes) {
+          mesh.positions = own(mesh.positions);
+          mesh.normals = own(mesh.normals);
+          mesh.colors = own(mesh.colors);
+          mesh.indices = own(mesh.indices);
+        }
+        for (const line of formatted.lines) {
+          line.positions = own(line.positions);
+          line.colors = own(line.colors);
+        }
+        for (const cloud of formatted.points) {
+          cloud.positions = own(cloud.positions);
+          cloud.colors = own(cloud.colors);
+        }
+        postMessage({ requestId, state: "success", result: formatted }, transfer);
       } else {
         postMessage({ requestId, state: "success", result: formatPublishedResult(description.form, result) });
       }

@@ -72,6 +72,7 @@ private def htmlSignatures : ScalarSignatures := builtinResultSignatures% Previe
 private def sequenceSignatures : ScalarSignatures := builtinResultSignatures% Preview.RenderedSequence
 private def automatonSignatures : ScalarSignatures := builtinResultSignatures% Preview.RenderedAutomatonView
 private def canvasSignatures : ScalarSignatures := builtinResultSignatures% CanvasView
+private def scene3dSignatures : ScalarSignatures := builtinResultSignatures% Scene3DView
 
 /-- Encode the admitted input/result pair through VIR for built-in forms,
 independently of the program bundle. Custom results require a registered
@@ -93,5 +94,6 @@ def FormKind.expectedBuiltInExport (form : FormKind) : Except String Lean.Json :
   | .sequence => sequenceSignatures.expectedExport form.scalar
   | .automaton => automatonSignatures.expectedExport form.scalar
   | .canvas => canvasSignatures.expectedExport form.scalar
+  | .scene3d => scene3dSignatures.expectedExport form.scalar
 
 end VersoLeanRun

@@ -400,7 +400,7 @@ UV_CACHE_DIR="$PWD/.cache/uv" UV_PYTHON_INSTALL_DIR="$PWD/.cache/uv-python" \
 
 | Path | Purpose |
 | --- | --- |
-| `src/views/` | Pure models, observations, 2D canvas values, and VIR worker-session adapters |
+| `src/views/` | Pure models, observations, 2D canvas and 3D scene values, and VIR worker-session adapters |
 | `src/authoring/` | Shared block elaboration, contracts, `Preview` CSP wrapper, and console rendering |
 | `src/manual/`, `src/blog/`, `src/slides/` | Genre adapters and public authoring imports |
 | `src/publication/` | Shared resource planning and Manual publication |
@@ -434,9 +434,10 @@ and compose with the stock Slides asset plan. See the [genre review](docs/multi-
 `Sequence` holds finite author states; `Automaton` holds pure live transitions
 and worker sessions. `Frame` supplies their shared observations and typed
 transport. `Preview` owns HTML serialization and the sandbox CSP document shell
-inside the worker. `web/presenter.js` and `web/canvas.js` own thin native DOM
-mounting, paint backpressure, and RAII cleanup for HTML, sequence, automaton,
-and canvas views across published sites and the Lean infoview.
+inside the worker. `web/presenter.js`, `web/canvas.js`, and `web/scene3d.js` own
+thin native DOM mounting, 2D/WebGL2 rendering, paint backpressure, and RAII cleanup
+for HTML, sequence, automaton, canvas, and 3D scene views across published sites
+and the Lean infoview.
 `VersoLeanRun.Views` is the model/view import for ordinary producers. Its library
 has no document or browser-asset prerequisite. Each library owns its source
 directory; public import names remain unchanged. The Lake ownership table and

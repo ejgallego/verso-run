@@ -8,7 +8,7 @@ open Lean VersoLeanRun
 #eval show IO Unit from do
   let mut wire := #[]
   for input in #[InputKind.string .line, .string .multiline, .nat, .bool, .uint64] do
-    for presentation in #[PresentationKind.text, .html, .sequence, .automaton, .canvas] do
+    for presentation in #[PresentationKind.text, .html, .sequence, .automaton, .canvas, .scene3d] do
       let form : FormKind := { input, presentation }
       let decoded ← IO.ofExcept (fromJson? (toJson form) : Except String FormKind)
       unless decoded == form do throw <| IO.userError s!"form round-trip failed: {repr form}"
@@ -81,6 +81,11 @@ def canvas (input : String) : CanvasView := CanvasView.ofCommands 64 64 #[.clear
 def naturalCanvas (input : Nat) : CanvasView := canvas (toString input)
 def booleanCanvas (input : Bool) : CanvasView := canvas (toString input)
 def unsignedCanvas (input : UInt64) : CanvasView := canvas (toString input)
+def scene3d (input : String) : Scene3DView :=
+  { width := 128, height := 128, meshes := #[Mesh3D.box 0 0 0 1 1 1], caption := input }
+def naturalScene3d (input : Nat) : Scene3DView := scene3d (toString input)
+def booleanScene3d (input : Bool) : Scene3DView := scene3d (toString input)
+def unsignedScene3d (input : UInt64) : Scene3DView := scene3d (toString input)
 end ContractFixtures
 
 -- Every admitted input/presentation pair matches independent compiler classification.
@@ -110,7 +115,12 @@ run_cmd Lean.Elab.Command.liftTermElabM do
     (`ContractFixtures.canvas, ⟨.string .multiline, .canvas⟩),
     (`ContractFixtures.naturalCanvas, ⟨.nat, .canvas⟩),
     (`ContractFixtures.booleanCanvas, ⟨.bool, .canvas⟩),
-    (`ContractFixtures.unsignedCanvas, ⟨.uint64, .canvas⟩)]
+    (`ContractFixtures.unsignedCanvas, ⟨.uint64, .canvas⟩),
+    (`ContractFixtures.scene3d, ⟨.string .line, .scene3d⟩),
+    (`ContractFixtures.scene3d, ⟨.string .multiline, .scene3d⟩),
+    (`ContractFixtures.naturalScene3d, ⟨.nat, .scene3d⟩),
+    (`ContractFixtures.booleanScene3d, ⟨.bool, .scene3d⟩),
+    (`ContractFixtures.unsignedScene3d, ⟨.uint64, .scene3d⟩)]
   for (name, form) in cases do
     let info ← Lean.getConstInfo name
     let .ok signature ← Vir.Interface.analyzeExportInterface info.type

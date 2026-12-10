@@ -8,6 +8,7 @@ function consumesKey({ target, key }) {
   if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) return !deckKeys.has(key);
   // A sequence's step tabs move the selection with arrows, Home and End.
   if (target.getAttribute?.("role") === "tab") return tabKeys.has(key);
+  if (target instanceof HTMLCanvasElement && target.classList.contains("lean-run-scene3d-surface")) return !deckKeys.has(key);
   if (target instanceof HTMLButtonElement || target.localName === "summary") return key === "Enter" || key === " ";
   return false;
 }

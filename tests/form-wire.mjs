@@ -52,6 +52,16 @@ for (const { form, expectedExport } of forms) {
       caption: input,
     };
     assert.equal(formatPublishedResult(form, view), view);
+  } else if (presentationKind(form) === "scene3d") {
+    assert.equal(expectedExport.result.value.tag, "record");
+    assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.Scene3DView");
+    const view = {
+      width: 64, height: 64,
+      background: { r: 18, g: 24, b: 34, a: 255 },
+      camera: { position: { x: 0, y: 1, z: 3 }, target: { x: 0, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, fovDeg: 45, near: 0.1, far: 100 },
+      meshes: [], lines: [], points: [], showAxes: true, caption: input,
+    };
+    assert.equal(formatPublishedResult(form, view), view);
   } else {
     assert.equal(presentationKind(form), "text");
     assert.deepEqual(expectedExport.result, descriptor);

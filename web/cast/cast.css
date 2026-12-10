@@ -88,7 +88,7 @@
 }
 
 .lean-run[data-lean-run-context="infoview"] :is(.lean-run-status, .lean-run-output, .lean-run-preview,
-    .lean-run-canvas, .lean-run-sequence, .lean-run-automaton) {
+    .lean-run-canvas, .lean-run-scene3d, .lean-run-sequence, .lean-run-automaton) {
   margin-top: .65rem;
 }
 

@@ -220,11 +220,11 @@
 
 /* A result kept after an edit stays readable (at least 4.5:1) but reads as
    superseded until the next Run replaces it. */
-.lean-run[data-stale] :is(.lean-run-output, .lean-run-preview, .lean-run-sequence-frame, .lean-run-canvas) {
+.lean-run[data-stale] :is(.lean-run-output, .lean-run-preview, .lean-run-sequence-frame, .lean-run-canvas, .lean-run-scene3d) {
   border-style: dashed;
 }
 
-.lean-run[data-stale] :is(.lean-run-output, .lean-run-preview, .lean-run-sequence, .lean-run-canvas) {
+.lean-run[data-stale] :is(.lean-run-output, .lean-run-preview, .lean-run-sequence, .lean-run-canvas, .lean-run-scene3d) {
   opacity: .7;
 }
 
@@ -300,6 +300,51 @@
   font-size: .85rem;
 }
 
+.lean-run .lean-run-scene3d {
+  margin-top: .7rem;
+  padding: .65rem;
+  border: 1px solid var(--lean-run-line);
+  border-radius: 5px;
+  background: var(--lean-run-field);
+}
+
+.lean-run .lean-run-scene3d-figure {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: .4rem;
+}
+
+.lean-run .lean-run-scene3d-surface {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.lean-run .lean-run-scene3d-surface[data-dragging="true"] {
+  cursor: grabbing;
+}
+
+.lean-run .lean-run-scene3d-surface:focus-visible {
+  outline: 2px solid var(--lean-run-focus);
+  outline-offset: 2px;
+}
+
+.lean-run .lean-run-scene3d-hint {
+  margin: 0;
+  color: var(--lean-run-muted);
+  font-size: .78rem;
+}
+
+.lean-run .lean-run-scene3d-caption {
+  margin: 0;
+  color: var(--lean-run-muted);
+  font-size: .85rem;
+}
+
 .lean-run noscript {
   display: block;
   margin-top: .75rem;
@@ -354,7 +399,7 @@
 /* While a session is shown, keep the note's line so that editing the seed
    does not move the board. */
 .lean-run-input-note { min-height: 1.5em; margin: .4rem 0 0; color: var(--lean-run-muted); font-size: .9rem; line-height: 1.5; }
-.lean-run:not(:has(.lean-run-automaton:not([hidden]))) .lean-run-input-note:empty { display: none; }
+.lean-run:is([data-state="invalid input"], :not(:has(.lean-run-automaton:not([hidden])))) .lean-run-input-note:empty { display: none; }
 .lean-run-input-hint { margin: .4rem 0 0; color: var(--lean-run-muted); font-size: .8rem; }
 /* Without a hardware keyboard the shortcut does not apply. */
 @media (hover: none) and (pointer: coarse) { .lean-run-input-hint { display: none; } }
