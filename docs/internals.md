@@ -221,13 +221,32 @@ and alternative embedding APIs remain deferred.
 
 ## Interaction and limits
 
-Execution resources load only on first Run. Separate activated forms have independent
-execution state. Stop terminates the dedicated worker, including pending creation or
-synchronous execution; another Run creates a fresh instance. Publication loading
-returns a cancellable invocation immediately. Concurrent placements share acquisition;
-cancelling its last waiter aborts the pending fetch. Failed acquisition is evicted,
-and a 15-second deadline gives an explicit retry path. Scalar/Html/sequence input changes terminate
-current work and clear the old result. Automaton input changes are drafts; Restart
+Each placement opens its program in its own worker before it runs anything. Opening
+fetches the publication plan, starts the worker and sends it an `open` message; VIR then
+fetches, verifies and instantiates the runtime and program, and the worker replies
+`opened`. Calls follow as `invoke` and `advance` messages. The site worker counts the
+bytes VIR receives against the totals the runtime and program manifests declare and
+reports them, so a waiting Run reads "Downloading Lean" with the amount, then
+"Starting Lean". Each report restarts a 30-second stall deadline; there is no fixed
+deadline, because a slow network can take a minute to deliver the files. VIR keeps its
+own 120-second limit on acquiring resources.
+
+Opening starts before Run when a reader is likely to run the example: when a page
+console has stayed in view for half a second, when its slide is shown, or when the
+reader points at or focuses the console. A Run during an opening waits for it. A
+preparation that fails stays silent, and the next Run opens again and reports its own
+failure. After a failure or a Stop, only Run opens the program again. A worker costs
+about 30 MB, so a prepared program that no Run has used is released once its console
+has been out of view for 15 seconds. When the browser asks to save data, only pointing
+and focus prepare. Infoview placements open only on Run.
+
+Separate activated forms have independent execution state. Stop terminates the
+dedicated worker, including pending creation or synchronous execution; another Run
+creates a fresh instance. Publication loading returns a cancellable invocation
+immediately. Concurrent placements share acquisition; cancelling its last waiter
+aborts the pending fetch. Failed acquisition is evicted, so Run retries it.
+Scalar/Html/sequence input changes terminate current work and clear the old result;
+an open program that no call is using stays open. Automaton input changes are drafts; Restart
 applies them to a fresh session. Generation and request identities suppress stale
 results. Duplicate submissions are disabled while loading/running, except an explicit
 live Restart may cancel an active transition and replace the session. Page navigation

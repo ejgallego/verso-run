@@ -20,22 +20,36 @@ export function workerHandler(openProgram) {
   let session = null;
   let normalizing = false;
   let resultModule = null;
+  // Opening reports its progress to the host, which shows it and restarts its
+  // stall deadline on every report.
+  const open = async data => {
+    if (!data.programRequest) throw new Error("Missing worker program request");
+    description = data.description;
+    resultModule = data.programRequest.resultModule ?? null;
+    creating = true;
+    const progress = (phase, loaded = 0, total = null) =>
+      postMessage({ requestId: data.requestId, state: "progress", phase, loaded, total });
+    progress("open");
+    // Cancellation inside a dedicated worker happens via worker.terminate().
+    program = await openProgram(data.programRequest, description, undefined, progress);
+    creating = false;
+  };
   return async ({ data }) => {
     const { requestId } = data;
     try {
-      if (!["invoke", "advance"].includes(data.operation) || creating || normalizing) {
+      if (!["open", "invoke", "advance"].includes(data.operation) || creating || normalizing) {
         throw new Error("Invalid or overlapping worker request");
+      }
+      if (data.operation === "open") {
+        if (program) throw new Error("The worker program is already open");
+        await open(data);
+        postMessage({ requestId, state: "opened" });
+        return;
       }
       const argument = data.operation === "invoke" ? decodeInput(scalarKind(data.description.form), data.input) : undefined;
       if (!program) {
         if (data.operation !== "invoke") throw new Error("No automaton session to advance");
-        if (!data.programRequest) throw new Error("Missing worker program request");
-        description = data.description;
-        resultModule = data.programRequest.resultModule ?? null;
-        creating = true;
-        // Cancellation inside a dedicated worker happens via worker.terminate().
-        program = await openProgram(data.programRequest, description, undefined);
-        creating = false;
+        await open(data);
       }
       if (description.declaration !== data.description.declaration ||
           !sameForm(description.form, data.description.form) ||

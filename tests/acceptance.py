@@ -143,6 +143,14 @@ with serve_directory(server_root) as base:
         page.on('pageerror', lambda e: errors.append(str(e)))
         workers = []
         page.on('worker', lambda worker: workers.append(worker))
+        # Consoles that come into view open their programs in new workers.
+        # Count workers only once that has settled, so a count measures one Run.
+        def settled_workers():
+            seen, since = len(workers), time.monotonic()
+            while time.monotonic() - since < 1:
+                page.wait_for_timeout(100)
+                if len(workers) != seen: seen, since = len(workers), time.monotonic()
+            return seen
 
         # Exercise the public promise against a held real browser fetch, not only the UI.
         loading = browser.new_page()
@@ -228,6 +236,15 @@ with serve_directory(server_root) as base:
         calculator = form_for('LeanRunGate.Stack.run')
         html_form = form_for('LeanRunGate.htmlGreeting')
         diagram_form = form_for('LeanRunGate.diagram')
+        # A console opens its program once it has been in view for a moment;
+        # consoles further down the page load nothing.
+        shown = page.locator('.lean-run').evaluate_all(
+            'es => es.filter(e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).length')
+        deadline = time.monotonic() + 10
+        while len(workers) < shown and time.monotonic() < deadline: page.wait_for_timeout(50)
+        page.wait_for_timeout(300)
+        assert 0 < len(workers) == shown < page.locator('.lean-run').count(), (len(workers), shown)
+        record('only consoles in view open their programs before Run')
         # The status shows only once the script controls the console.
         assert greeting.locator('.lean-run-status').is_visible()
         assert greeting.locator('.lean-run-status').text_content() == 'Ready'
@@ -237,8 +254,7 @@ with serve_directory(server_root) as base:
         assert 'public inductive Instruction' in calculator.locator('.lean-run-source').inner_text()
         calculator.locator('summary').press('Enter')
         assert calculator.locator('details').get_attribute('open') is None
-        assert not workers, 'Runtime must be lazy'
-        record('no runtime on page load')
+        record('collapsed source opens and closes from the keyboard')
         assert page.evaluate('''async () => {
             const {formatResult, MAX_OUTPUT} = await import(new URL('lean-run/contract.js', document.baseURI));
             if (formatResult('nat', 0n) !== '0' || formatResult('nat', 9007199254740993n) !== '9007199254740993') return false;
@@ -383,10 +399,11 @@ with serve_directory(server_root) as base:
         assert diagram_form.frame_locator('iframe').locator('svg text').count() == 5
         record('Illuminate validates bounded node counts and recreates its preview after edits')
 
+        # Consoles open their programs before Run: fail the program before the page loads.
+        page.route('**/program.irpkg', lambda route: route.fulfill(status=404, body='missing'))
         page.reload()
         page.wait_for_selector('.lean-run[data-enhanced]')
         html_form = form_for('LeanRunGate.htmlGreeting')
-        page.route('**/program.irpkg', lambda route: route.fulfill(status=404, body='missing'))
         html_form.locator('[type=submit]').click()
         page.wait_for_function('e => e.dataset.state === "failed"', arg=html_form.element_handle(), timeout=20000)
         assert html_form.locator('iframe').is_hidden()
@@ -421,7 +438,7 @@ with serve_directory(server_root) as base:
                 new MutationObserver(() => e.observedStates.push(e.dataset.state))
                     .observe(e, {attributes: true, attributeFilter: ['data-state']});
             }''')
-            count = len(workers)
+            count = settled_workers()
             greeting.locator('input').fill('must not run')
             greeting.locator('[type=submit]').click()
             page.wait_for_function('(e) => e.dataset.state === "failed"',
@@ -470,7 +487,7 @@ with serve_directory(server_root) as base:
         record('independent repeated placements')
         for value in ['-1','1.5','abc','',' 1','1e3','9'*257]:
             numeric.locator('input').fill(value)
-            count = len(workers)
+            count = settled_workers()
             numeric.locator('[type=submit]').click()
             assert numeric.locator('.lean-run-status').text_content() == 'Invalid input'
             assert len(workers) == count
@@ -491,7 +508,7 @@ with serve_directory(server_root) as base:
         assert spin.locator('[type=submit]').is_disabled()
         # Disabling the focused button would drop focus to the page.
         assert spin.locator('.lean-run-stop').evaluate('e => e === document.activeElement')
-        count = len(workers)
+        count = settled_workers()
         # Let the real Wasm computation run before terminating its worker.
         page.wait_for_timeout(150)
         spin.locator('.lean-run-stop').click()
@@ -515,11 +532,13 @@ with serve_directory(server_root) as base:
         assert page.evaluate('scrollY') == 0
         record('a stop from outside the console keeps focus in it without scrolling the page')
 
+        # A console in view opens its program before Run, so hold the runtime
+        # before the page loads.
+        held = []
+        page.route('**/runtime.wasm', lambda route: held.append(route))
         page.reload()
         page.wait_for_selector('.lean-run[data-enhanced]')
         greeting = form_for('LeanRunGate.greet')
-        held = []
-        page.route('**/runtime.wasm', lambda route: held.append(route))
         greeting.locator('input').fill('late')
         greeting.locator('[type=submit]').click()
         page.wait_for_function('(e) => e.dataset.state === "loading"', arg=greeting.element_handle())
@@ -535,10 +554,10 @@ with serve_directory(server_root) as base:
         assert call(greeting,'after load stop') == oracle('greet','after load stop')
         record('pending creation stop and stale completion suppression')
 
+        page.route('**/program.irpkg', lambda route: route.fulfill(status=404, body='missing'))
         page.reload()
         page.wait_for_selector('.lean-run[data-enhanced]')
         greeting = form_for('LeanRunGate.greet')
-        page.route('**/program.irpkg', lambda route: route.fulfill(status=404, body='missing'))
         greeting.locator('input').fill('failure')
         greeting.locator('[type=submit]').click()
         page.wait_for_function('(e) => e.dataset.state === "failed"', arg=greeting.element_handle())
@@ -546,14 +565,14 @@ with serve_directory(server_root) as base:
         assert 'Could not run LeanRunGate.greet' in greeting.locator('.lean-run-output').text_content()
         assert 'contact the document author' in greeting.locator('.lean-run-output').text_content()
         assert 'resource-fetch' in greeting.locator('.lean-run-output').text_content()
-        count = len(workers)
+        count = settled_workers()
         page.unroute('**/program.irpkg')
         page.wait_for_timeout(150)
         assert len(workers) == count and greeting.get_attribute('data-state') == 'failed'
         assert call(greeting,'explicit retry') == oracle('greet','explicit retry')
         record('resource failure is useful and never automatically replayed')
 
-        count = len(workers)
+        count = settled_workers()
         page.evaluate('dispatchEvent(new PageTransitionEvent("pagehide", {persisted: true}))')
         assert greeting.get_attribute('data-state') == 'idle'
         assert greeting.locator('.lean-run-output').text_content() == ''

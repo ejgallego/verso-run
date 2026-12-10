@@ -1,5 +1,5 @@
 """Typed Lean sequences and the thin native browser player, with real worker/native agreement."""
-from harness import chromium_executable, run_command, serve_directory, wait_until_still
+from harness import chromium_executable, run_command, serve_directory, settled_workers, wait_until_still
 from signatures import scalar_descriptor, type_name
 import argparse, functools, json, shutil, subprocess
 from pathlib import Path
@@ -79,7 +79,7 @@ with serve_directory(served) as base:
                                ('blog','notes/2026-10-8-running-lean-in-a-post/'),('slides','')]:
                 visit(prefix,genre,path)
                 expected=run('6 7 * 2 +')
-                count=len(page.workers)
+                count=settled_workers(page)
                 for index in range(len(expected['frames'])): select(index,expected)
                 assert len(page.workers)==count, 'Selecting a state must not rerun the evaluator'
                 pressed=form().locator('[aria-selected="true"]')
@@ -202,10 +202,11 @@ with serve_directory(served) as base:
         select(3,expected)
         record('stale traces stay navigable until Run, which keeps them dimmed until replaced; replaced controls lose their listeners')
 
-        visit('root','manual','Stack-stepper/')
+        # The console opens its program on load, so serve the bad plan first.
         bad=json.loads(json.dumps(plans['manual']))
         bad['programs']['LeanRunGate.Chapter']['LeanRunSequence.Examples.stackView']['expectedExport']['result']=scalar_descriptor('String')
         page.route('**/lean-run/publication.json',lambda route:route.fulfill(content_type='application/json',body=json.dumps(bad)))
+        visit('root','manual','Stack-stepper/')
         form().locator('[type=submit]').click()
         page.wait_for_function('e => e.dataset.state === "failed"',arg=form().element_handle(),timeout=30000)
         message=form().locator('.lean-run-output').text_content().lower()

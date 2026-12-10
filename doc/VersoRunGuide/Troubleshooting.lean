@@ -139,10 +139,15 @@ Input edits clear ordinary results and recorded views. Live views keep their
 current state until Restart applies the edits. Stop interrupts the worker, and
 another Run starts a fresh example.
 
+An example starts downloading Lean when it comes into view or the reader points
+at it, so Run is usually immediate. On a slow network a Run can still wait for
+the download; the status line names each phase, "Downloading Lean" with the
+amount received, then "Starting Lean". Loading fails only when nothing arrives
+for 30 seconds. Choose Run to retry; acquisition failures are not cached.
+
 A stopped call settles immediately even while publication is loading. Other
 examples can continue using the shared download; if all of them cancel, the next
-Run starts a fresh download. Publication loading has a 15-second deadline.
-Choose Run to retry; acquisition failures are not cached.
+Run starts a fresh download.
 
 Resource or runtime errors appear as plain text with the selected declaration,
 a suggested action, and the original diagnostic details. HTML previews are cleared on
