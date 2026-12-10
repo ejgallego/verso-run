@@ -68,3 +68,21 @@
 .code-content .code-box :is(.md-text, .verso-text)::after {
     content: none;
 }
+
+/* In the narrow layout, Verso's search box sits absolutely over the right of the
+   title bar and covers the breadcrumbs. Give it its own line below them. */
+@media (max-width: 768px) {
+    .title-bar {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.5rem;
+    }
+    .title-bar #search-wrapper {
+        position: static;
+        width: auto;
+        padding: 0;
+        align-items: stretch;
+        --search-bar-width: 100%;
+    }
+}

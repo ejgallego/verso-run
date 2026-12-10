@@ -166,6 +166,11 @@ with serve_directory(served) as base, sync_playwright() as playwright:
         for width in [1280, 390]:
             page.set_viewport_size({'width': width, 'height': 900})
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (prefix, width)
+            # Search never covers the breadcrumbs.
+            crumbs = page.locator('.title-bar .breadcrumbs li').last.bounding_box()
+            search = page.locator('#search-wrapper').bounding_box()
+            assert (crumbs['x'] + crumbs['width'] <= search['x'] or
+                    crumbs['y'] + crumbs['height'] <= search['y']), (prefix, width, crumbs, search)
             page.screenshot(path=str(output / f'{prefix.replace("/", "-")}-{width}.png'), full_page=True)
         page.set_viewport_size({'width': 1280, 'height': 900})
         page.get_by_role('navigation', name='Module navigation').get_by_role(

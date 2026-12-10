@@ -25,6 +25,12 @@ for (const value of ['', '\nα\n\n<b>&\n', 'line\r\nnext', 'x'.repeat(MAX_STRING
   assert.equal(decodeInput('string', value), value);
   assert.equal(formatResult('string', value), value);
 }
+// A UInt64 field names its range whatever is wrong with the digits.
+const uint64Message = { message: `Enter an unsigned 64-bit integer from 0 to ${MAX_UINT64}` };
+for (const value of ['-1', 'x', '', String(MAX_UINT64 + 1n)]) {
+  assert.throws(() => validateInput('uint64', value), uint64Message);
+}
+assert.throws(() => validateInput('nat', 'x'), { message: 'Enter a non-negative decimal natural number' });
 assert.throws(() => validateInput('string', 'x'.repeat(MAX_STRING + 1)));
 assert.throws(() => formatResult('unknown', 'value'));
 console.log('typed scalar codec boundary checks passed');

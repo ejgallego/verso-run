@@ -201,13 +201,13 @@ public def LeanRunGate.diagram (count : Nat) : Verso.Output.Html :=
       width := (count - 1).toFloat * 60 + 58
       height := 58
     } "chain_"
-    let width := s!"width:100%;max-width:{count * 64 + 16}px;margin:1rem auto"
+    let width := s!"width:{count * 64 + 16}px;margin:0 auto"
     html%{<section style="padding:1rem;background:#f5f8fc">
       <p style="margin:0;color:#536273">
         {s!"{count} nodes, {count - 1} links"}
       </p>
-      <div style={width}>
-        {Lean.Html.raw svg}
+      <div style="overflow-x:auto;margin-top:1rem">
+        <div style={width}>{Lean.Html.raw svg}</div>
       </div>
     </section>}
 ```

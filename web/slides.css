@@ -2,6 +2,19 @@
   max-height: 100%;
   overflow-y: auto;
 }
+/* Reveal's scroll view, used on narrow screens, centres each scaled slide in a
+   page one screen tall and clips the page there. A phone shows the 960×700
+   canvas about 270 px tall, so every slide started about 285 px down, and
+   consoles taller than the canvas lost their bottom. Start each slide at the
+   top of its page and let it fill the page, scrolling only if it is taller. */
+.reveal-viewport.reveal-scroll .scroll-page section {
+  top: 0 !important;
+  height: calc(var(--page-height) / var(--slide-scale)) !important;
+  transform: scale(var(--slide-scale)) translate(-50%, 0) !important;
+  box-sizing: border-box;
+  padding-top: calc(16px / var(--slide-scale));
+  overflow-y: auto;
+}
 
 /* Reveal scales its fixed canvas, by about 0.4 on a phone and 0.5 on a
    landscape phone. slides.js publishes that factor as --lean-run-scale; each
@@ -27,7 +40,9 @@
 .reveal .lean-run-source { padding: max(1rem, calc(14px / var(--lean-run-scale, 1))); }
 .reveal .lean-run-console { padding: max(18px, calc(14px / var(--lean-run-scale, 1))); }
 .reveal .lean-run label, .reveal .lean-run-status, .reveal .lean-run-input-hint,
-.reveal .lean-run-input-error, .reveal .lean-run-source summary { font-size: var(--lean-run-slide-small); }
+.reveal .lean-run-input-error, .reveal .lean-run-source summary,
+.reveal .lean-run-sequence-position, .reveal .lean-run-canvas-caption,
+.reveal .lean-run-scene3d-hint, .reveal .lean-run-scene3d-caption { font-size: var(--lean-run-slide-small); }
 .reveal .lean-run input, .reveal .lean-run select, .reveal .lean-run textarea,
 .reveal .lean-run button { font-size: var(--lean-run-slide-text); min-height: var(--lean-run-slide-target); }
 /* Keep long results scrollable within the slide. */

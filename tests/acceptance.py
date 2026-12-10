@@ -377,6 +377,14 @@ with serve_directory(server_root) as base:
             bounds = [float(x) for x in svg.get_attribute('viewBox').split()]
             assert bounds == [-29, -29, (count-1)*60+58, 58]
             diagram_widths.append(bounds[2])
+            if count == 8:
+                # On a phone the chain keeps its size and scrolls sideways, so its
+                # labels stay readable instead of shrinking to fit.
+                page.set_viewport_size({'width': 390, 'height': 844})
+                scale = svg.evaluate('e => e.getBoundingClientRect().width / e.viewBox.baseVal.width')
+                assert scale >= 1, scale
+                assert svg.evaluate('e => { const s = e.parentElement.parentElement; return s.scrollWidth > s.clientWidth && getComputedStyle(s).overflowX === "auto"; }')
+                page.set_viewport_size({'width': 1280, 'height': 1100})
         assert diagram_widths[0] < diagram_widths[1] < diagram_widths[2]
         record('Illuminate SVG drawing commands execute in Wasm with native markup, labels, links and changing geometry')
         for value in ['0', '9', '100000000000000000000']:
