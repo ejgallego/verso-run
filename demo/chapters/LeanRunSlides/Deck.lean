@@ -239,3 +239,29 @@ public def gradientCanvas (size : Nat) : CanvasView :=
       .fillCircle half half (side.toFloat / 8.0) (CanvasColor.rgb 245 180 40)])
     (caption := s!"{side}x{side} RGB gradient with vector overlay")
 ```
+
+# 3D Scene
+
+Returning `Scene3DView` transfers packed `Float32` geometry zero-copy into an
+interactive WebGL2 viewport with orbit, zoom, and reset.
+
+```leanRunAnchor torusScene (module := LeanRunRendered.Examples) (entry := LeanRunRendered.Examples.torusScene) (input := "24")
+public def torusScene (segments : Nat) : Scene3DView :=
+  let n := min (max segments 8) 48
+  let tau := 6.283185307179586
+  let mesh := Mesh3D.ofSurface n n (uClosed := true) (vClosed := true)
+    (fun u v =>
+      let a := u * tau; let b := v * tau
+      let r := 1.15 + 0.42 * Float.cos b
+      ⟨r * Float.cos a, 0.42 * Float.sin b, r * Float.sin a⟩)
+    (colorFn := some fun u v =>
+      let r := UInt8.ofNat (Float.toUInt32 (127.5 + 110.0 * Float.cos (u * tau))).toNat
+      let g := UInt8.ofNat (Float.toUInt32 (127.5 + 110.0 * Float.sin (v * tau))).toNat
+      let b := UInt8.ofNat (Float.toUInt32 (155.0 + 85.0 * Float.sin ((u + v) * tau))).toNat
+      CanvasColor.rgb r g b)
+  { width := 360, height := 240
+    camera := { position := ⟨0.0, 2.2, 3.8⟩, target := ⟨0.0, 0.0, 0.0⟩ }
+    meshes := #[mesh]
+    showAxes := true
+    caption := s!"{n}x{n} parametric torus" }
+```

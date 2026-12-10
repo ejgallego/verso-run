@@ -2,6 +2,7 @@ import { ExperimentHost } from "./host.js";
 import { siteBackend } from "./backend.js";
 import { AutomatonPlayer } from "./automaton.js";
 import { CanvasHost } from "./canvas.js";
+import { Scene3DHost } from "./scene3d.js";
 import { ViewHost } from "./presenter.js";
 import { ResultView } from "./result-view.js";
 import { validateInput, scalarKind } from "./contract.js";
@@ -87,6 +88,7 @@ export function enhance(element, backend = siteBackend) {
   const sequenceElement = element.querySelector(".lean-run-sequence");
   const automatonElement = element.querySelector(".lean-run-automaton");
   const canvasElement = element.querySelector(".lean-run-canvas");
+  const scene3dElement = element.querySelector(".lean-run-scene3d");
   const id = `lean-run-${++instance}`;
   // Live regions announce every write, even of unchanged text, and playback
   // updates these elements on each generation.
@@ -198,6 +200,7 @@ export function enhance(element, backend = siteBackend) {
   };
   const view = resultElement ? new ResultView(resultElement, lifetime.signal, displayError) :
     canvasElement ? new CanvasHost(canvasElement, displayError) :
+    scene3dElement ? new Scene3DHost(scene3dElement, displayError) :
     pane ? new ViewHost(pane, automatonElement ? "automaton" : sequenceElement ? "sequence" : "html", displayError) : null;
   let viewControls = null;
   // Run on a shown view keeps it, dimmed and inert, until the new result
@@ -336,7 +339,7 @@ export function enhance(element, backend = siteBackend) {
       setState("invalid input", error.message);
       return;
     }
-    rerun = typeof view?.retain === "function" && view.hasValue;
+    rerun = typeof view?.retain === "function" && view.hasValue && element.dataset.state !== "invalid input";
     if (automatonElement) {
       const wasPlaying = player.playing;
       host.stop("idle");

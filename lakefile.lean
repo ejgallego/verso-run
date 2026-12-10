@@ -28,7 +28,8 @@ lean_lib VersoLeanRunViews where
   roots := #[]
   globs := #[.one `VersoLeanRun.Views, .one `VersoLeanRun.Frame,
     .one `VersoLeanRun.Sequence, .one `VersoLeanRun.Automaton,
-    .one `VersoLeanRun.Canvas, .one `VersoLeanRun.Result]
+    .one `VersoLeanRun.Canvas, .one `VersoLeanRun.Scene3D,
+    .one `VersoLeanRun.Result]
 
 lean_lib VersoLeanRunAuthoring where
   srcDir := "src/authoring"

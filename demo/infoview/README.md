@@ -65,6 +65,6 @@ UV_CACHE_DIR="$PWD/.cache/uv" uv run --with playwright python tests/cast-editor-
 ## Current limits
 
 All built-in Run views (scalars, `Html` / Illuminate SVG, `SequenceView`,
-`AutomatonView`, and `CanvasView`) execute in the infoview preview. Custom
+`AutomatonView`, `CanvasView`, and `Scene3DView`) execute in the infoview preview. Custom
 `ResultPresenter` blocks are disabled up front in the infoview and keep their
 full implementation on published sites.

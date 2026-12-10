@@ -31,10 +31,10 @@ Authoring depends on views, preview, and the native compiler APIs.
 
 View models and `Preview` use stdlib `Lean.Html` and import no Verso modules.
 HTML syntax and rendering come from `Lean.Data.Html`. Built-in views (`text`,
-`html`, `sequence`, `automaton`, `canvas`) do not ship a separate main-thread
-Wasm presenter; thin native browser modules (`web/presenter.js`, `web/canvas.js`)
-own DOM controls, sandboxed iframe mounting, canvas drawing, paint backpressure,
-and RAII cleanup across published sites and the Lean infoview. VIR packages
+`html`, `sequence`, `automaton`, `canvas`, `scene3d`) do not ship a separate main-thread
+Wasm presenter; thin native browser modules (`web/presenter.js`, `web/canvas.js`,
+`web/scene3d.js`) own DOM controls, sandboxed iframe mounting, 2D/WebGL2 drawing,
+paint backpressure, and RAII cleanup across published sites and the Lean infoview. VIR packages
 executable declarations together with their reachable IR dependencies.
 
 `tests/client.py` checks source-directory ownership and import phases, then runs a
@@ -180,7 +180,7 @@ effect. `Experiment.form : FormKind`
 contains an `InputKind` and `PresentationKind`; multiline mode exists only inside
 `InputKind.string`. Wire metadata uses the uniform structured shape
 `{"input": ..., "presentation": ...}` (`{"kind": "string", "multiline": bool}` or
-`{"kind": "nat"|"bool"|"uint64"}` paired with `{"kind": "text"|"html"|"sequence"|"automaton"|"canvas"}`
+`{"kind": "nat"|"bool"|"uint64"}` paired with `{"kind": "text"|"html"|"sequence"|"automaton"|"canvas"|"scene3d"}`
 or `{"kind": "custom", "resultType": "<Type>"}`). Legacy flat string tags, missing
 fields, and unknown keys fail both native metadata decoding and the shared browser codec.
 
@@ -192,14 +192,15 @@ non-HTML states as escaped `ToString` text and preserve HTML states. The source
 function keeps its model type. The compiler classifies the exported callable:
 HTML returns `Preview.RenderedHtml`; sequences return `Sequence String`
 (`Preview.RenderedSequence`); automata return `RuntimeM (AutomatonSession String)`
-(`Preview.RenderedAutomatonView`); canvases return `CanvasView`. Local scalar,
-`CanvasView`, and custom-result entries are exported directly; imported entries
-and HTML/sequence/automaton entries get a document-owned adapter. Adapter names
-are checked for collisions, and repeated placements reuse the same export.
-VIR transfers structured values through its compiler-derived codec. Sequences
-cross the worker message boundary as recorded frame data; automata send one frame
-at a time while their live callbacks remain in the worker; `CanvasView` transfers
-pixel buffers zero-copy (`Uint8Array`) alongside 2D drawing commands.
+(`Preview.RenderedAutomatonView`); canvases return `CanvasView`; 3D scenes return
+`Scene3DView`. Local scalar, `CanvasView`, `Scene3DView`, and custom-result entries
+are exported directly; imported entries and HTML/sequence/automaton entries get a
+document-owned adapter. Adapter names are checked for collisions, and repeated
+placements reuse the same export. VIR transfers structured values through its
+compiler-derived codec. Sequences cross the worker message boundary as recorded
+frame data; automata send one frame at a time while their live callbacks remain
+in the worker; `CanvasView` and `Scene3DView` transfer packed `ByteArray` buffers
+zero-copy (`Uint8Array`).
 Publication derives the independent expected contract from those actual types.
 The JavaScript bridge validates result shapes and bounds the transferred value's
 string content, node count, and depth without interpreting HTML. Rendering,
@@ -242,9 +243,9 @@ limits of 16,384 value nodes and 128 levels of nesting. These are
 input/output bounds, not a Wasm heap budget. Stop provides actual interruption; execution
 of trusted compiled code can allocate memory before an output limit is checked. Browser Lean elaboration, custom foreign-function providers, author-selected
 browser IO/DOM/React exports, tactics, and general dependent interfaces are not
-supported by Run forms. Thin native JavaScript presenters (`web/presenter.js`,
-`web/canvas.js`) manage DOM controls, sandboxed iframes, and canvases for
-built-in views without exposing an arbitrary DOM interface to authors.
+supported by Run forms. Thin native JavaScript presenters (`web/presenter.js`, `web/canvas.js`,
+`web/scene3d.js`) manage DOM controls, sandboxed iframes, and 2D/WebGL2 canvases
+for built-in views without exposing an arbitrary DOM interface to authors.
 
 Forms group the highlighted source above a quiet input/result area, with aligned controls,
 visible keyboard focus, and wrapping on narrow screens. They have labels, keyboard
@@ -298,15 +299,16 @@ Document-owned adapters wrap `Lean.Html`, `SequenceView`, and `AutomatonView`
 entries with `VersoLeanRun.Preview.renderHtml`, `renderSequence`, and
 `renderAutomaton`. Lean owns HTML escaping (`Lean.Html.render`) and the sandbox
 CSP shell (`VersoLeanRun.Preview.document`) inside the dedicated worker; `CanvasView`
-transfers pixel buffers zero-copy (`Uint8Array`) and 2D drawing commands directly.
+and `Scene3DView` transfer packed `ByteArray` buffers zero-copy (`Uint8Array`).
 
 On the browser side, thin native JS presenters (`web/presenter.js` for `html`,
-`sequence`, and `automaton`; `web/canvas.js` for `canvas`) own DOM controls,
-sandboxed iframe mounting, canvas rendering, double-buffered paint backpressure,
-and RAII cleanup (`AbortController` listener scopes). On Run, `ViewHost.retain`
-keeps a shown view on screen, inert and `aria-busy`, until `show` replaces it or
-the run ends without a result; an automaton stages the new first frame behind
-the old board. Because built-in views need
+`sequence`, and `automaton`; `web/canvas.js` for `canvas`; `web/scene3d.js` for
+`scene3d`) own DOM controls, sandboxed iframe mounting, 2D/WebGL2 rendering,
+orbit controls, double-buffered paint backpressure, and RAII cleanup
+(`AbortController` listener scopes and WebGL2 context/resource disposal). On Run,
+`ViewHost.retain` keeps a shown view on screen, inert and `aria-busy`, until `show`
+replaces it or the run ends without a result; an automaton stages the new first
+frame behind the old board. Because built-in views need
 no separate main-thread Wasm presenter bundle or presenter RPC, Manual, Blog,
 Slides, and the Cast infoview share the exact same built-in view pipeline.
 
@@ -352,7 +354,7 @@ states; an ordinary live model keeps only its current state.
 ### Rendering and transport
 
 For richer displays, functions return `Html`, `Sequence α`, `Automaton α`,
-`CanvasView`, or explicitly rendered views instead of scalar results. HTML and
+`CanvasView`, `Scene3DView`, or explicitly rendered views instead of scalar results. HTML and
 SVG generation (plus CSP wrapping via `VersoLeanRun.Preview`) run in compiled
 Lean in the worker. Thin native JavaScript presenters own DOM controls, iframe
 mounting, canvas drawing, worker messages, and cancellation; JavaScript never
@@ -405,8 +407,8 @@ input to that concrete result type. Publication supplies these contracts
 independently of the downloaded executable. The result type's qualified name
 identifies its presenter; authors need no output argument or custom fence. The
 existing `leanRun` block admits the marked type, while unmarked types retain
-the normal unsupported-form diagnostic. Built-in HTML, sequence, automaton, and
-canvas presentations keep their existing admission and shared native presenters.
+the normal unsupported-form diagnostic. Built-in HTML, sequence, automaton, canvas, and 3D scene presentations keep their
+existing admission and shared native presenters.
 
 Manual's `publish`, Blog's `blogMain`, and Slides' `slidesMain` all accept
 `(presenters := #[presenter])` alongside their `ResourceSet`. The common planner

@@ -70,8 +70,8 @@ is checked again before Pages upload. Build and preview commands are in
   listeners.
 - Game of Life rules and parsing, exact native generations, SVG views, edited seeds,
   and invalid-input recovery.
-- Built-in 2D `CanvasView` pixel buffers and vector overlays across Manual, Blog,
-  Slides, and the Cast infoview.
+- Built-in 2D `CanvasView` pixel buffers and vector overlays and interactive 3D
+  `Scene3DView` WebGL2 scenes across Manual, Blog, Slides, and the Cast infoview.
 - Raw Html/sequence/automaton scripts, event handlers, external embedded
   resources, top navigation and form submission under Lean's `Preview.document`
   CSP policy.
@@ -93,7 +93,7 @@ Publication loading cancellation is qualified before any response, with fresh-fe
 retry and concurrent placements. The browser test also checks actual public promise
 settlement; runtime-Wasm cancellation remains a separate test.
 
-The combined-site gate covers typed, inline, sequence and Life examples and compares all six shared
+The combined-site gate covers typed, inline, sequence and Life examples and compares all eight shared
 JavaScript files in every genre. `verso-run-build.json` records the generator's exact
 source/dependency/runtime identities; a hosted run requires the deployed revision and
 a clean build using `tests/pages-smoke.py --revision COMMIT`.
@@ -105,7 +105,7 @@ stack stepper, and Game of Life, along with binding conflicts and browser metada
 projection. Command logs and results go to the selected output directory. CI
 artifacts identify the source revision that passed the full qualification gates.
 
-Tests independently check the expected VIR contract for all 25 supported
+Tests independently check the expected VIR contract for all 30 supported
 input/presentation forms.
 Sequence frames use typed VIR transport for exact integers and share a 65,536
 UTF-16-code-unit output budget. Custom result presenter tests hold a renderer

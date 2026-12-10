@@ -78,12 +78,12 @@ private meta def unsupportedForm {α : Type} (entry : Ident) (name : Name) (type
       m!"This form needs one explicit argument; found {signature.args.size}. \
         Export a wrapper taking one String, Nat, Bool, or UInt64 input."
     else
-      m!"This form supports homogeneous scalar calls or a scalar input returning Html, CanvasView, Sequence, Automaton, or a rendered view. \
+      m!"This form supports homogeneous scalar calls or a scalar input returning Html, CanvasView, Scene3DView, Sequence, Automaton, or a rendered view. \
         Use a supported scalar type or return a typed rendered view. \
         A document extension can register a CustomResult presenter for another concrete result type."
   throwErrorAt entry "Lean Run entry '{name}' has type {type}.\n\
     This interface is supported by VIR, but not by this Run form.\n\
-    {reason}\nUse a pure homogeneous scalar call, or a String, Nat, Bool, or UInt64 input returning Html, CanvasView, Sequence, Automaton, or a rendered view."
+    {reason}\nUse a pure homogeneous scalar call, or a String, Nat, Bool, or UInt64 input returning Html, CanvasView, Scene3DView, Sequence, Automaton, or a rendered view."
 
 /-- Default displays preserve HTML and otherwise use the model's `ToString` instance. -/
 private meta def defaultRenderer (entry : Ident) (type : Expr) : DocElabM Expr :=
@@ -118,6 +118,7 @@ private meta def describePresentation (entry : Ident) (name : Name) (info : Cons
       if ← Lean.Meta.isDefEq result (mkConst ``AutomatonView) then
         return (.automaton, ← wrapUnary argument (← Lean.Meta.mkAppM ``Preview.renderAutomaton #[mkApp original argument]))
       if ← Lean.Meta.isDefEq result (mkConst ``CanvasView) then return (.canvas, original)
+      if ← Lean.Meta.isDefEq result (mkConst ``Scene3DView) then return (.scene3d, original)
       let sequence := result.isAppOfArity ``Sequence 1
       let automaton := result.isAppOfArity ``Automaton 1
       if !sequence && !automaton then
@@ -179,6 +180,7 @@ meta def describeEntry (config : Config) (name : Name) (source : Syntax) : DocEl
         | .sequence, .structure result .. => result == ``Sequence
         | .automaton, .structure result .. => result == ``AutomatonSession
         | .canvas, .structure result .. => result == ``CanvasView
+        | .scene3d, .structure result .. => result == ``Scene3DView
         | .html, .structure result .. => result == ``Preview.RenderedHtml
         | .custom resultType, .structure result .. => result.toString == resultType
         | .custom resultType, .customInductive result .. => result.toString == resultType

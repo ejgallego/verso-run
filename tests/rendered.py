@@ -42,6 +42,8 @@ with serve_directory(site) as base, sync_playwright() as p:
         assert native_field(bindings['LeanRunRendered.Examples.wordSteps']['expectedExport']['result'], 'initial')['metadata']['declaration'] == 'VersoLeanRun.Frame'
         assert bindings['LeanRunRendered.Examples.gradientCanvas']['expectedExport']['effect'] == 'pure'
         assert type_name(bindings['LeanRunRendered.Examples.gradientCanvas']['expectedExport']['result']) == 'VersoLeanRun.CanvasView'
+        assert bindings['LeanRunRendered.Examples.torusScene']['expectedExport']['effect'] == 'pure'
+        assert type_name(bindings['LeanRunRendered.Examples.torusScene']['expectedExport']['result']) == 'VersoLeanRun.Scene3DView'
         assert bindings['LeanRunSequence.Life.lifeView']['expectedExport']['effect'] == 'runtime'
         assert type_name(bindings['LeanRunSequence.Life.lifeView']['expectedExport']['result']) == 'VersoLeanRun.AutomatonSession'
         prefix = 'blog' if genre == 'post' else genre
@@ -103,6 +105,35 @@ with serve_directory(site) as base, sync_playwright() as p:
         assert metrics['center'] == [245, 180, 40, 255], metrics
         assert canvas_block.locator('.lean-run-canvas-caption').inner_text() == '64x64 RGB gradient with vector overlay'
         record(genre+': Nat -> CanvasView transfers pixels zero-copy and draws 2D vector overlay')
+        scene_block = form('torusScene')
+        assert json.loads(scene_block.get_attribute('data-experiment'))['form'] == {
+            'input': {'kind': 'nat'}, 'presentation': {'kind': 'scene3d'}}
+        show(scene_block, '16')
+        surface3d = scene_block.locator('canvas.lean-run-scene3d-surface')
+        assert surface3d.is_visible()
+        stats3d = surface3d.evaluate("""c => {
+            const gl = c.getContext('webgl2');
+            if (!gl) return { gl: false };
+            const buf = new Uint8Array(c.width * c.height * 4);
+            gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+            let nonBg = 0;
+            for (let i = 0; i < buf.length; i += 4) {
+                if (Math.abs(buf[i] - 18) > 8 || Math.abs(buf[i+1] - 24) > 8 || Math.abs(buf[i+2] - 34) > 8) ++nonBg;
+            }
+            const before = new Uint8Array(buf);
+            c.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+            gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+            let changed = 0;
+            for (let i = 0; i < buf.length; i += 4) {
+                if (buf[i] !== before[i] || buf[i+1] !== before[i+1] || buf[i+2] !== before[i+2]) ++changed;
+            }
+            return { gl: true, w: c.width, h: c.height, nonBg, changed };
+        }""")
+        assert stats3d['gl'] and stats3d['w'] == 360 and stats3d['h'] == 240, stats3d
+        assert stats3d['nonBg'] > 2000, stats3d
+        assert stats3d['changed'] > 500, stats3d
+        assert scene_block.locator('.lean-run-scene3d-caption').inner_text() == '16x16 parametric torus'
+        record(genre+': Nat -> Scene3DView renders shaded 3D WebGL2 torus and orbits interactively')
     page.goto(base+'manual/html-multi/Typed-rendering/')
     page.wait_for_selector('.lean-run[data-enhanced]')
     replay = page.locator('.lean-run[data-experiment*="LeanRunRendered.Examples.wordCycle"]')

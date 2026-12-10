@@ -46,9 +46,9 @@ shell.
    without re-issuing acquisition RPCs, and `widget.js` caches
    `Lean.Vir.Infoview.readAsset` Wasm bytes per RPC session with ref-counted
    cancellation. All built-in views (`text`, `html`, `sequence`, `automaton`,
-   `canvas`) serialize in the worker (`VersoLeanRun.Preview` for HTML/CSP) and
-   mount through thin native JS presenters (`web/presenter.js`, `web/canvas.js`)
-   with zero extra presenter bundles or RPCs.
+   `canvas`, `scene3d`) serialize in the worker (`VersoLeanRun.Preview` for HTML/CSP)
+   and mount through thin native JS presenters (`web/presenter.js`, `web/canvas.js`,
+   `web/scene3d.js`) with zero extra presenter bundles or RPCs.
 5. **Server admission (`src/cast/VersoLeanRun/Cast/Server.lean`)**: The
    `VersoLeanRun.Cast.Server.program` RPC enforces per-entry soundness on a
    version-matched `Page` snapshot (matching Lean's `#eval` boundary):
@@ -62,8 +62,8 @@ shell.
 ## Current scope and follow-ups
 
 - **All built-in views supported**: Scalar (`String`, `Nat`, `Bool`, `UInt64`),
-  `Html` (including Illuminate SVG), `SequenceView`, `AutomatonView`, and
-  `CanvasView` Run blocks execute in the infoview. Custom `ResultPresenter`
+  `Html` (including Illuminate SVG), `SequenceView`, `AutomatonView`,
+  `CanvasView`, and `Scene3DView` Run blocks execute in the infoview. Custom `ResultPresenter`
   entries are rejected on the server and disabled up front in `RunPlacement`.
 - **Optional build targets**: `VersoLeanRunCast`, `LeanRunInfoviewDemo`, and
   `LeanRunInfoviewSetup` stay outside `@[default_target]` so ordinary site

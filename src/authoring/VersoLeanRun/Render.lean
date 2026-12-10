@@ -65,6 +65,8 @@ def renderControls (experiment : Experiment) : Html := Id.run do
       html%{<div class="lean-run-sequence" role="group" aria-label={resultName} hidden="hidden"/>}
     else if experiment.form.isCanvas then
       html%{<div class="lean-run-canvas" hidden="hidden"/>}
+    else if experiment.form.isScene3D then
+      html%{<div class="lean-run-scene3d" hidden="hidden"/>}
     else if experiment.form.customResult?.isSome then
       html%{<div class="lean-run-result" hidden="hidden"/>}
     else .empty
