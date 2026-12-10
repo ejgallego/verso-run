@@ -10,8 +10,10 @@ supply inputs and run the published examples in their browser.
 Functions can be defined in the document or imported from a Lean module.
 Execution uses [VIR](https://github.com/leanprover/lean-vir) in a dedicated worker;
 **Stop** interrupts a running example. Readers need no Lean installation.
-Manual, Blog pages and posts, and Slides are supported. Readers can edit function
-inputs; editing Lean source in the browser is not supported.
+Manual, Blog pages and posts, and Slides are supported, and an optional
+[infoview preview](demo/infoview/README.md) runs the same blocks in VS Code.
+Readers can edit function inputs; editing Lean source in the browser is not
+supported.
 
 [Published demo](https://ejgallego.github.io/verso-run/) ·
 [User guide](https://ejgallego.github.io/verso-run/guide/) ·
@@ -41,6 +43,7 @@ without installing Lean.
 | [Slides](https://ejgallego.github.io/verso-run/slides/) | Run exact numbers and greetings, then navigate away to stop work |
 | [Typed inputs](https://ejgallego.github.io/verso-run/Typed-inputs/) | Boolean choices and UInt64 maximum/wraparound |
 | [Multiline text](https://ejgallego.github.io/verso-run/Multiline-text/) | Keep blank lines and number each line |
+| [Typed rendering](https://ejgallego.github.io/verso-run/Typed-rendering/) | A 2D canvas gradient and a 3D torus to orbit and zoom |
 
 ## Try it locally
 
@@ -57,8 +60,8 @@ python3 -m http.server 8795 --bind 127.0.0.1 --directory _out/html-multi
 
 After the server starts, open the [local landing page](http://127.0.0.1:8795/).
 Its links open the demo, user guide and API reference built from this checkout.
-The guide covers authoring, imported functions, HTML results, sequences and
-automata, genre setup, hosting, and troubleshooting. Lean examples remain
+The guide covers authoring, imported functions, HTML results, sequences,
+automata, canvases and 3D scenes, genre setup, hosting, and troubleshooting. Lean examples remain
 readable without JavaScript; Manual also retains TeX output.
 
 To start a new document, follow the

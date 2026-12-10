@@ -1,0 +1,70 @@
+/* Demo landing page: the genre and feature sections become cards. The blog
+   generator marks only the home page's article with .landing, so other pages
+   keep the theme's single text column. */
+body:has(> main > article.landing) {
+  --max-width: 68rem;
+}
+
+article.landing {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+}
+article.landing > h1,
+article.landing > p,
+article.landing > section:last-of-type {
+  grid-column: 1 / -1;
+}
+article.landing > h1 {
+  margin: 1rem 0 0;
+  font-size: 2.25rem;
+}
+article.landing > p {
+  max-width: 62ch;
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+
+article.landing > section {
+  padding: 1.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+}
+article.landing > section > h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.3rem;
+}
+article.landing > section ul {
+  padding-left: 1.2rem;
+}
+article.landing > section li > p {
+  margin: 0;
+}
+article.landing > section li + li {
+  margin-top: 0.4rem;
+}
+article.landing > section > :last-child {
+  margin-bottom: 0;
+}
+
+/* The closing pointers to the guide and API read as text, not as a card. */
+article.landing > section:last-of-type {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+article.landing > section:last-of-type > h2 {
+  margin-top: 1rem;
+}
+
+/* Wide screens: the three genres in one row, then Views (two columns wide,
+   for its list) beside the editor card. */
+@media (min-width: 60rem) {
+  article.landing {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  article.landing > section:nth-of-type(4) {
+    grid-column: span 2;
+  }
+}

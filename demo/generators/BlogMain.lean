@@ -8,6 +8,21 @@ import VersoLeanRun.Blog.Publish
 
 open Verso Genre Blog
 
+section
+open Template
+open Verso Doc Output Html
+open Lean (Html)
+
+/-- The home page marks its article so `demo-landing.css` can lay its sections out as cards. -/
+def landingPage : Template := do
+  pure html%{<article class="landing"><h1>{← param "title"}</h1>{← param "content"}</article>}
+
+end
+
+def theme : Theme :=
+  { Theme.default with cssFiles := #[("demo-landing.css", include_str "../../web/demo-landing.css")] }
+  |>.override #[] ⟨landingPage, id⟩
+
 def site : Site := .page `LeanRunBlog.Home (%doc LeanRunBlog.Home) #[
   .page "page" `LeanRunBlog.Page (%doc LeanRunBlog.Page) #[],
   .blog "notes" `LeanRunBlog.Index (%doc LeanRunBlog.Index)
@@ -29,4 +44,4 @@ def main (args : List String) : IO UInt32 := do
       let home := { (%doc LeanRunBlog.Home) with content := #[bad] }
       pure <| Site.page `Malformed home #[]
     | _ => throw <| IO.userError s!"Unknown Blog check {mode}"
-  VersoLeanRun.Blog.blogMain Theme.default selected resources destination
+  VersoLeanRun.Blog.blogMain theme selected resources destination

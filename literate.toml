@@ -10,7 +10,7 @@ library = "VersoLeanRunViews"
 
 [metadata]
 title = "verso-run · View API"
-description = "Reference for verso-run frames, recorded sequences, live automata, and custom rendering."
+description = "Reference for verso-run frames, recorded sequences, live automata, 2D canvases, 3D scenes, and custom rendering."
 
 [modules."VersoLeanRun"]
 title = "View API"
