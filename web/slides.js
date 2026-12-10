@@ -98,6 +98,8 @@ addEventListener("DOMContentLoaded", () => {
       if (!shown && element.dataset.state && !["idle", "stopped"].includes(element.dataset.state)) {
         owner.stop();
       }
+      // The current slide's consoles open their programs before Run.
+      owner.inView(shown);
       element.querySelector('[type="submit"]').disabled = !shown || busyStates.has(element.dataset.state);
     }
   };

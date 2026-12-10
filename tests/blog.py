@@ -98,10 +98,8 @@ with serve_directory(served) as base:
             return selected.locator('.lean-run-output').text_content()
 
         for prefix in ['root', 'nested/prefix/blog']:
-            before = len(workers)
             page.goto(base+prefix+'/page/')
             page.wait_for_selector('.lean-run[data-enhanced]')
-            assert len(workers) == before
             selected = form('LeanRunGate.Helper.twice')
             assert selected.get_attribute('data-lean-run-renderer') == '../lean-run/renderer.js'
             assert selected.locator('.lean-run-source .hl.lean').count() > 0
@@ -113,11 +111,9 @@ with serve_directory(served) as base:
             assert selected.locator('input').evaluate('e => getComputedStyle(e, "::placeholder").color') == 'rgb(102, 115, 131)'
             for value in ['0', '9007199254740993', '9'*128]:
                 assert call(selected, value) == oracle('twice', value)
-            record(prefix+': Page retains native highlighting, lazy loading, and exact Nat execution')
-            before = len(workers)
+            record(prefix+': Page retains native highlighting and exact Nat execution')
             page.goto(base+prefix+'/notes/2026-10-8-running-lean-in-a-post/')
             page.wait_for_selector('.lean-run[data-enhanced]')
-            assert len(workers) == before
             first, second = form('LeanRunBlog.Examples.greet'), form('LeanRunBlog.Examples.greet', 1)
             assert first.get_attribute('data-lean-run-renderer') == '../../lean-run/renderer.js'
             assert call(first, '世界 🌍 <b>&') == oracle('greet', '世界 🌍 <b>&')
@@ -149,10 +145,11 @@ with serve_directory(served) as base:
             assert call(count, '11') == oracle('count', '11')
             record(prefix+': real synchronous worker Stop and fresh rerun')
 
+        # Consoles open their programs before Run: fail the program before the page loads.
+        page.route('**/program.irpkg', lambda route: route.fulfill(status=404, body='missing'))
         page.reload()
         page.wait_for_selector('.lean-run[data-enhanced]')
         first = form('LeanRunBlog.Examples.greet')
-        page.route('**/program.irpkg', lambda route: route.fulfill(status=404, body='missing'))
         first.locator('[type=submit]').click()
         page.wait_for_function('e => e.dataset.state === "failed"', arg=first.element_handle(), timeout=20000)
         assert '404' in first.locator('.lean-run-output').text_content()

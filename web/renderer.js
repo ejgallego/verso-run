@@ -11,6 +11,17 @@ const owners = new Map();
 const retired = new WeakSet();
 const initialized = new WeakSet();
 let observing = false;
+// A console that stays in view this long opens its program before Run; one
+// that has been out of view this long releases a program nobody ran.
+const DWELL_MS = 500;
+const RELEASE_MS = 15000;
+let viewport = null;
+const watchViewport = element => {
+  viewport ??= new IntersectionObserver(entries => {
+    for (const entry of entries) owners.get(entry.target)?.inView(entry.isIntersecting);
+  });
+  viewport.observe(element);
+};
 function hasElementMutation(nodes) {
   for (const node of nodes) {
     if (node.nodeType === 1) return true;
@@ -83,6 +94,20 @@ export function enhance(element, backend = siteBackend) {
   const run = form.querySelector('[type="submit"]');
   const stop = form.querySelector(".lean-run-stop");
   const status = element.querySelector(".lean-run-status");
+  // The status line holds its text and, while a program downloads, a bar and
+  // the amount. Only the text is announced: the bar changes no text and the
+  // amount is hidden from assistive technology.
+  const statusText = document.createTextNode(status.textContent);
+  const meter = document.createElement("span");
+  meter.className = "lean-run-progress";
+  meter.hidden = true;
+  const bar = document.createElement("progress");
+  bar.setAttribute("aria-label", "Download");
+  const amount = document.createElement("span");
+  amount.setAttribute("aria-hidden", "true");
+  meter.append(bar, amount);
+  status.replaceChildren(statusText, meter);
+  const writeStatus = text => { if (statusText.data !== text) statusText.data = text; };
   const output = element.querySelector(".lean-run-output");
   const preview = element.querySelector(".lean-run-preview");
   const sequenceElement = element.querySelector(".lean-run-sequence");
@@ -157,14 +182,28 @@ export function enhance(element, backend = siteBackend) {
     // Announce the generation on Step and Pause, not on every played frame.
     automatonElement.querySelector(".lean-run-sequence-position")
       ?.setAttribute("aria-live", player.playing ? "off" : "polite");
-    if (ready && !busy) write(status, player.playing ? "Playing" : "Paused");
+    if (ready && !busy) writeStatus(player.playing ? "Playing" : "Paused");
     keepFocus(focused);
   };
   let busy = false;
-  const statusText = state =>
+  // How far the program has opened, while a Run waits for it.
+  let progress = null;
+  const megabytes = bytes => (bytes / 1e6).toFixed(1);
+  const showProgress = () => {
+    const shown = element.dataset.state === "loading" && progress?.phase === "download" && progress.total > 0;
+    meter.hidden = !shown;
+    // The status's text is its phase alone once the download is over.
+    if (!shown) { write(amount, ""); return; }
+    bar.max = progress.total;
+    bar.value = Math.min(progress.loaded, progress.total);
+    write(amount, `${megabytes(bar.value)} of ${megabytes(progress.total)} MB`);
+  };
+  const describe = state =>
     automatonElement && ready && (state === "success" || state === "advancing") ?
       (player.playing ? "Playing" : state === "advancing" ? "Advancing" : "Paused") :
       state === "idle" ? "Ready" :
+      state === "loading" && progress?.phase === "download" ? "Downloading Lean" :
+      state === "loading" && progress?.phase === "start" ? "Starting Lean" :
       state === "success" && sequenceElement ? "Trace ready" :
       state[0].toUpperCase() + state.slice(1);
   // An edit keeps a built-in view's result for comparison, marked as stale
@@ -175,11 +214,13 @@ export function enhance(element, backend = siteBackend) {
     const stale = !automatonElement && !resultElement && element.dataset.state === "success" &&
       resultInput !== null && input.value !== resultInput;
     element.toggleAttribute("data-stale", stale);
-    write(status, stale ? "Edited \u2014 Run to update" : statusText(element.dataset.state));
+    writeStatus(stale ? "Edited \u2014 Run to update" : describe(element.dataset.state));
+    showProgress();
   };
   const setState = (state, value = "") => {
     const focused = document.activeElement;
     element.dataset.state = state;
+    if (state !== "loading") progress = null;
     busy = busyStates.has(state);
     run.disabled = busy && !(automatonElement && ready);
     stop.disabled = !busy && !(automatonElement && ready) && !(view?.stoppable);
@@ -271,7 +312,11 @@ export function enhance(element, backend = siteBackend) {
       setState(state, value);
       emit(state, state === "success" ? value : null);
     }
-  }, backend);
+  }, backend, value => {
+    if (lifetime.signal.aborted || element.dataset.state !== "loading") return;
+    progress = value;
+    showStatus();
+  });
   if (automatonElement) {
     player = new AutomatonPlayer(async () => {
       await host.advance();
@@ -280,16 +325,33 @@ export function enhance(element, backend = siteBackend) {
   }
   // A placement owns execution, presentation and pending playback intent.
   // Hiding it cancels automatic resumption even while Restart is loading.
+  let viewTimer;
   const owner = {
     signal: lifetime.signal,
+    // Open the program ahead of Run.
+    // After a failure or a Stop only Run opens again: a failure is never
+    // replayed, and a stopped download does not restart by itself.
+    prepare: () => {
+      if (!lifetime.signal.aborted && !["failed", "stopped"].includes(element.dataset.state)) host.prepare();
+    },
+    // A console that settles in view prepares; one that stays away releases a
+    // prepared program it never ran. Data-saving readers prepare only on intent.
+    inView: shown => {
+      clearTimeout(viewTimer);
+      if (lifetime.signal.aborted || (shown && navigator.connection?.saveData)) return;
+      viewTimer = setTimeout(shown ? owner.prepare : () => host.release(), shown ? DWELL_MS : RELEASE_MS);
+    },
     stop: state => {
       if (lifetime.signal.aborted) return;
       rerun = false;
+      clearTimeout(viewTimer);
       host.stop(state);
     },
     dispose: () => {
       if (lifetime.signal.aborted) return;
       lifetime.abort();
+      clearTimeout(viewTimer);
+      viewport?.unobserve(element);
       try { host.dispose(); }
       finally {
         if (automatonElement) { ready = false; player.reset(); }
@@ -302,6 +364,7 @@ export function enhance(element, backend = siteBackend) {
         run.textContent = "Run";
         run.setAttribute("data-primary", "");
         showInputError("");
+        status.textContent = statusText.data;
         input.removeAttribute("aria-describedby");
         if (hint) hint.hidden = true;
         run.disabled = true;
@@ -335,14 +398,16 @@ export function enhance(element, backend = siteBackend) {
     if (busy && !(automatonElement && ready)) return;
     try { validateInput(scalarKind(description.form), input.value); }
     catch (error) {
-      host.stop("idle");
+      host.reset();
       setState("invalid input", error.message);
       return;
     }
     rerun = typeof view?.retain === "function" && view.hasValue && element.dataset.state !== "invalid input";
     if (automatonElement) {
       const wasPlaying = player.playing;
-      host.stop("idle");
+      // Restart ends a running or advancing session; a first Run keeps the
+      // worker prepared ahead of it, or joins its opening.
+      if (host.session || host.pending) host.stop("idle");
       resumeAfterStart = wasPlaying;
       appliedInput = input.value;
     }
@@ -358,7 +423,7 @@ export function enhance(element, backend = siteBackend) {
     // work, clear errors, which describe the previous input, and invalidate
     // custom presenters, as their contract states.
     else if (element.dataset.state === "success" && !resultElement) showStatus();
-    else { rerun = false; host.stop("idle"); }
+    else { rerun = false; host.reset(); }
   }, binding);
   if (input.tagName === "TEXTAREA") input.addEventListener("keydown", event => {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
@@ -366,6 +431,15 @@ export function enhance(element, backend = siteBackend) {
       form.requestSubmit();
     }
   }, binding);
+  // Pointing at or focusing a console is the surest sign of a coming Run.
+  // The infoview opens programs through the editor, only on Run.
+  if (element.dataset.leanRunContext !== "infoview") {
+    for (const type of ["pointerenter", "focusin", "touchstart"]) {
+      element.addEventListener(type, owner.prepare, { ...binding, passive: true });
+    }
+    // Slides report their own visibility.
+    if (!element.classList.contains("lean-run-slides")) watchViewport(element);
+  }
   owners.set(element, owner);
   element.dataset.enhanced = "true";
   element.dataset.instance = id;

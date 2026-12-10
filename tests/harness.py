@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import threading
+import time
 
 
 def chromium_executable(playwright):
@@ -76,3 +77,29 @@ def wait_until_still(element, frames=5):
       };
       requestAnimationFrame(tick);
     })""", frames)
+
+
+def settled_workers(page, quiet=1.0):
+    """Count the page's live workers once none has started or ended for a while.
+
+    Consoles that come into view open their programs in new workers, so a count
+    taken before that settles does not measure what a test does next."""
+    seen, since = len(page.workers), time.monotonic()
+    while time.monotonic() - since < quiet:
+        page.wait_for_timeout(100)
+        if len(page.workers) != seen:
+            seen, since = len(page.workers), time.monotonic()
+    return seen
+
+
+def only_shown_slide_workers(page, timeout=5.0):
+    """Wait until only the consoles shown on the current slide keep workers.
+
+    A shown console opens its program before Run; every hidden one has stopped
+    or released its own. Run is enabled exactly on the shown consoles."""
+    shown = page.evaluate('''[...document.querySelectorAll('.lean-run-slides')]
+        .filter(e => !e.querySelector('[type=submit]').disabled).length''')
+    deadline = time.monotonic() + timeout
+    while len(page.workers) > shown and time.monotonic() < deadline:
+        page.wait_for_timeout(50)
+    assert len(page.workers) <= shown, (len(page.workers), shown)

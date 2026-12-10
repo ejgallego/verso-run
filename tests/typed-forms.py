@@ -1,5 +1,5 @@
 """Concrete Bool/UInt64/multiline forms, independently compiled signatures and real workers."""
-from harness import run_command, serve_directory
+from harness import run_command, serve_directory, settled_workers
 from signatures import scalar_descriptor
 import argparse, functools, json, shutil, subprocess
 from pathlib import Path
@@ -158,7 +158,7 @@ with serve_directory(served) as base:
                 for value in ['0', '00001', '9007199254740993', '18446744073709551614', '18446744073709551615']:
                     assert call('increment', value) == oracle('increment', value)
                 selected = form('increment')
-                worker_count = len(page.workers)
+                worker_count = settled_workers(page)
                 for value in ['18446744073709551616', '-1', '+1', '1e3', '0x10', '1.0', '', ' 1', '1 ']:
                     selected.locator('input').fill(value)
                     selected.locator('[type=submit]').click()

@@ -1,5 +1,5 @@
 """Native Slides publication and real Reveal/worker behavior at root and nested URLs."""
-from harness import chromium_executable, run_command, inventory, serve_directory
+from harness import chromium_executable, run_command, inventory, only_shown_slide_workers, serve_directory
 import argparse, functools, json, shutil, subprocess, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -76,10 +76,7 @@ with serve_directory(served) as base:
             page.wait_for_function('(n) => Reveal.getIndices().h === n', arg=index)
 
         def no_workers():
-            deadline = time.monotonic() + 5
-            while page.workers and time.monotonic() < deadline:
-                page.wait_for_timeout(50)
-            assert not page.workers
+            only_shown_slide_workers(page)
 
         def call(selected, value, keyboard=False):
             selected.locator('input').fill(value)
@@ -94,7 +91,7 @@ with serve_directory(served) as base:
             page.goto(base+prefix+'/')
             page.wait_for_selector('.lean-run[data-enhanced]', state='attached')
             page.wait_for_function('Reveal.isReady()')
-            assert len(page.workers) == 0
+            no_workers()
             selected = form('LeanRunGate.Helper.twice')
             assert selected.locator('.lean-run-source .hl.lean').count() > 0
             assert selected.locator('[data-verso-hover]').count() > 0
@@ -104,7 +101,7 @@ with serve_directory(served) as base:
             assert page.evaluate('Reveal.getIndices().h') == 0
             assert call(selected, '21', keyboard=True) == oracle('twice', '21')
             assert page.evaluate('Reveal.getIndices().h') == 0
-            record(prefix+': native highlighting, lazy Run worker, exact Nat, and keyboard submission')
+            record(prefix+': native highlighting, workers only for the shown slide, exact Nat, and keyboard submission')
             # Remotes send PageDown or arrows; a focused button must not keep them from the deck.
             selected.locator('[type=submit]').focus()
             page.keyboard.press('PageDown')
@@ -227,6 +224,9 @@ with serve_directory(served) as base:
             record(prefix+': expanded Life source and Run fit; Run scrolls the slide to its status and live board')
 
         # Failure and cancellation during acquisition use the shared host guards.
+        # A shown slide opens its programs before Run: fail the program first.
+        program = plan['programs']['LeanRunSlides.Deck']['LeanRunBlog.Examples.count']['manifest'].replace('bundle.json', 'program.irpkg')
+        page.route('**/'+program, lambda route: route.fulfill(status=404, body='missing'))
         page.reload()
         # Reload preserves Reveal's selected slide. Initialization does not
         # require the first form to be on that slide.
@@ -234,8 +234,6 @@ with serve_directory(served) as base:
         page.wait_for_function('Reveal.isReady()')
         slide(2)
         count = form('LeanRunBlog.Examples.count')
-        program = plan['programs']['LeanRunSlides.Deck']['LeanRunBlog.Examples.count']['manifest'].replace('bundle.json', 'program.irpkg')
-        page.route('**/'+program, lambda route: route.fulfill(status=404, body='missing'))
         count.locator('[type=submit]').click()
         page.wait_for_function('e => e.dataset.state === "failed"', arg=count.element_handle(), timeout=30000)
         assert '404' in count.locator('.lean-run-output').text_content()
@@ -244,10 +242,11 @@ with serve_directory(served) as base:
         record('Slides program failure reports text and explicit retry recovers')
         # An edit keeps the idle worker for the next Run; leaving the slide
         # releases it, so this Run must acquire its program again.
-        slide(0); slide(2)
-        count.locator('input').fill('1000000000000')
+        # Showing the slide opens the program again before Run, so hold it first.
         held = []
         page.route('**/'+program, lambda route: held.append(route))
+        slide(0); slide(2)
+        count.locator('input').fill('1000000000000')
         count.locator('[type=submit]').click()
         deadline = time.monotonic() + 5
         while not held and time.monotonic() < deadline:

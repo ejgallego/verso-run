@@ -194,6 +194,20 @@
 
 /* Playback alternates between advancing and success on every generation;
    both are healthy, so the status keeps one colour. */
+/* Download progress sits on the status line, after its text. */
+.lean-run-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.lean-run-progress progress {
+  width: 6em;
+  height: .6em;
+  accent-color: var(--lean-run-accent);
+}
+
 .lean-run:is([data-state="success"], [data-state="advancing"]):not([data-stale]) .lean-run-status {
   color: var(--lean-run-success);
 }

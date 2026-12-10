@@ -22,7 +22,7 @@ async function promptly(promise) {
 }
 const outcome = promise => promise.then(value => ({ value }), error => ({ error }));
 let caseId = 0;
-async function fixture({ honorAbort = true, holdWorker = false, experiment = description } = {}) {
+async function fixture({ honorAbort = true, holdWorker = false, experiment = description, onProgress } = {}) {
   const requests = [], workers = [];
   globalThis.fetch = (url, { signal } = {}) => new Promise((resolve, reject) => {
     requests.push({ signal, reject,
@@ -35,15 +35,16 @@ async function fixture({ honorAbort = true, holdWorker = false, experiment = des
     constructor() { workers.push(this); }
     postMessage(data) {
       (this.messages ??= []).push(data);
-      if (!holdWorker) queueMicrotask(() => this.onmessage({ data: {
-        requestId: data.requestId, state: "success", result: data.input } }));
+      if (!holdWorker) queueMicrotask(() => this.onmessage({ data: data.operation === "open"
+        ? { requestId: data.requestId, state: "opened" }
+        : { requestId: data.requestId, state: "success", result: data.input } }));
     }
     terminate() { this.terminated = true; }
   };
   const { ExperimentHost } = await import(`../web/host.js?lifecycle=${++caseId}`);
   const { createSiteBackend } = await import(`../web/backend.js?lifecycle=${caseId}`);
   const backend = createSiteBackend();
-  return { requests, workers, host: onState => new ExperimentHost(experiment, onState, backend) };
+  return { requests, workers, host: onState => new ExperimentHost(experiment, onState, backend, onProgress) };
 }
 async function test(name, run) { await run(); checks.push(name); console.log("PASS", name); }
 
@@ -138,30 +139,112 @@ for (const failure of ["HTTP", "JSON"]) await test(`${failure} failure settles w
   h.dispose();
 });
 
-await test("A publication deadline fails all waiting placements and allows explicit recovery", async () => {
+await test("An opening fails only after a stall: progress restarts the deadline; explicit retry recovers", async () => {
   const timers = new Map(); let nextTimer = 0;
-  globalThis.setTimeout = callback => { timers.set(++nextTimer, callback); return nextTimer; };
+  globalThis.setTimeout = (callback, delay) => { timers.set(++nextTimer, { callback, delay }); return nextTimer; };
   globalThis.clearTimeout = id => timers.delete(id);
+  const fire = () => { const [id, { callback }] = [...timers][0]; timers.delete(id); callback(); };
   try {
-    const { requests, workers, host } = await fixture();
-    const a = host(), b = host();
-    const first = outcome(a.invoke("first")), second = outcome(b.invoke("second"));
+    const progress = [];
+    const { requests, workers, host } = await fixture({ holdWorker: true, onProgress: value => progress.push(value) });
+    const { STALL_MS } = await import(`../web/host.js?lifecycle=${caseId}`);
+    const h = host(), first = outcome(h.invoke("first"));
     assert.equal(timers.size, 1);
-    [...timers.values()][0]();
-    for (const result of await Promise.all([promptly(first), promptly(second)])) {
-      assert.match(result.error.message, /publication timed out.*Run to retry/);
-    }
-    assert.equal(workers.length, 0);
+    assert.equal([...timers.values()][0].delay, STALL_MS);
+    requests[0].reply(); await tick();
+    const worker = workers[0], open = worker.messages[0];
+    assert.equal(open.operation, "open");
+    assert.ok(open.programRequest);
+    // Each report restarts the deadline and reaches the waiting call.
+    worker.onmessage({ data: { requestId: open.requestId, state: "progress", phase: "download", loaded: 10, total: 40 } });
+    assert.equal(timers.size, 1);
+    assert.deepEqual(progress.at(-1), { phase: "download", loaded: 10, total: 40 });
+    fire();
+    assert.match((await promptly(first)).error.message, /nothing arrived for 30 seconds.*Run to retry/);
+    assert.equal(worker.terminated, true);
     assert.equal(timers.size, 0);
-    const retry = a.invoke("recovered"); requests[1].reply();
+    const retry = h.invoke("recovered");
+    await tick();
+    assert.equal(requests.length, 1, "the plan stays cached");
+    const reopened = workers[1];
+    reopened.onmessage({ data: { requestId: reopened.messages[0].requestId, state: "opened" } });
+    await tick();
+    assert.equal(reopened.messages[1].operation, "invoke");
+    assert.equal(reopened.messages[1].programRequest, undefined);
+    reopened.onmessage({ data: { requestId: reopened.messages[1].requestId, state: "success", result: "recovered" } });
     assert.equal(await promptly(retry), "recovered");
-    assert.equal(requests.length, 2);
     assert.equal(timers.size, 0);
-    a.dispose(); b.dispose();
+    h.dispose();
   } finally {
     globalThis.setTimeout = realSetTimeout;
     globalThis.clearTimeout = realClearTimeout;
   }
+});
+
+await test("Prepare opens ahead of Run; Run reuses the open program; a Run that joins an opening sees its progress", async () => {
+  const states = [], progress = [];
+  const { requests, workers, host } = await fixture({ onProgress: value => progress.push(value) });
+  const h = host(state => states.push(state));
+  h.prepare(); h.prepare();
+  assert.equal(requests.length, 1);
+  assert.deepEqual(states, [], "preparing is not a visible state");
+  requests[0].reply(); await tick(); await tick();
+  assert.equal(workers.length, 1);
+  assert.deepEqual(workers[0].messages.map(m => m.operation), ["open"]);
+  assert.equal(await promptly(h.invoke("first")), "first");
+  assert.deepEqual(workers[0].messages.map(m => m.operation), ["open", "invoke"]);
+  h.dispose();
+
+  const held = await fixture({ holdWorker: true, onProgress: value => progress.push(value) });
+  const j = held.host();
+  j.prepare(); held.requests[0].reply(); await tick();
+  const worker = held.workers[0], open = worker.messages[0];
+  worker.onmessage({ data: { requestId: open.requestId, state: "progress", phase: "download", loaded: 5, total: 50 } });
+  assert.equal(progress.length, 0, "progress without a waiting Run is kept, not shown");
+  const run = j.invoke("joined"); await tick();
+  assert.deepEqual(progress.at(-1), { phase: "download", loaded: 5, total: 50 });
+  worker.onmessage({ data: { requestId: open.requestId, state: "opened" } }); await tick();
+  const call = worker.messages.at(-1);
+  assert.equal(call.operation, "invoke");
+  worker.onmessage({ data: { requestId: call.requestId, state: "success", result: "joined" } });
+  assert.equal(await promptly(run), "joined");
+  assert.equal(held.workers.length, 1);
+  j.dispose();
+});
+
+await test("A failed preparation stays silent and is not retried in the background; the next Run opens again and reports its own failure", async () => {
+  const states = [];
+  const { requests, workers, host } = await fixture({ holdWorker: true });
+  const h = host(state => states.push(state));
+  h.prepare(); requests[0].reply(); await tick();
+  workers[0].onmessage({ data: { requestId: workers[0].messages[0].requestId, state: "failed", error: "offline" } });
+  assert.equal(workers[0].terminated, true);
+  assert.deepEqual(states, []);
+  // Only Run retries a failed opening.
+  h.prepare(); await tick();
+  assert.equal(workers.length, 1);
+  const run = outcome(h.invoke("again")); await tick();
+  assert.equal(workers.length, 2);
+  workers[1].onmessage({ data: { requestId: workers[1].messages[0].requestId, state: "failed", error: "still offline" } });
+  assert.match((await promptly(run)).error.message, /still offline/);
+  assert.deepEqual(states, ["loading", "failed"]);
+  h.dispose();
+});
+
+await test("Release drops a prepared program nobody ran, but keeps one a Run used; reset keeps an idle program", async () => {
+  const { requests, workers, host } = await fixture();
+  const states = [], h = host(state => states.push(state));
+  h.prepare(); requests[0].reply(); await tick(); await tick();
+  h.release();
+  assert.equal(workers[0].terminated, true);
+  assert.equal(await promptly(h.invoke("first")), "first");
+  assert.equal(workers.length, 2);
+  h.release(); h.reset();
+  assert.equal(workers[1].terminated, undefined);
+  assert.equal(states.at(-1), "idle");
+  assert.equal(await promptly(h.invoke("second")), "second");
+  assert.equal(workers.length, 2);
+  h.dispose();
 });
 
 await test("Automaton advance reuses the worker; Stop settles held work and ignores late frames; restart owns a fresh session", async () => {
@@ -170,7 +253,9 @@ await test("Automaton advance reuses the worker; Stop settles held work and igno
   const states = [], h = host((state, value) => states.push([state, value]));
   const reply = (worker, result) => worker.onmessage({data: {
     requestId: worker.messages.at(-1).requestId, state: "success", result }});
+  const opened = worker => worker.onmessage({data: { requestId: worker.messages.at(-1).requestId, state: "opened" }});
   const initial = h.invoke("seed"); requests[0].reply(); await tick();
+  opened(workers[0]); await tick();
   reply(workers[0], "initial"); assert.equal(await initial, "initial");
   const held = outcome(h.advance()); await tick();
   assert.equal(workers[0].messages.at(-1).operation, "advance");
@@ -180,9 +265,26 @@ await test("Automaton advance reuses the worker; Stop settles held work and igno
   reply(workers[0], "late"); assert.equal(states.at(-1)[0], "stopped");
   const restarted = h.invoke("new seed"); await tick();
   assert.equal(workers.length, 2);
+  opened(workers[1]); await tick();
   reply(workers[1], "new initial"); assert.equal(await restarted, "new initial");
   const next = h.advance(); await tick(); reply(workers[1], "next");
   assert.equal(await next, "next"); assert.equal(workers.length, 2);
+  // A new seed needs a fresh session, and so a fresh worker.
+  const reseeded = h.invoke("third seed"); await tick();
+  assert.equal(workers[1].terminated, true);
+  assert.equal(workers.length, 3);
+  opened(workers[2]); await tick(); reply(workers[2], "third");
+  assert.equal(await reseeded, "third");
+  h.dispose();
+});
+
+await test("An automaton's first Run uses its prepared worker", async () => {
+  const { requests, workers, host } = await fixture({ experiment: {...description, form: automatonForm} });
+  const h = host();
+  h.prepare(); requests[0].reply(); await tick(); await tick();
+  assert.equal(await promptly(h.invoke("seed")), "seed");
+  assert.equal(workers.length, 1);
+  assert.equal(workers[0].terminated, undefined);
   h.dispose();
 });
 await test("Custom result registration supplies renderer and optional worker modules via callback meta; missing or malformed registration creates no worker", async () => {
@@ -229,5 +331,54 @@ await test("Custom result registration supplies renderer and optional worker mod
     assert.equal(bad.workers.length, 0);
     hostBad.dispose();
   }
+});
+await test("The worker opens its program on `open`, reports progress, and serves calls without another request", async () => {
+  const posted = [];
+  globalThis.postMessage = message => posted.push(message);
+  const { workerHandler } = await import(`../web/worker-core.js?lifecycle=${++caseId}`);
+  let opened = 0;
+  const handler = workerHandler(async (request, _description, _signal, report) => {
+    ++opened;
+    report("download", 3, 4);
+    return { call: (_callable, input) => input, dispose() {} };
+  });
+  await handler({ data: { operation: "open", requestId: 1, description, programRequest: {} } });
+  assert.deepEqual(posted.map(m => [m.requestId, m.state, m.phase]),
+    [[1, "progress", "open"], [1, "progress", "download"], [1, "opened", undefined]]);
+  await handler({ data: { operation: "invoke", requestId: 2, description, input: "hi" } });
+  assert.deepEqual(posted.slice(-2).map(m => m.state), ["running", "success"]);
+  assert.equal(posted.at(-1).result, "hi");
+  await handler({ data: { operation: "open", requestId: 3, description, programRequest: {} } });
+  assert.equal(posted.at(-1).state, "failed");
+  assert.equal(opened, 1);
+  delete globalThis.postMessage;
+});
+
+await test("The site worker counts downloaded bytes against the manifests' declared totals", async () => {
+  const bodies = {
+    "https://site/runtime.json": JSON.stringify({ descriptor: { kind: "runtime",
+      fileEntries: [{ role: "runtimeModule", path: "runtime.js" }, { role: "wasm", path: "runtime.wasm" },
+        { role: "notice", path: "NOTICE" }],
+      files: [{ path: "runtime.js", byteLength: 2 }, { path: "runtime.wasm", byteLength: 4 }, { path: "NOTICE", byteLength: 100 }] } }),
+    "https://site/program.json": JSON.stringify({ descriptor: { kind: "program", files: [{ path: "a.irpkg", byteLength: 6 }] } }),
+    "https://site/runtime.js": "ab", "https://site/runtime.wasm": "abcd", "https://site/a.irpkg": "abcdef",
+  };
+  const plain = (url) => Promise.resolve(new Response(bodies[String(url)]));
+  globalThis.fetch = plain;
+  globalThis.__fetchOrder = Object.keys(bodies);
+  const runtimeModule = "data:text/javascript," + encodeURIComponent(`export async function createProgram() {
+    for (const url of globalThis.__fetchOrder) await (await fetch(new URL(url))).arrayBuffer();
+    return { ok: true };
+  }`);
+  const { openSiteProgram } = await import(`../web/backend.js?lifecycle=${++caseId}`);
+  const reports = [];
+  const program = await openSiteProgram({ runtimeModule, runtimeManifest: "https://site/runtime.json",
+    programManifest: "https://site/program.json", expectedExport: signature }, description, undefined,
+    (phase, loaded, total) => reports.push([phase, loaded, total]));
+  assert.deepEqual(program, { ok: true });
+  assert.deepEqual(reports.at(-1), ["start", 12, 12]);
+  assert.ok(reports.some(([phase, , total]) => phase === "download" && total === 12));
+  assert.equal(globalThis.fetch, plain, "the plain fetch is restored");
+  delete globalThis.__fetchOrder;
 });
 console.log(JSON.stringify({ checks, count: checks.length }));

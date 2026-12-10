@@ -27,6 +27,18 @@ def qualify_result_presenters(page, base, prefixes, route, native, record):
         form.locator('[type=submit]').click()
         success(form)
 
+    # Consoles open programs in view, and an edit keeps an idle program, so
+    # count live workers relative to a settled baseline.
+    def live_workers():
+        live = 'fixtureWorkers.filter(w => !w.retired).length'
+        seen, still = page.evaluate(live), 0
+        while still < 10:
+            page.wait_for_timeout(100)
+            now = page.evaluate(live)
+            still = still + 1 if now == seen else 0
+            seen = now
+        return seen
+
     def packets():
         return page.locator('.lean-run[data-experiment*="Consumer.packet"]')
 
@@ -74,13 +86,14 @@ def qualify_result_presenters(page, base, prefixes, route, native, record):
         expect(first).to_have_attribute('data-playing', 'true')
         expect(second).to_have_attribute('data-playing', 'true')
         old_instance = first.get_attribute('data-instance')
+        workers = live_workers()
         page.evaluate('''() => {
             window.removedPacket = document.querySelector('#first-packet');
             window.packetParent = removedPacket.parentElement;
             removedPacket.remove();
         }''')
         page.wait_for_function('removedPacket.dataset.disposals === "1" && fixtureContexts[0].state === "closed"')
-        assert page.evaluate('fixtureWorkers.filter(w => !w.retired).length') == 1
+        assert live_workers() == workers - 1
         expect(second).to_have_attribute('data-playing', 'true')
         page.evaluate('packetParent.append(removedPacket)')
         page.wait_for_function('removedPacket.dataset.enhanced === "true" && removedPacket.dataset.state === "idle"')
@@ -96,7 +109,7 @@ def qualify_result_presenters(page, base, prefixes, route, native, record):
         page.wait_for_timeout(30)
         assert first.get_attribute('data-instance') == instance
         assert first.get_attribute('data-mounts') == mounts
-        assert page.evaluate('fixtureWorkers.filter(w => !w.retired).length') == 2
+        assert live_workers() == workers
         record(prefix + ': removal releases worker and active media, sibling continues, reinsertion is idle, connected moves retain ownership')
 
         first.get_by_role('button', name='Play', exact=True).click()

@@ -1,5 +1,5 @@
 """Inline Page/Post/Slides authoring, native source, independent workers and Html."""
-from harness import chromium_executable, run_command, serve_directory
+from harness import chromium_executable, only_shown_slide_workers, run_command, serve_directory
 from signatures import scalar_descriptor, type_name
 import argparse, functools, json, shutil, subprocess
 from pathlib import Path
@@ -145,10 +145,7 @@ with serve_directory(served) as base:
                     page.wait_for_function('e => e.dataset.state === "stopped"', arg=first.element_handle())
                     assert first.locator('.lean-run-output').text_content() == ''
                     assert first.locator('[type=submit]').is_disabled()
-                    for _ in range(50):
-                        if not page.workers: break
-                        page.wait_for_timeout(100)
-                    assert not page.workers
+                    only_shown_slide_workers(page)
                     slide(8)
                 assert success(second, 'independent') == oracle(role+'InlineGreet', 'independent')
                 assert first.get_attribute('data-instance') != second.get_attribute('data-instance')
