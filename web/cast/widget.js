@@ -7,13 +7,14 @@ import katex from "__KATEX__";
 import mathCss from "__KATEX_CSS__";
 import { createMathComponent } from "verso-cast/katex";
 import { presentationKind } from "../contract.js";
-import { Scope, singleFlight } from "../lifetime.js";
-import { enhance } from "../renderer.js";
+import { singleFlight } from "../lifetime.js";
+import { createRunUi } from "../ui.js";
 import { PageHost } from "./page.js";
 import { editorBackend, decodeBase64 } from "./backend.js";
 
 const RuntimeContext = React.createContext(null);
 const MathFormula = createMathComponent(katex);
+const { RunConsole } = createRunUi(React);
 
 // One shared module-lifetime Blob URL for the bundled worker script (never
 // recreated per worker, so terminating workers needs no wrapper monkey-patch).
@@ -50,74 +51,57 @@ function wasmFlightFor(session, wasmPath) {
   return flight;
 }
 
-export function RunPlacement({ page, matchesSelection, description, controlsHtml }) {
+let infoviewInstance = 0;
+
+export function RunPlacement({ page, matchesSelection, description }) {
   const runtime = React.useContext(RuntimeContext);
-  const slot = React.useRef(null);
+  const controllerRef = React.useRef(null);
+  const instanceRef = React.useRef(null);
+  if (!instanceRef.current) instanceRef.current = `lean-run-cast-${++infoviewInstance}`;
 
-  // Keep DOM initialization scoped to the block's own markup so edits elsewhere
-  // in the file preserve reader-typed input values.
-  React.useLayoutEffect(() => {
-    const element = slot.current;
-    element.innerHTML = controlsHtml;
-    element.dataset.experiment = description;
-    const textarea = element.querySelector("textarea");
-    if (textarea) textarea.value = JSON.parse(description).initialInput;
-    return () => {
-      element.replaceChildren();
-      delete element.dataset.experiment;
-      delete element.dataset.state;
-      delete element.dataset.enhanced;
-      delete element.dataset.instance;
-      element.removeAttribute("data-stale");
-    };
-  }, [description, controlsHtml]);
+  const parsed = React.useMemo(() => JSON.parse(description), [description]);
+  const [aborted, setAborted] = React.useState(() => Boolean(page.signal?.aborted));
 
   React.useLayoutEffect(() => {
-    const element = slot.current;
-    const disable = reason => {
-      element.dataset.state = "disabled";
-      element.removeAttribute("data-stale");
-      for (const button of element.querySelectorAll("button")) button.disabled = true;
-      const status = element.querySelector(".lean-run-status");
-      if (status) status.textContent = reason;
-      const output = element.querySelector(".lean-run-output");
-      if (output) output.textContent = "";
-      const note = element.querySelector(".lean-run-input-note");
-      if (note) note.textContent = "";
+    const signal = page.signal;
+    const isAborted = Boolean(signal?.aborted);
+    setAborted(isAborted);
+    if (!signal || isAborted) return;
+    const onAbort = () => {
+      controllerRef.current?.stop("disabled");
+      setAborted(true);
     };
-    const parsed = JSON.parse(description);
-    if (presentationKind(parsed.form) === "custom") {
-      disable("Custom result presenters are not supported in the infoview preview yet");
-      return;
-    }
-    if (!runtime) {
-      disable("Infoview runtime manifest is missing; run setup-cast-demo.py and restart Lean.");
-      return;
-    }
-    const unavailableMessage = "Waiting for a current checked page…";
-    if (!matchesSelection || !page.signal || page.signal.aborted) {
-      disable(unavailableMessage);
-      return;
-    }
-    const scope = new Scope(page.signal);
-    scope.add(() => disable(unavailableMessage));
-    try {
-      const backend = editorBackend(page, runtime, createRunWorker);
-      const owner = enhance(element, backend);
-      if (owner) scope.add(() => owner.dispose());
-    } catch (error) {
-      scope.close();
-      throw error;
-    }
-    return () => scope.close();
-  }, [runtime, matchesSelection, page.signal, page.session, page.snapshotRef,
-    page.uri, page.version, description, controlsHtml]);
+    signal.addEventListener("abort", onAbort, { once: true });
+    return () => signal.removeEventListener("abort", onAbort);
+  }, [page.signal]);
+
+  const unavailableMessage = "Waiting for a current checked page…";
+  const isCustom = presentationKind(parsed.form) === "custom";
+  const disabledReason = isCustom
+    ? "Custom result presenters are not supported in the infoview preview yet"
+    : !runtime
+    ? "Infoview runtime manifest is missing; run setup-cast-demo.py and restart Lean."
+    : (!matchesSelection || !page.signal || aborted)
+    ? unavailableMessage
+    : null;
+
+  const backend = React.useMemo(
+    () => (disabledReason ? null : editorBackend(page, runtime, createRunWorker)),
+    [disabledReason, runtime, page.session, page.signal, page.snapshotRef, page.uri, page.version],
+  );
 
   return React.createElement("div", {
-    ref: slot,
     className: "lean-run",
     "data-lean-run-context": "infoview",
-  });
+    "data-experiment": description,
+  }, React.createElement(RunConsole, {
+    description: parsed,
+    backend,
+    context: "infoview",
+    instanceId: instanceRef.current,
+    disabledReason,
+    controllerRef,
+  }));
 }
 
 export default function Widget(props) {

@@ -31,14 +31,15 @@ shell.
    version, runs `decode(session, selection.signal, reply)`, retains the
    last-good snapshot across edits, cleans up without needing a live Lean
    runtime, and propagates fatal runtime errors to React's error boundary.
-3. **Placement RAII (`web/cast/widget.js`)**: `RunPlacement` splits DOM
-   initialization (`[description, controlsHtml]`) from execution binding so
-   edits elsewhere in the file preserve reader-typed inputs. When the displayed
-   page matches the active selection, `RunPlacement` attaches
-   `enhance(element, editorBackend(...))` inside a `Scope(page.signal)` from
-   `web/lifetime.js`, while `PageAtUri` surfaces a subtle header notice if
-   `reply.hasErrors` is true. Aborting `page.signal` or unmounting disposes the
-   placement and terminates its worker synchronously.
+3. **Placement RAII (`web/cast/widget.js`)**: `RunPlacement` renders the shared
+   `<RunConsole>` component from `web/ui.js` directly on VS Code's React (no
+   vendored Preact or `innerHTML` bridge) from the block's `description`. When
+   the displayed page matches the active selection, `RunPlacement` attaches
+   `editorBackend(...)` inside a `Scope(page.signal)` from `web/lifetime.js`,
+   while `PageAtUri` surfaces a subtle header notice if `reply.hasErrors` is
+   true. Unrelated edits elsewhere in the file keep the component mounted so
+   reader-typed inputs survive; aborting `page.signal` or unmounting disposes
+   the placement and terminates its worker synchronously.
 4. **Shared host/backend boundary (`web/host.js`, `web/backend.js`)**: Both
    published sites (`siteBackend`) and the infoview (`editorBackend`) implement
    the same plain `AbortSignal` backend interface (`acquireCall`, `createWorker`).
@@ -47,8 +48,9 @@ shell.
    `Lean.Vir.Infoview.readAsset` Wasm bytes per RPC session with ref-counted
    cancellation. All built-in views (`text`, `html`, `sequence`, `automaton`,
    `canvas`, `scene3d`) serialize in the worker (`VersoLeanRun.Preview` for HTML/CSP)
-   and mount through thin native JS presenters (`web/presenter.js`, `web/canvas.js`,
-   `web/scene3d.js`) with zero extra presenter bundles or RPCs.
+   and mount through the shared React UI (`web/ui.js`) and lazy-loaded 2D/3D
+   modules (`web/canvas.js`, `web/scene3d.js`) with zero extra presenter bundles
+   or RPCs.
 5. **Server admission (`src/cast/VersoLeanRun/Cast/Server.lean`)**: The
    `VersoLeanRun.Cast.Server.program` RPC enforces per-entry soundness on a
    version-matched `Page` snapshot (matching Lean's `#eval` boundary):

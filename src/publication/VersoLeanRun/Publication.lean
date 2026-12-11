@@ -111,6 +111,8 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
     ("programs", Lean.Json.mkObj programsJson)]
   let mut files := site.files
   for (name, contents) in [("renderer.js", include_str "../../../web/renderer.js"),
+      ("ui.js", include_str "../../../web/ui.js"),
+      ("vendor/preact.js", include_str "../../../web/vendor/preact.js"),
       ("backend.js", include_str "../../../web/backend.js"),
       ("host.js", include_str "../../../web/host.js"),
       ("worker-core.js", include_str "../../../web/worker-core.js"),
