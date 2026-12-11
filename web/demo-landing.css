@@ -7,7 +7,7 @@ body:has(> main > article.landing) {
 
 article.landing {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  grid-template-columns: 1fr;
   gap: 1rem;
 }
 article.landing > h1,
@@ -56,6 +56,17 @@ article.landing > section:last-of-type {
 }
 article.landing > section:last-of-type > h2 {
   margin-top: 1rem;
+}
+
+/* Medium screens: Manual beside Blog, Slides across both columns, then Views
+   beside the editor card, so no card sits alone on a row. */
+@media (min-width: 40rem) and (max-width: 59.99rem) {
+  article.landing {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  article.landing > section:nth-of-type(3) {
+    grid-column: span 2;
+  }
 }
 
 /* Wide screens: the three genres in one row, then Views (two columns wide,

@@ -189,10 +189,9 @@ The supported function types are:
 The [2D canvas](../api/VersoLeanRun/Canvas/) and [3D scene](../api/VersoLeanRun/Scene3D/)
 references describe how to build these views.
 
-
 Functions must be public, executable, and monomorphic, with one explicit argument.
-Scalar and HTML entries, as well as sequence and automaton model functions, must
-be pure; custom live views return an `AutomatonView` action. The build registers
+Scalar, HTML, canvas, and 3D scene entries, as well as sequence and automaton
+model functions, must be pure; custom live views return an `AutomatonView` action. The build registers
 the entry with VIR and checks the helper functions it calls. No export attribute
 is required.
 

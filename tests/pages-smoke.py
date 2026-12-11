@@ -75,15 +75,39 @@ with ExitStack() as servers:
             ('Try the runnable slides', 'slides/'),
             ('User guide', 'guide/'),
             ('View API reference', 'api/'),
+            ('Step through a stack program', 'Stack-stepper/'),
+            ('Explore Game of Life', 'Game-of-Life/'),
+            ('Draw a canvas and orbit a 3D scene', 'Typed-rendering/'),
         ]:
             link = page.get_by_role('link', name=label, exact=True)
             assert link.evaluate('(e) => e.href') == base + path
+        infoview = page.get_by_role('link', name='Lean infoview demo', exact=True)
+        assert infoview.get_attribute('href') == 'https://github.com/ejgallego/verso-run/tree/main/demo/infoview#readme'
         assert page.get_by_role('heading', name='Slides', exact=True).count() == 1
+        # demo-landing.css picks the wide Views card and the plain closing section
+        # by position, so the home page must keep this order.
+        sections = page.evaluate('''() => [...document.querySelectorAll("article.landing > section > h2")]
+            .map(h => h.textContent.trim())''')
+        assert sections == ['Manual', 'Blog', 'Slides', 'Views', 'In the editor', 'Write your own examples'], sections
+        page.set_viewport_size({'width': 1280, 'height': 900})
+        cards = page.evaluate('''() => [...document.querySelectorAll("article.landing > section")]
+            .map(s => [Math.round(s.getBoundingClientRect().width), getComputedStyle(s).borderTopStyle])''')
+        assert cards[3][0] > 1.5 * cards[0][0] and cards[5][1] == 'none' and cards[4][1] == 'solid', cards
+        # At medium widths Slides spans both columns, so no card sits alone on a row.
+        page.set_viewport_size({'width': 800, 'height': 900})
+        tops = page.evaluate('''() => [...document.querySelectorAll("article.landing > section")]
+            .map(s => Math.round(s.getBoundingClientRect().top))''')
+        assert tops[0] == tops[1] < tops[2] < tops[3] == tops[4] < tops[5], tops
         for width in [1280, 390]:
             page.set_viewport_size({'width': width, 'height': 900})
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             page.screenshot(path=str(root / f'_out/landing-{width}.png'), full_page=True)
-        checks.append('landing links resolve to all three genres; both viewports fit')
+        # Only the home page is laid out as cards; other Blog pages keep one column.
+        for path in ['blog/', 'blog/page/', 'blog/notes/2026-10-8-running-lean-in-a-post/']:
+            page.goto(base + path)
+            assert page.locator('article.landing').count() == (1 if path == 'blog/' else 0), path
+        page.goto(base)
+        checks.append('landing links resolve to all three genres and the views; cards keep their order; both viewports fit')
         for path, declaration, role, value, genre in [
             ('Greeting/', 'LeanRunGate.greet', 'greet', '世界 🌍', 'Manual'),
             ('Exact-natural-numbers/', 'LeanRunGate.double', 'double', '9007199254740993', 'Manual'),

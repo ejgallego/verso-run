@@ -11,7 +11,7 @@ Functions can be defined in the document or imported from a Lean module.
 Execution uses [VIR](https://github.com/leanprover/lean-vir) in a dedicated worker;
 **Stop** interrupts a running example. Readers need no Lean installation.
 Manual, Blog pages and posts, and Slides are supported, and an optional
-[infoview preview](demo/infoview/README.md) runs the same blocks in VS Code.
+[infoview preview](demo/infoview/README.md) runs Manual blocks in VS Code.
 Readers can edit function inputs; editing Lean source in the browser is not
 supported.
 
@@ -60,8 +60,8 @@ python3 -m http.server 8795 --bind 127.0.0.1 --directory _out/html-multi
 
 After the server starts, open the [local landing page](http://127.0.0.1:8795/).
 Its links open the demo, user guide and API reference built from this checkout.
-The guide covers authoring, imported functions, HTML results, sequences,
-automata, canvases and 3D scenes, genre setup, hosting, and troubleshooting. Lean examples remain
+The guide covers authoring, imported functions, HTML results, sequences and
+automata, genre setup, hosting, and troubleshooting. Lean examples remain
 readable without JavaScript; Manual also retains TeX output.
 
 To start a new document, follow the
