@@ -79,7 +79,8 @@ export function workerHandler(openProgram) {
         normalizing = false;
         postMessage({ requestId, state: "success", result: packet.result }, packet.transfer);
       } else if (presentationKind(description.form) === "canvas") {
-        const formatted = formatPublishedResult(description.form, result);
+        const { validateCanvasView } = await import("./canvas.js");
+        const formatted = validateCanvasView(result);
         const transfer = [];
         if (formatted.pixels.kind === "some") {
           let bytes = formatted.pixels.value;
@@ -92,7 +93,8 @@ export function workerHandler(openProgram) {
         }
         postMessage({ requestId, state: "success", result: formatted }, transfer);
       } else if (presentationKind(description.form) === "scene3d") {
-        const formatted = formatPublishedResult(description.form, result);
+        const { validateScene3DView } = await import("./scene3d.js");
+        const formatted = validateScene3DView(result);
         const transfer = [];
         const seen = new Set();
         const own = bytes => {

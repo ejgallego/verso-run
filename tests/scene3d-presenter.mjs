@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { validateScene3DView, formatPublishedResult } from "../web/contract.js";
+import { formatPublishedResult } from "../web/contract.js";
 import {
   Scene3DHost,
+  validateScene3DView,
   perspectiveMat4,
   lookAtMat4,
   multiplyMat4,
@@ -53,7 +54,7 @@ const validScene = () => ({
 // 1. Contract validation checks.
 assert.equal(validateScene3DView(validScene()).width, 320);
 const form = { input: { kind: "nat" }, presentation: { kind: "scene3d" } };
-assert.equal(formatPublishedResult(form, validScene()).caption, "Test 3D scene");
+assert.throws(() => formatPublishedResult(form, validScene()), /view module/);
 assert.throws(() => validateScene3DView({ ...validScene(), width: 0 }), /positive/);
 assert.throws(() => validateScene3DView({ ...validScene(), width: 4096 }), /exceed/);
 assert.throws(() => validateScene3DView({ ...validScene(), camera: { ...validScene().camera, fovDeg: 180 } }), /fovDeg/);

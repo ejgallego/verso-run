@@ -9,6 +9,7 @@ const { RunConsole } = createRunUi(React);
 const owners = new Map();
 const retired = new WeakSet();
 const initialized = new WeakSet();
+const draftValues = new WeakMap();
 let observing = false;
 let viewport = null;
 let instance = 0;
@@ -83,6 +84,11 @@ export function enhance(element, backend = siteBackend) {
   const lifetime = new AbortController();
   const binding = { signal: lifetime.signal };
   const description = JSON.parse(element.dataset.experiment);
+  const savedDraft = draftValues.get(element);
+  if (savedDraft !== undefined) {
+    draftValues.delete(element);
+    description.initialInput = savedDraft;
+  }
   const id = `lean-run-${++instance}`;
   initialized.add(element);
 
@@ -118,12 +124,22 @@ export function enhance(element, backend = siteBackend) {
       if (lifetime.signal.aborted) return;
       lifetime.abort();
       viewport?.unobserve(element);
+      const liveControl = mount.querySelector("input, textarea, select");
+      const draft = liveControl ? liveControl.value : null;
+      if (draft !== null) draftValues.set(element, draft);
       React.render(null, mount);
       if (fallbackHtml) {
         const temp = document.createElement("div");
         temp.innerHTML = fallbackHtml;
-        if (temp.firstElementChild) mount.replaceWith(temp.firstElementChild);
-        else mount.remove();
+        if (temp.firstElementChild) {
+          if (draft !== null) {
+            const restored = temp.firstElementChild.querySelector("input, textarea, select");
+            if (restored) restored.value = draft;
+          }
+          mount.replaceWith(temp.firstElementChild);
+        } else {
+          mount.remove();
+        }
       } else {
         mount.remove();
       }
