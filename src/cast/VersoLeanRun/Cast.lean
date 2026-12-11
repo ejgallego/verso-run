@@ -21,7 +21,6 @@ meta import all VersoCast.Renderer.Style
 meta import all VersoCast.Renderer.Table
 meta import all VersoCast.JsStrings
 meta import all VersoLeanRun.Manual
-meta import all VersoLeanRun.Render
 meta import all VersoLeanRun.Model
 meta import Vir.Attributes
 
@@ -60,8 +59,7 @@ private def create (placement math : FunctionComponent Props) :
             let input ← js%{
               "page" := provenance,
               "matchesSelection" := (← JsValue.ofBool matchesSelection),
-              "description" := (← JsValue.ofString entry.browserDescription.compress),
-              "controlsHtml" := (← JsValue.ofString (renderControls entry).render) }
+              "description" := (← JsValue.ofString entry.browserDescription.compress) }
             let renderedChildren := Js.Array.ofArray (← children.render ())
             let placementNode := Node.functionComponent placement input (← Js.Array.empty)
             if entry.collapsed then

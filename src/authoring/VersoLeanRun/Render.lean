@@ -10,17 +10,6 @@ public section
 open Lean Verso.Output
 namespace VersoLeanRun
 
-/-- Reader controls and invocation need only this description. Native AST metadata
-retains producer ownership and source locations for publication diagnostics. -/
-def Experiment.browserDescription (experiment : Experiment) : Json :=
-  Json.mkObj [
-    ("program", toJson experiment.program),
-    ("declaration", toJson experiment.declaration),
-    ("callable", toJson experiment.callable),
-    ("form", toJson experiment.form),
-    ("initialInput", toJson experiment.initialInput),
-    ("collapsed", toJson experiment.collapsed)]
-
 /-- Shared input, state, output, and preview controls. -/
 def renderControls (experiment : Experiment) : Html := Id.run do
   let scalar := experiment.form.scalar

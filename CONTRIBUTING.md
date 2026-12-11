@@ -434,10 +434,12 @@ and compose with the stock Slides asset plan. See the [genre review](docs/multi-
 `Sequence` holds finite author states; `Automaton` holds pure live transitions
 and worker sessions. `Frame` supplies their shared observations and typed
 transport. `Preview` owns HTML serialization and the sandbox CSP document shell
-inside the worker. `web/presenter.js`, `web/canvas.js`, and `web/scene3d.js` own
-thin native DOM mounting, 2D/WebGL2 rendering, paint backpressure, and RAII cleanup
-for HTML, sequence, automaton, canvas, and 3D scene views across published sites
-and the Lean infoview.
+inside the worker. `web/ui.js` defines the shared React component tree
+(`createRunUi(React)`) rendered through vendored `preact/compat` (`web/vendor/preact.js`)
+on published sites (`web/renderer.js`) and directly on VS Code's React in the Lean
+infoview (`web/cast/widget.js`). `web/presenter.js`, lazy-loaded `web/canvas.js`,
+and `web/scene3d.js` supply sandboxed iframe load waits and 2D/WebGL2 rendering
+with RAII cleanup across published sites and the Lean infoview.
 `VersoLeanRun.Views` is the model/view import for ordinary producers. Its library
 has no document or browser-asset prerequisite. Each library owns its source
 directory; public import names remain unchanged. The Lake ownership table and
