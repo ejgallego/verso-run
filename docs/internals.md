@@ -10,7 +10,7 @@ module.
 
 | Library | Source directory | Owned modules |
 | --- | --- | --- |
-| `VersoLeanRunViews` | `src/views/` | `Views`, `Frame`, `Sequence`, `Automaton`, `Canvas`, `Result` |
+| `VersoLeanRunViews` | `src/views/` | `Views`, `Frame`, `Sequence`, `Automaton`, `Canvas`, `Scene3D`, `Result` |
 | `VersoLeanRunAuthoring` | `src/authoring/` | `Model`, `Callable`, `Anchored`, `Inline`, `Render`, `Collect`, `Contract`, `Preview` |
 | `VersoLeanRun` | `src/manual/` | Manual facade and `Manual` |
 | `VersoLeanRunPublish` | `src/publication/` | `Publish`, `Publication`, `ResultPresenter` |

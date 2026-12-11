@@ -178,12 +178,20 @@ The supported function types are:
 *
   * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.Automaton α` or `AutomatonView`
   * A live simulation with Step, Play, Pause, and Stop
+*
+  * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.CanvasView`
+  * A 2D canvas: a pixel buffer, vector drawing, or both
+*
+  * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.Scene3DView`
+  * A 3D scene drawn with WebGL2, which readers can orbit and zoom
 :::
 
+The [2D canvas](../api/VersoLeanRun/Canvas/) and [3D scene](../api/VersoLeanRun/Scene3D/)
+references describe how to build these views.
 
 Functions must be public, executable, and monomorphic, with one explicit argument.
-Scalar and HTML entries, as well as sequence and automaton model functions, must
-be pure; custom live views return an `AutomatonView` action. The build registers
+Scalar, HTML, canvas, and 3D scene entries, as well as sequence and automaton
+model functions, must be pure; custom live views return an `AutomatonView` action. The build registers
 the entry with VIR and checks the helper functions it calls. No export attribute
 is required.
 

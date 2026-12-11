@@ -10,8 +10,10 @@ supply inputs and run the published examples in their browser.
 Functions can be defined in the document or imported from a Lean module.
 Execution uses [VIR](https://github.com/leanprover/lean-vir) in a dedicated worker;
 **Stop** interrupts a running example. Readers need no Lean installation.
-Manual, Blog pages and posts, and Slides are supported. Readers can edit function
-inputs; editing Lean source in the browser is not supported.
+Manual, Blog pages and posts, and Slides are supported, and an optional
+[infoview preview](demo/infoview/README.md) runs Manual blocks in VS Code.
+Readers can edit function inputs; editing Lean source in the browser is not
+supported.
 
 [Published demo](https://ejgallego.github.io/verso-run/) ·
 [User guide](https://ejgallego.github.io/verso-run/guide/) ·
@@ -41,6 +43,7 @@ without installing Lean.
 | [Slides](https://ejgallego.github.io/verso-run/slides/) | Run exact numbers and greetings, then navigate away to stop work |
 | [Typed inputs](https://ejgallego.github.io/verso-run/Typed-inputs/) | Boolean choices and UInt64 maximum/wraparound |
 | [Multiline text](https://ejgallego.github.io/verso-run/Multiline-text/) | Keep blank lines and number each line |
+| [Typed rendering](https://ejgallego.github.io/verso-run/Typed-rendering/) | A 2D canvas gradient and a 3D torus to orbit and zoom |
 
 ## Try it locally
 
