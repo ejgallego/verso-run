@@ -1,4 +1,4 @@
-"""Exercise raw markup through VersoLeanRun.Preview.document and ViewHost."""
+"""Exercise raw markup through VersoLeanRun.Preview.document and createRunUi."""
 import argparse, json, subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -56,22 +56,50 @@ with serve_directory(Path(args.site).resolve()) as base, sync_playwright() as p:
                 if (String(event.data).startsWith('preview-')) previewMessages.push(event.data);
             };
             addEventListener('message', observePreview);
-            const {ViewHost} = await import(new URL('../lean-run/presenter.js', location.href));
-            const root = document.createElement(kind === 'html' ? 'iframe' : 'div');
-            root.id = 'policy-preview';
+            const Preact = await import(new URL('../lean-run/vendor/preact.js', location.href));
+            const {createRunUi} = await import(new URL('../lean-run/ui.js', location.href));
+            const {HtmlPreview, SequenceView, AutomatonView} = createRunUi(Preact);
+            const host = document.createElement('div');
+            host.id = 'policy-preview';
             // Keep real clicks clear of the Manual's fixed navigation.
-            root.style.cssText = 'position:fixed;top:20px;left:20px;width:760px;height:600px;z-index:2147483647;background:white;overflow:auto';
-            if (kind === 'html') { root.setAttribute('sandbox', ''); root.referrerPolicy = 'no-referrer'; }
-            document.body.append(root);
-            globalThis.policyView = new ViewHost(root, kind, error => { throw error; });
+            host.style.cssText = 'position:fixed;top:20px;left:20px;width:760px;height:600px;z-index:2147483647;background:white;overflow:auto';
+            document.body.append(host);
             const html = {srcdoc: wrapped};
             const frame = {label: '<img src=x onerror=alert(1)>', content: wrapped,
                     error: {kind:'some', value:'<script>alert(1)</script>'}};
-            return await policyView.show(kind === 'html' ? html : kind === 'automaton' ? frame : {
-                initial: frame, steps: []});
+            const payload = {
+                kind,
+                data: kind === 'html' ? html : kind === 'automaton' ? frame : {initial: frame, steps: []},
+                token: 1,
+                isInitial: true,
+            };
+            const renderView = (active, onDone, onFail) => {
+                const el = kind === 'html'
+                    ? Preact.createElement(HtmlPreview, {
+                        payload: active, title: 'Policy check', retained: false,
+                        onReady: onDone, onError: (_t, e) => onFail(e),
+                    })
+                    : kind === 'sequence'
+                    ? Preact.createElement(SequenceView, {
+                        payload: active, title: 'Policy check', retained: false,
+                        onReady: onDone, onError: (_t, e) => onFail(e),
+                    })
+                    : Preact.createElement(AutomatonView, {
+                        stage: active, title: 'Policy check', retained: false,
+                        ready: Boolean(active), playing: false, playLeads: false,
+                        onPlayToggle: () => {}, onStep: () => {},
+                        onCommit: onDone, onError: (_t, e) => onFail(e),
+                    });
+                Preact.render(el, host);
+            };
+            globalThis.policyClear = () => renderView(null, () => {}, () => {});
+            globalThis.policyDispose = () => { Preact.render(null, host); host.remove(); };
+            return await new Promise((resolve, reject) => {
+                renderView(payload, () => resolve(true), reject);
+            });
         }''', {'kind': kind, 'wrapped': wrapped})
         assert await_result is True
-        selector = '#policy-preview' if kind == 'html' else '#policy-preview iframe' + ('[data-preview="current"]' if kind == 'automaton' else '')
+        selector = '#policy-preview iframe' + ('[data-preview="current"]' if kind == 'automaton' else '')
         frame = page.locator(selector)
         assert frame.get_attribute('sandbox') == ''
         inside = page.frame_locator(selector)
@@ -91,11 +119,12 @@ with serve_directory(Path(args.site).resolve()) as base, sync_playwright() as p:
         assert page.url == original
         assert requests == [], requests
         checks.append(kind+': top navigation and form submission are blocked')
-        page.evaluate('policyView.clear()')
-        assert page.locator('#policy-preview').is_hidden()
+        page.evaluate('policyClear()')
+        view_sel = '#policy-preview > iframe' if kind == 'html' else '#policy-preview > div'
+        assert page.locator(view_sel).is_hidden()
         if kind == 'html': assert frame.get_attribute('srcdoc') is None
         else: assert page.locator('#policy-preview iframe').count() == 0
-        page.evaluate('document.querySelector("#policy-preview").remove()')
+        page.evaluate('policyDispose()')
         checks.append(kind+': clearing removes the old preview and disposes its presenter')
     assert not errors, errors
     browser.close()

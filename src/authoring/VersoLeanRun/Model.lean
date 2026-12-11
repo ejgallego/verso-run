@@ -177,4 +177,20 @@ structure Experiment where
   height : Option Nat := none
   deriving ToJson, FromJson
 
+/-- Reader controls and invocation need only this description. Native AST metadata
+retains producer ownership and source locations for publication diagnostics. -/
+def Experiment.browserDescription (experiment : Experiment) : Json :=
+  let base : List (String × Json) := [
+    ("program", toJson experiment.program),
+    ("declaration", toJson experiment.declaration),
+    ("callable", toJson experiment.callable),
+    ("form", toJson experiment.form),
+    ("initialInput", toJson experiment.initialInput),
+    ("collapsed", toJson experiment.collapsed)]
+  let extra : List (String × Json) :=
+    (match experiment.label with | some l => [("label", toJson l)] | none => []) ++
+    (match experiment.parameter with | some p => [("parameter", toJson p)] | none => []) ++
+    (match experiment.height with | some h => [("height", toJson h)] | none => [])
+  Json.mkObj (base ++ extra)
+
 end VersoLeanRun
