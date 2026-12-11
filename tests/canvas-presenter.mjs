@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { validateCanvasView, formatPublishedResult } from "../web/contract.js";
-import { CanvasHost, drawCanvas } from "../web/canvas.js";
+import { formatPublishedResult } from "../web/contract.js";
+import { CanvasHost, drawCanvas, validateCanvasView } from "../web/canvas.js";
 import { workerHandler } from "../web/worker-core.js";
 
 const red = { r: 220, g: 40, b: 30, a: 255 };
@@ -92,9 +92,9 @@ const validView = {
   caption: "Test 4x3 canvas",
 };
 assert.equal(validateCanvasView(validView), validView);
-assert.equal(
-  formatPublishedResult({ input: { kind: "nat" }, presentation: { kind: "canvas" } }, validView),
-  validView
+assert.throws(
+  () => formatPublishedResult({ input: { kind: "nat" }, presentation: { kind: "canvas" } }, validView),
+  /view module/
 );
 
 for (const [label, bad] of [
