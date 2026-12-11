@@ -74,8 +74,201 @@ for (const loaded of [false, true]) {
   assert.equal(f.listeners.size, 0);
 }
 
-// 2. Verify createRunUi(Preact) constructs all shared declarative components cleanly.
+// 2. Minimal DOM harness for exercising real createRunUi(Preact) components
+// and lifecycle/race invariants in Node.
+function createFakeDom() {
+  const paints = [];
+  globalThis.requestAnimationFrame = cb => { paints.push(cb); return paints.length; };
+  globalThis.cancelAnimationFrame = () => {};
+
+  class FakeNode extends EventTarget {
+    constructor(nodeType) {
+      super();
+      this.nodeType = nodeType;
+      this.parentNode = null;
+      this.childNodes = [];
+    }
+    get firstChild() { return this.childNodes[0] ?? null; }
+    get nextSibling() {
+      if (!this.parentNode) return null;
+      const i = this.parentNode.childNodes.indexOf(this);
+      return i >= 0 ? (this.parentNode.childNodes[i + 1] ?? null) : null;
+    }
+    contains(other) {
+      for (let cur = other; cur; cur = cur.parentNode) if (cur === this) return true;
+      return false;
+    }
+    appendChild(child) { return this.insertBefore(child, null); }
+    insertBefore(child, ref) {
+      if (child.parentNode) child.parentNode.removeChild(child);
+      child.parentNode = this;
+      const idx = ref ? this.childNodes.indexOf(ref) : -1;
+      if (idx >= 0) this.childNodes.splice(idx, 0, child);
+      else this.childNodes.push(child);
+      return child;
+    }
+    removeChild(child) {
+      const idx = this.childNodes.indexOf(child);
+      if (idx >= 0) this.childNodes.splice(idx, 1);
+      child.parentNode = null;
+      return child;
+    }
+    replaceChildren(...nodes) {
+      while (this.childNodes.length) this.removeChild(this.childNodes[0]);
+      for (const n of nodes) this.appendChild(n);
+    }
+  }
+
+  class FakeText extends FakeNode {
+    constructor(data) { super(3); this._data = String(data ?? ""); }
+    get data() { return this._data; }
+    set data(v) { this._data = String(v ?? ""); }
+    get textContent() { return this._data; }
+    set textContent(v) { this._data = String(v ?? ""); }
+  }
+
+  class FakeElement extends FakeNode {
+    constructor(tag) {
+      super(1);
+      this.tagName = tag.toUpperCase();
+      this.localName = tag.toLowerCase();
+      this._attrs = new Map();
+      this.style = { setProperty: (k, v) => { this.style[k] = v; } };
+      this.hidden = false;
+      this.disabled = false;
+      this.inert = false;
+      this.value = "";
+      this.defaultValue = "";
+      this.width = 0;
+      this.height = 0;
+      this.onsubmit = null;
+      this.onclick = null;
+      this.oninput = null;
+      this.onchange = null;
+      this.onkeydown = null;
+      this.dataset = new Proxy({}, {
+        get: (_, key) => this._attrs.get("data-" + String(key).replace(/[A-Z]/g, m => "-" + m.toLowerCase())),
+        set: (_, key, val) => {
+          this._attrs.set("data-" + String(key).replace(/[A-Z]/g, m => "-" + m.toLowerCase()), String(val));
+          return true;
+        },
+        deleteProperty: (_, key) => {
+          this._attrs.delete("data-" + String(key).replace(/[A-Z]/g, m => "-" + m.toLowerCase()));
+          return true;
+        },
+      });
+    }
+    get className() { return this._attrs.get("class") ?? ""; }
+    set className(v) { this._attrs.set("class", String(v ?? "")); }
+    get id() { return this._attrs.get("id") ?? ""; }
+    set id(v) { this._attrs.set("id", String(v ?? "")); }
+    get textContent() { return this.childNodes.map(c => c.textContent).join(""); }
+    set textContent(v) {
+      this.replaceChildren();
+      if (v !== "" && v != null) this.appendChild(new FakeText(v));
+    }
+    setAttribute(k, v) {
+      this._attrs.set(k, String(v));
+      if (k === "value") this.value = String(v);
+      if (k === "hidden") this.hidden = true;
+      if (k === "disabled") this.disabled = true;
+    }
+    getAttribute(k) { return this._attrs.has(k) ? this._attrs.get(k) : null; }
+    hasAttribute(k) { return this._attrs.has(k); }
+    removeAttribute(k) {
+      this._attrs.delete(k);
+      if (k === "hidden") this.hidden = false;
+      if (k === "disabled") this.disabled = false;
+    }
+    toggleAttribute(k, force) {
+      if (force) this.setAttribute(k, "");
+      else this.removeAttribute(k);
+    }
+    focus() { doc.activeElement = this; }
+    matches(sel) {
+      if (sel.startsWith(".")) return this.className.split(/\s+/).includes(sel.slice(1));
+      if (sel.startsWith("[type=")) {
+        const wanted = sel.slice(6, -1).replace(/^["']|["']$/g, "");
+        return (this.getAttribute("type") ?? this.type) === wanted;
+      }
+      return this.localName === sel.toLowerCase();
+    }
+    closest(sel) {
+      for (let cur = this; cur; cur = cur.parentNode) {
+        if (cur.nodeType === 1 && cur.matches(sel)) return cur;
+      }
+      return null;
+    }
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = node => {
+        for (const child of node.childNodes) {
+          if (child.nodeType === 1) {
+            if (child.matches(sel)) out.push(child);
+            walk(child);
+          }
+        }
+      };
+      walk(this);
+      return out;
+    }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; }
+    dispatchEvent(event) {
+      let ok = super.dispatchEvent(event);
+      if (event.bubbles && this.parentNode) ok = this.parentNode.dispatchEvent(event) && ok;
+      return ok;
+    }
+  }
+
+  const doc = Object.assign(new EventTarget(), {
+    hidden: false,
+    activeElement: null,
+    createElement(tag) {
+      const el = new FakeElement(tag);
+      el.ownerDocument = doc;
+      if (tag === "canvas") {
+        el.getContext = kind => {
+          if (kind === "2d") {
+            return {
+              save() {}, restore() {}, clearRect() {}, putImageData() {},
+              fillRect() {}, strokeRect() {}, beginPath() {}, arc() {},
+              moveTo() {}, lineTo() {}, closePath() {}, fill() {}, stroke() {}, fillText() {},
+            };
+          }
+          return null;
+        };
+      }
+      return el;
+    },
+    createElementNS(_ns, tag) { return doc.createElement(tag); },
+    createTextNode(text) { return new FakeText(text); },
+  });
+  globalThis.document = doc;
+  const flushPaints = () => {
+    while (paints.length) {
+      const batch = paints.splice(0);
+      for (const cb of batch) cb();
+    }
+  };
+  return { doc, flushPaints };
+}
+
+const flush = async (ticks = 4) => {
+  for (let i = 0; i < ticks; ++i) await Promise.resolve();
+};
+
+const deferred = () => {
+  let resolve, reject;
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+};
+
 const ui = createRunUi(Preact);
+const {
+  ErrorBoundary, HtmlPreview, SequenceView, AutomatonView,
+  CanvasView, Scene3DView, CustomResultView, RunConsole,
+} = ui;
+
 for (const name of [
   "ErrorBoundary", "HtmlPreview", "SequenceView", "AutomatonView",
   "CanvasView", "Scene3DView", "CustomResultView", "RunConsole",
@@ -83,4 +276,441 @@ for (const name of [
   assert.equal(typeof ui[name], "function", `missing component ${name}`);
 }
 
-console.log("loaded/hidden paint races, abort cleanup, and createRunUi(Preact) factory verified");
+// 3. P0-1: Second-run presentation errors on CustomResultView report the second run's token.
+{
+  const { doc } = createFakeDom();
+  const mount = doc.createElement("div");
+  const errors = [];
+  const readies = [];
+  let showCalls = 0;
+  const fakeRendererUrl = `data:text/javascript,${encodeURIComponent(`
+    let n = 0;
+    export function mount(slot) {
+      return {
+        show(v) { if (++n === 2) throw new Error("boom on second run"); slot.textContent = String(v); },
+        clear() { slot.textContent = ""; },
+      };
+    }
+  `)}`;
+  const renderCustom = payload => Preact.render(Preact.createElement(CustomResultView, {
+    payload,
+    paused: false,
+    onReady: (token, val) => readies.push([token, val]),
+    onError: (token, err) => errors.push([token, err.message]),
+    onStoppableChange: () => {},
+  }), mount);
+
+  renderCustom({ kind: "custom", data: "first", meta: { rendererUrl: fakeRendererUrl }, token: 1 });
+  await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(readies, [[1, "first"]]);
+  assert.deepEqual(errors, []);
+
+  renderCustom({ kind: "custom", data: "second", meta: { rendererUrl: fakeRendererUrl }, token: 2 });
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(errors.length, 1, "second-run error must not be dropped");
+  assert.equal(errors[0][0], 2, "second-run error must carry token 2");
+  assert.match(errors[0][1], /boom on second run/);
+  Preact.render(null, mount);
+}
+
+// 4. P0-2 & P1-5: React custom presenter (createComponent(React)) renders with
+// { value, signal, paused }, commits DOM before onReady, catches render throws in
+// ErrorBoundary, does NOT abort signal after import, and aborts signal on unmount.
+{
+  const { doc } = createFakeDom();
+  const mount = doc.createElement("div");
+  const seenProps = [];
+  const readyDom = [];
+  const errors = [];
+  const reactMod = {
+    createComponent(R) {
+      return function DemoView({ value, signal, paused }) {
+        seenProps.push({ value, signal, paused });
+        if (value === "crash") throw new Error("component exploded");
+        return R.createElement("span", { className: "custom-react-view" }, `${value}:${paused}`);
+      };
+    },
+  };
+  const renderCustom = (payload, paused = false) => Preact.render(Preact.createElement(CustomResultView, {
+    payload,
+    paused,
+    importModule: async () => reactMod,
+    onReady: (token, value) => readyDom.push([token, value, mount.querySelector(".custom-react-view")?.textContent]),
+    onError: (token, err) => errors.push([token, err.message]),
+    onStoppableChange: () => {},
+  }), mount);
+
+  renderCustom({ kind: "custom", data: "ok", meta: { rendererUrl: "fake://react" }, token: 1 }, false);
+  await flush(6);
+  assert.deepEqual(readyDom, [[1, "ok", "ok:false"]], "DOM must be committed before onReady");
+  const sig1 = seenProps[0].signal;
+  assert.equal(sig1.aborted, false);
+
+  // Toggling paused passes updated paused prop without aborting signal.
+  renderCustom({ kind: "custom", data: "ok", meta: { rendererUrl: "fake://react" }, token: 1 }, true);
+  await flush(4);
+  assert.equal(seenProps.at(-1).paused, true);
+  assert.equal(sig1.aborted, false);
+
+  // Replacement aborts old signal; render throw hits ErrorBoundary and never fires onReady.
+  renderCustom({ kind: "custom", data: "crash", meta: { rendererUrl: "fake://react" }, token: 2 }, false);
+  await flush(6);
+  assert.equal(sig1.aborted, true, "replacement must abort prior React presenter signal");
+  assert.equal(readyDom.length, 1, "crashing React presenter must not emit onReady");
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0][0], 2);
+  assert.match(errors[0][1], /component exploded/);
+
+  // Unmount aborts current signal.
+  const sig2 = seenProps.at(-1).signal;
+  Preact.render(null, mount);
+  assert.equal(sig2.aborted, true);
+}
+
+// 5. P1-6: CustomResultView visibility changes during import (visible -> hidden
+// stashes instead of showing; hidden -> visible shows immediately on settle).
+{
+  const { doc } = createFakeDom();
+  const mount = doc.createElement("div");
+  const calls = [];
+  const stoppableUpdates = [];
+  const pausedStashes = [];
+  const readies = [];
+  const impUrl = `data:text/javascript,${encodeURIComponent(`
+    export function mount(slot) {
+      return {
+        show(v) { globalThis.__visCalls.push(["show", v]); slot.textContent = String(v); },
+        clear() { globalThis.__visCalls.push(["clear"]); slot.textContent = ""; },
+        pause() { globalThis.__visCalls.push(["pause"]); },
+        resume() { globalThis.__visCalls.push(["resume"]); },
+      };
+    }
+  `)}`;
+  globalThis.__visCalls = calls;
+
+  const gate = deferred();
+  const renderCustom = (payload, paused) => Preact.render(Preact.createElement(CustomResultView, {
+    payload,
+    paused,
+    importModule: () => gate.promise,
+    onReady: (t, v) => readies.push([t, v]),
+    onError: (t, e) => { throw e; },
+    onStoppableChange: s => stoppableUpdates.push(s),
+    onPausedStash: t => pausedStashes.push(t),
+  }), mount);
+
+  // Start import while visible, hide BEFORE import resolves -> must stash, not show.
+  renderCustom({ kind: "custom", data: "held", meta: { rendererUrl: impUrl }, token: 1 }, false);
+  renderCustom({ kind: "custom", data: "held", meta: { rendererUrl: impUrl }, token: 1 }, true);
+  gate.resolve(await import(impUrl));
+  await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(calls, [], "show() must not run when tab hid mid-import");
+  assert.deepEqual(pausedStashes, [1]);
+
+  // Now resume -> must present stashed result and update stoppable=true (since pause() exists).
+  renderCustom({ kind: "custom", data: "held", meta: { rendererUrl: impUrl }, token: 1 }, false);
+  await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(calls, [["show", "held"]]);
+  assert.deepEqual(readies, [[1, "held"]]);
+  assert.equal(stoppableUpdates.at(-1), true, "resume must update stoppable");
+
+  Preact.render(null, mount);
+  delete globalThis.__visCalls;
+}
+
+// 6. P2: SequenceView rejects invalid payload in layout effect without emitting onReady first.
+{
+  const { doc } = createFakeDom();
+  const mount = doc.createElement("div");
+  const events = [];
+  Preact.render(Preact.createElement(SequenceView, {
+    payload: { kind: "sequence", data: { steps: "not-an-array" }, token: 1 },
+    title: "Seq",
+    retained: false,
+    onReady: t => events.push(["ready", t]),
+    onError: (t, e) => events.push(["error", t, e.message]),
+  }), mount);
+  await flush(4);
+  assert.equal(events.length, 1);
+  assert.equal(events[0][0], "error");
+  Preact.render(null, mount);
+}
+
+// 7. P2: CanvasView sets role="img" and zeros backing store on clear and unmount.
+{
+  const { doc } = createFakeDom();
+  const mount = doc.createElement("div");
+  const validCanvas = {
+    width: 8, height: 6,
+    pixels: { kind: "none" },
+    commands: [{ kind: "clear", value: { r: 10, g: 20, b: 30, a: 255 } }],
+    caption: "Mini",
+  };
+  let readyToken = 0;
+  Preact.render(Preact.createElement(CanvasView, {
+    payload: { kind: "canvas", data: validCanvas, token: 1 },
+    onReady: t => { readyToken = t; },
+    onError: (_, e) => { throw e; },
+  }), mount);
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(readyToken, 1);
+  const canvas = mount.querySelector("canvas");
+  assert.equal(canvas.getAttribute("role"), "img");
+  assert.equal(canvas.width, 8);
+  assert.equal(canvas.height, 6);
+
+  Preact.render(Preact.createElement(CanvasView, {
+    payload: null,
+    onReady: () => {},
+    onError: () => {},
+  }), mount);
+  await flush(4);
+  assert.equal(canvas.width, 0);
+  assert.equal(canvas.height, 0);
+  Preact.render(null, mount);
+}
+
+// Helper for full RunConsole tests with a controllable fake worker backend.
+function makeConsoleHarness(description, { context = "site" } = {}) {
+  const { doc, flushPaints } = createFakeDom();
+  const hostEl = doc.createElement("div");
+  hostEl.className = "lean-run";
+  const mount = doc.createElement("div");
+  hostEl.appendChild(mount);
+
+  const workers = [];
+  const createBackend = () => ({
+    acquireCall: async () => ({ program: description.program, callable: description.callable }),
+    createWorker() {
+      const messages = [];
+      let terminated = false;
+      const w = {
+        onmessage: null,
+        onerror: null,
+        messages,
+        get terminated() { return terminated; },
+        postMessage(msg) {
+          messages.push(msg);
+          if (msg.operation === "open") {
+            queueMicrotask(() => w.emit({ requestId: msg.requestId, state: "opened" }));
+          }
+        },
+        terminate() { terminated = true; },
+        emit(data) { if (!terminated) w.onmessage?.({ data }); },
+      };
+      workers.push(w);
+      return w;
+    },
+  });
+
+  const resultEvents = [];
+  hostEl.addEventListener("lean-run-result", e => {
+    resultEvents.push({
+      detail: e.detail,
+      datasetState: hostEl.dataset.state,
+      outputText: hostEl.querySelector(".lean-run-output")?.textContent ?? "",
+    });
+  });
+
+  const controllerRef = { current: null };
+  let backend = createBackend();
+  const render = (overrides = {}) => {
+    if ("backend" in overrides) backend = overrides.backend;
+    Preact.render(Preact.createElement(RunConsole, {
+      description,
+      backend,
+      context,
+      hostElement: hostEl,
+      instanceId: "test-1",
+      controllerRef,
+      ...overrides,
+    }), mount);
+  };
+  render();
+
+  const submit = () => {
+    const form = hostEl.querySelector("form");
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  };
+
+  return { doc, flushPaints, hostEl, mount, workers, resultEvents, controllerRef, createBackend, render, submit };
+}
+
+// 8. P1-7 & P1-8: Terminal lean-run-result fires AFTER DOM/data-state commit, and
+// rapid back-to-back submits before commit cannot attribute answer to wrong input.
+{
+  const desc = {
+    program: "p", declaration: "Demo.echo", callable: "echo",
+    form: { input: { kind: "string", multiline: false }, presentation: { kind: "text" } },
+    initialInput: "A", collapsed: false,
+  };
+  const h = makeConsoleHarness(desc);
+  await flush(4);
+  const input = h.hostEl.querySelector("input");
+  input.value = "A";
+  h.submit();
+  // Rapid second submit before Preact commits loading state:
+  input.value = "B";
+  h.submit();
+  await flush(6);
+  const runMsgs = h.workers[0].messages.filter(m => m.operation === "invoke");
+  assert.equal(runMsgs.length, 1, "back-to-back submit must not invoke twice");
+  assert.equal(runMsgs[0].input, "A");
+
+  h.workers[0].emit({ requestId: runMsgs[0].requestId, state: "success", result: "out:A" });
+  await flush(6);
+  const okEvent = h.resultEvents.find(e => e.detail.state === "success");
+  assert.ok(okEvent, "success lean-run-result must fire");
+  assert.equal(okEvent.datasetState, "success", "data-state must already be committed");
+  assert.equal(okEvent.outputText, "out:A", "output DOM must already be committed");
+  Preact.render(null, h.mount);
+}
+
+// 9. P1-9: Cast backend rebind without disabledReason clears old HTML view while keeping draft.
+{
+  const desc = {
+    program: "p", declaration: "Demo.card", callable: "card",
+    form: { input: { kind: "string", multiline: false }, presentation: { kind: "html" } },
+    initialInput: "Ada", collapsed: false,
+  };
+  const h = makeConsoleHarness(desc, { context: "infoview" });
+  await flush(4);
+  const input = h.hostEl.querySelector("input");
+  input.value = "CustomDraft";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  h.submit();
+  await flush(6);
+  const runMsg = h.workers[0].messages.find(m => m.operation === "invoke");
+  h.workers[0].emit({ requestId: runMsg.requestId, state: "success", result: { srcdoc: "<p>Hi</p>" } });
+  await flush(6);
+  const frame = h.hostEl.querySelector("iframe");
+  assert.equal(frame.getAttribute("srcdoc"), "<p>Hi</p>");
+  frame.dispatchEvent(new Event("load"));
+  h.flushPaints();
+  h.flushPaints();
+  await flush(6);
+  assert.equal(h.hostEl.dataset.state, "success");
+
+  // Rebind backend directly without toggling disabledReason:
+  h.render({ backend: h.createBackend() });
+  await flush(6);
+  assert.equal(h.hostEl.dataset.state, "idle");
+  assert.equal(frame.getAttribute("srcdoc"), null, "backend rebind must clear prior srcdoc");
+  assert.equal(h.hostEl.querySelector("input").value, "CustomDraft", "draft must survive backend rebind");
+  Preact.render(null, h.mount);
+}
+
+// 10. P0-3, P1-4, & P1-10: Automaton Restart cancels retired advance iframe, preserves
+// backpressure across Restart, and visibilitychange pauses playback in Cast context.
+{
+  const desc = {
+    program: "p", declaration: "Demo.life", callable: "life",
+    form: { input: { kind: "string", multiline: true }, presentation: { kind: "automaton" } },
+    initialInput: "##", collapsed: false,
+  };
+  const h = makeConsoleHarness(desc, { context: "infoview" });
+  await flush(4);
+
+  // Initial Run -> commit gen 0.
+  h.submit();
+  await flush(6);
+  const run1 = h.workers[0].messages.find(m => m.operation === "invoke");
+  h.workers[0].emit({
+    requestId: run1.requestId, state: "success",
+    result: { label: "Gen 0", content: "<p>0</p>", error: { kind: "none" } },
+  });
+  await flush(6);
+  const nextIframe = () => h.hostEl.querySelectorAll("iframe").find(f => f.getAttribute("data-preview") === "next");
+  nextIframe().dispatchEvent(new Event("load"));
+  h.flushPaints();
+  h.flushPaints();
+  await flush(6);
+  assert.equal(h.hostEl.dataset.state, "success");
+
+  // Click Step -> worker returns Gen 1, hold the iframe load (do NOT dispatch load yet!).
+  h.hostEl.querySelector(".lean-run-step").dispatchEvent(new Event("click", { bubbles: true }));
+  await flush(6);
+  const adv1 = h.workers[0].messages.find(m => m.operation === "advance");
+  assert.ok(adv1);
+  const heldFrame = nextIframe();
+  h.workers[0].emit({
+    requestId: adv1.requestId, state: "success",
+    result: { label: "Gen 1", content: "<p>1</p>", error: { kind: "none" } },
+  });
+  await flush(6);
+  assert.equal(heldFrame.getAttribute("srcdoc"), "<p>1</p>");
+
+  // P0-3: Restart while Gen 1 iframe is STILL loading, then release the old iframe load.
+  // Replacement run is acquiring/running worker #2; old iframe MUST NOT flip data-state to success!
+  h.submit();
+  await flush(6);
+  assert.equal(h.workers.length, 2);
+  const stateBeforeOldLoad = h.hostEl.dataset.state;
+  assert.notEqual(stateBeforeOldLoad, "success");
+  heldFrame.dispatchEvent(new Event("load"));
+  h.flushPaints();
+  h.flushPaints();
+  await flush(6);
+  assert.equal(h.hostEl.dataset.state, stateBeforeOldLoad, "retired advance frame must not publish success for replacement run");
+
+  // Complete replacement run (worker #2), start Play, then Restart while playing to test P1-4 backpressure.
+  const run2 = h.workers[1].messages.find(m => m.operation === "invoke");
+  h.workers[1].emit({
+    requestId: run2.requestId, state: "success",
+    result: { label: "Restart Gen 0", content: "<p>R0</p>", error: { kind: "none" } },
+  });
+  await flush(6);
+  nextIframe().dispatchEvent(new Event("load"));
+  h.flushPaints();
+  h.flushPaints();
+  await flush(6);
+  assert.equal(h.hostEl.dataset.state, "success");
+
+  // Start Play -> worker #2 gets 1st advance, hold it, then Restart while playing.
+  h.hostEl.querySelector(".lean-run-play").dispatchEvent(new Event("click", { bubbles: true }));
+  await flush(6);
+  assert.equal(h.hostEl.querySelector(".lean-run-play").textContent, "Pause");
+
+  // P1-10: visibilitychange in Cast context pauses playing automaton!
+  h.doc.hidden = true;
+  h.doc.dispatchEvent(new Event("visibilitychange"));
+  await flush(4);
+  assert.equal(h.hostEl.querySelector(".lean-run-play").textContent, "Play", "visibilitychange must pause Cast automaton");
+  h.doc.hidden = false;
+  h.doc.dispatchEvent(new Event("visibilitychange"));
+  await flush(4);
+
+  // Resume Play, then Restart while playing and verify backpressure on worker #3 (P1-4).
+  h.hostEl.querySelector(".lean-run-play").dispatchEvent(new Event("click", { bubbles: true }));
+  await flush(4);
+  h.submit(); // Restart while playing -> spawns worker #3
+  await flush(6);
+  assert.equal(h.workers.length, 3);
+  const run3 = h.workers[2].messages.find(m => m.operation === "invoke");
+  h.workers[2].emit({
+    requestId: run3.requestId, state: "success",
+    result: { label: "R3 Gen 0", content: "<p>R3-0</p>", error: { kind: "none" } },
+  });
+  await flush(6);
+  nextIframe().dispatchEvent(new Event("load"));
+  h.flushPaints();
+  h.flushPaints();
+  await flush(8);
+  // Playing resumed -> exactly ONE advance requested on worker #3.
+  const w3Advs1 = h.workers[2].messages.filter(m => m.operation === "advance");
+  assert.equal(w3Advs1.length, 1);
+  // Reply to advance #1 and HOLD its iframe load -> AutomatonPlayer must NOT request advance #2!
+  h.workers[2].emit({
+    requestId: w3Advs1[0].requestId, state: "success",
+    result: { label: "R3 Gen 1", content: "<p>R3-1</p>", error: { kind: "none" } },
+  });
+  await new Promise(r => setTimeout(r, 80));
+  assert.equal(
+    h.workers[2].messages.filter(m => m.operation === "advance").length,
+    1,
+    "backpressure must hold advance #2 until advance #1 frame commits",
+  );
+  Preact.render(null, h.mount);
+}
+
+console.log("loaded/hidden paint races, abort cleanup, and all createRunUi(Preact) lifecycle invariants verified");

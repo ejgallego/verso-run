@@ -287,6 +287,7 @@ highlighted source without interactive controls.
 | Slides | `ad0402e4d76c6efc8a397a3782ac4f652739264e` |
 | Cast | `b2a5dc236677da0d785a6a561cec4dd0ffe38cbe` (optional infoview preview) |
 | Runtime | `bb3aaf703204ce62b8120897e07d6e92514a05b1b496109365c3aa713d960084` |
+| Preact (`preact/compat`) | `10.26.4` (tarball SHA256 `3ee2f67884ecaad0652a3bb75d1b6734518dc276f0af653e9fb2d24bfc441c27`, reproduced by `node scripts/vendor-preact.mjs --check`) |
 
 Lake acquires and verifies VIR's matching runtime; authors do not need a separate
 SDK installation or Wasm build. The runtime uses compatibility version 7,
@@ -327,9 +328,11 @@ On the browser side, `web/ui.js` defines a single declarative React component
 tree (`createRunUi(React)`) shared between published sites (mounted via
 `web/renderer.js` and vendored `preact/compat` in `web/vendor/preact.js`) and
 the Cast infoview (rendered directly on VS Code's React in `web/cast/widget.js`).
-`web/presenter.js` owns the sandboxed iframe load/paint wait, while
-`web/canvas.js` and `web/scene3d.js` are dynamically imported on demand for
-2D/WebGL2 rendering, orbit controls, and WebGL2 context/resource disposal. On Run,
+`web/presenter.js` owns the sandboxed iframe load/paint wait; validator-only
+`web/canvas-contract.js` and `web/scene3d-contract.js` check 2D/3D payloads in
+the worker on demand, while `web/canvas.js` and `web/scene3d.js` are dynamically
+imported on the main thread for 2D/WebGL2 rendering, orbit controls, and WebGL2
+context/resource disposal. On Run,
 the view components retain a shown view on screen, inert and `aria-busy`, until
 the next result replaces it or the run ends without a result; `AutomatonView`
 stages the new first frame behind the old board. Because built-in views need
@@ -458,7 +461,16 @@ boundary is deliberate, rather than a claim of end-to-end zero-copy transport.
 The core worker retains compiler-contract checking, errors and real termination
 on Stop. A normalizer import or asynchronous normalization has a loading deadline.
 
-The renderer module exports synchronous `mount(slot, { signal })`. The slot is a
+The renderer module exports either imperative `mount(slot, { signal })` or a
+React component factory `createComponent(React)`.
+
+When exporting `createComponent(React)`, the factory receives the active React
+runtime (full `preact/compat` on published sites) and returns a component
+`({ value, signal, paused }) => Element`. The component is memoized per module,
+wrapped in an `ErrorBoundary`, and given a per-result `AbortSignal` that aborts
+on replacement, Stop, or unmount; `paused` tracks tab visibility.
+
+When exporting synchronous `mount(slot, { signal })`, the slot is a
 persistent `.lean-run-result` element inside the owning `.lean-run` placement.
 Mount returns two required hooks and up to three optional hooks:
 

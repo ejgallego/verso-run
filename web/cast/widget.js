@@ -68,7 +68,7 @@ export function RunPlacement({ page, matchesSelection, description }) {
     setAborted(isAborted);
     if (!signal || isAborted) return;
     const onAbort = () => {
-      controllerRef.current?.stop("disabled");
+      controllerRef.current?.stop("idle");
       setAborted(true);
     };
     signal.addEventListener("abort", onAbort, { once: true });

@@ -65,12 +65,6 @@ addEventListener("pagehide", event => {
   if (!event.persisted) owners.clear();
 });
 
-document.addEventListener("visibilitychange", () => {
-  for (const owner of owners.values()) {
-    if (document.hidden) owner.pause(); else owner.resume();
-  }
-});
-
 export function enhance(element, backend = siteBackend) {
   // Reveal can clone the marker without cloning a placement's ownership.
   const existing = owners.get(element);
@@ -82,21 +76,26 @@ export function enhance(element, backend = siteBackend) {
   if (existing) return existing;
 
   const lifetime = new AbortController();
-  const binding = { signal: lifetime.signal };
   const description = JSON.parse(element.dataset.experiment);
-  const savedDraft = draftValues.get(element);
-  if (savedDraft !== undefined) {
-    draftValues.delete(element);
-    description.initialInput = savedDraft;
-  }
   const id = `lean-run-${++instance}`;
   initialized.add(element);
 
-  // Mount the shared declarative <RunConsole> into a clean mount container,
-  // replacing the server-rendered fallback console while preserving .lean-run-source.
+  // Preserve any text typed into the server-rendered fallback control before
+  // enhancement (e.g. slow module load or lazily enhanced Slides) and restore
+  // keyboard focus if that control was active. Never mutate description.initialInput
+  // so custom normalizers keep the author's original metadata.
   const existingMount = element.querySelector(".lean-run-mount");
-  const serverConsole = element.querySelector(".lean-run-console");
-  const fallbackHtml = serverConsole ? serverConsole.outerHTML : "";
+  const serverConsole = existingMount ? null : element.querySelector(".lean-run-console");
+  const priorControl = (serverConsole ?? existingMount)?.querySelector("input, textarea, select") ?? null;
+  const wasFocused = Boolean(priorControl && typeof document !== "undefined" && document.activeElement === priorControl);
+  let initialDraft = null;
+  if (draftValues.has(element)) {
+    initialDraft = draftValues.get(element);
+    draftValues.delete(element);
+  } else if (priorControl) {
+    initialDraft = priorControl.value;
+  }
+
   const mount = document.createElement("div");
   mount.className = "lean-run-mount";
   if (existingMount) existingMount.replaceWith(mount);
@@ -110,50 +109,56 @@ export function enhance(element, backend = siteBackend) {
     context: "site",
     hostElement: element,
     instanceId: id,
+    initialDraft,
     controllerRef,
   }), mount);
+
+  if (wasFocused) {
+    const nextControl = mount.querySelector("input, textarea, select");
+    nextControl?.focus({ preventScroll: true });
+  }
 
   const owner = {
     signal: lifetime.signal,
     prepare: () => { if (!lifetime.signal.aborted) controllerRef.current?.prepare(); },
     inView: shown => { if (!lifetime.signal.aborted) controllerRef.current?.inView(shown); },
+    setActive: shown => { if (!lifetime.signal.aborted) controllerRef.current?.setActive(shown); },
     stop: state => { if (!lifetime.signal.aborted) controllerRef.current?.stop(state); },
     pause: () => { if (!lifetime.signal.aborted) controllerRef.current?.pause(); },
     resume: () => { if (!lifetime.signal.aborted) controllerRef.current?.resume(); },
     dispose: () => {
       if (lifetime.signal.aborted) return;
       lifetime.abort();
-      viewport?.unobserve(element);
-      const liveControl = mount.querySelector("input, textarea, select");
-      const draft = liveControl ? liveControl.value : null;
-      if (draft !== null) draftValues.set(element, draft);
-      React.render(null, mount);
-      if (fallbackHtml) {
-        const temp = document.createElement("div");
-        temp.innerHTML = fallbackHtml;
-        if (temp.firstElementChild) {
+      try {
+        viewport?.unobserve(element);
+        const liveControl = mount.querySelector("input, textarea, select");
+        const draft = liveControl ? liveControl.value : null;
+        if (draft !== null) draftValues.set(element, draft);
+        React.render(null, mount);
+        // Reattach the original fallback node directly without innerHTML reparsing
+        // so Trusted Types policies are respected.
+        if (serverConsole) {
           if (draft !== null) {
-            const restored = temp.firstElementChild.querySelector("input, textarea, select");
+            const restored = serverConsole.querySelector("input, textarea, select");
             if (restored) restored.value = draft;
           }
-          mount.replaceWith(temp.firstElementChild);
+          mount.replaceWith(serverConsole);
         } else {
           mount.remove();
         }
-      } else {
-        mount.remove();
+      } finally {
+        delete element.dataset.enhanced;
+        delete element.dataset.instance;
+        delete element.dataset.state;
+        element.removeAttribute("data-stale");
+        owners.delete(element);
       }
-      delete element.dataset.enhanced;
-      delete element.dataset.state;
-      element.removeAttribute("data-stale");
-      owners.delete(element);
     },
   };
-
+  const binding = { signal: lifetime.signal };
   element.addEventListener("lean-run-stop", () => owner.stop(), binding);
   element.addEventListener("lean-run-dispose", () => owner.dispose(), binding);
-  // Slides report their own visibility.
-  if (!element.classList.contains("lean-run-slides")) watchViewport(element);
   owners.set(element, owner);
+  if (!element.classList.contains("lean-run-slides")) watchViewport(element);
   return owner;
 }
