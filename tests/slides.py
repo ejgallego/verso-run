@@ -65,11 +65,27 @@ with serve_directory(served) as base:
         def form(name):
             return page.locator('.lean-run[data-experiment*="'+name+'"]').first
 
+        def settle():
+            # Wait until the scroll view has stopped moving for five frames.
+            page.evaluate("""() => new Promise(done => {
+                const viewport = document.querySelector('.reveal-viewport');
+                let last = viewport.scrollTop, still = 0;
+                const tick = () => {
+                    const top = viewport.scrollTop;
+                    still = top === last ? still + 1 : 0; last = top;
+                    if (still >= 5) done(); else requestAnimationFrame(tick);
+                };
+                requestAnimationFrame(tick);
+            })""")
+
         def slide(index):
             page.evaluate('(n) => Reveal.slide(n, 0)', index)
             if page.evaluate('Reveal.isScrollView()'):
+                # A wheel scroll or snap still in flight can carry the view past
+                # the requested slide, which stops its consoles; retry until the
+                # view comes to rest on it.
                 for _ in range(6):
-                    page.wait_for_timeout(100)
+                    settle()
                     current = page.evaluate('Reveal.getIndices().h')
                     if current == index: break
                     page.evaluate('Reveal.next()' if current < index else 'Reveal.prev()')
