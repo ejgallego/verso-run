@@ -681,6 +681,7 @@ export function createRunUi(React) {
     const startInput = initialDraft ?? description.initialInput ?? "";
     const [inputValue, setInputValue] = useState(startInput);
     const [state, setState] = useState("idle");
+    const [commitSeq, setCommitSeq] = useState(0);
     const [outputText, setOutputText] = useState("");
     const [inputError, setInputError] = useState("");
     const [progress, setProgress] = useState(null);
@@ -717,7 +718,8 @@ export function createRunUi(React) {
     const disabledRef = useRef(Boolean(disabledReason));
     const activeRef = useRef(true);
     const pausedRef = useRef(paused);
-    const pendingEmitsRef = useRef([]);
+    const transitionSeqRef = useRef(0);
+    const pendingEmitRef = useRef(null);
 
     stateRef.current = state;
     readyRef.current = ready;
@@ -746,7 +748,7 @@ export function createRunUi(React) {
     };
 
     const queueEmit = (nextState, result = null) => {
-      pendingEmitsRef.current.push({ state: nextState, result });
+      pendingEmitRef.current = { state: nextState, result, seq: transitionSeqRef.current };
     };
 
     const settleCommit = (ok, expectedToken = null) => {
@@ -759,6 +761,8 @@ export function createRunUi(React) {
 
     const transition = (nextState, text = "") => {
       captureFocus();
+      const seq = ++transitionSeqRef.current;
+      pendingEmitRef.current = null;
       stateRef.current = nextState;
       const el = outerElement();
       // Non-terminal/clearing states update data-state immediately so synchronous
@@ -769,6 +773,7 @@ export function createRunUi(React) {
         el.dataset.state = nextState;
       }
       setState(nextState);
+      setCommitSeq(seq);
       if (nextState !== "loading") setProgress(null);
       if (nextState === "invalid input") {
         setInputError(text);
@@ -800,6 +805,8 @@ export function createRunUi(React) {
 
     const resetTransientState = () => {
       tokenRef.current++;
+      transitionSeqRef.current++;
+      pendingEmitRef.current = null;
       clearTimeout(viewTimerRef.current);
       settleCommit(false);
       rerunRef.current = false;
@@ -1041,10 +1048,19 @@ export function createRunUi(React) {
           : [runRef.current, stopRef.current, playRef.current, stepRef.current];
         order.find(control => control && !control.disabled)?.focus({ preventScroll: true });
       }
-      if (pendingEmitsRef.current.length > 0 && el) {
-        const batch = pendingEmitsRef.current.splice(0);
-        for (const detail of batch) {
-          el.dispatchEvent(new CustomEvent("lean-run-result", { bubbles: true, detail }));
+      if (disabledReason) {
+        pendingEmitRef.current = null;
+      } else {
+        const pending = pendingEmitRef.current;
+        if (pending && el &&
+            pending.seq === commitSeq &&
+            effectiveState === stateRef.current &&
+            pending.state === effectiveState) {
+          pendingEmitRef.current = null;
+          el.dispatchEvent(new CustomEvent("lean-run-result", {
+            bubbles: true,
+            detail: { state: pending.state, result: pending.result },
+          }));
         }
       }
     });

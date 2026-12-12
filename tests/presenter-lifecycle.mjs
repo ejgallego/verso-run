@@ -508,6 +508,7 @@ function makeConsoleHarness(description, { context = "site" } = {}) {
     resultEvents.push({
       detail: e.detail,
       datasetState: hostEl.dataset.state,
+      statusText: hostEl.querySelector(".lean-run-status")?.firstChild?.data ?? "",
       outputText: hostEl.querySelector(".lean-run-output")?.textContent ?? "",
     });
   });
@@ -710,6 +711,50 @@ function makeConsoleHarness(description, { context = "site" } = {}) {
     1,
     "backpressure must hold advance #2 until advance #1 frame commits",
   );
+  Preact.render(null, h.mount);
+}
+
+// 11. VERSORUN-PR44-EVENT-20261212-001: SequenceView child layout effect must not
+// flush lean-run-result success during the parent's "loading view" commit, and
+// Stop / superseded results must not emit stale or duplicate events.
+{
+  const desc = {
+    program: "p", declaration: "Demo.seq", callable: "seq",
+    form: { input: { kind: "string", multiline: false }, presentation: { kind: "sequence" } },
+    initialInput: "1", collapsed: false,
+  };
+  const h = makeConsoleHarness(desc);
+  await flush(4);
+  h.submit();
+  await flush(6);
+  const run1 = h.workers[0].messages.find(m => m.operation === "invoke");
+  const seqResult = {
+    initial: { label: "a", content: "<p>First</p>", error: { kind: "none" } },
+    steps: [],
+  };
+  h.workers[0].emit({ requestId: run1.requestId, state: "success", result: seqResult });
+  await flush(8);
+  const successes = h.resultEvents.filter(e => e.detail.state === "success");
+  assert.equal(successes.length, 1, "must emit exactly one sequence success event");
+  assert.equal(successes[0].datasetState, "success", "data-state must be success at dispatch");
+  assert.equal(successes[0].statusText, "Trace ready", "status text must be committed at dispatch");
+
+  // Stop superseding a fresh sequence result before commit must drop stale success.
+  h.resultEvents.length = 0;
+  h.submit();
+  await flush(6);
+  const run2 = h.workers[0].messages.filter(m => m.operation === "invoke")[1];
+  h.workers[0].emit({ requestId: run2.requestId, state: "success", result: seqResult });
+  h.controllerRef.current.stop();
+  await flush(8);
+  assert.equal(
+    h.resultEvents.filter(e => e.detail.state === "success").length,
+    0,
+    "Stop must suppress superseded uncommitted sequence success",
+  );
+  const stopped = h.resultEvents.filter(e => e.detail.state === "stopped");
+  assert.equal(stopped.length, 1);
+  assert.equal(stopped[0].datasetState, "stopped");
   Preact.render(null, h.mount);
 }
 
