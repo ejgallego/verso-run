@@ -339,6 +339,22 @@ stages the new first frame behind the old board. Because built-in views need
 no separate main-thread Wasm presenter bundle or presenter RPC, Manual, Blog,
 Slides, and the Cast infoview share the exact same built-in view pipeline.
 
+### Playback timing
+
+The recorded and live views in `web/temporal.js` share a toolbar and the
+`Playback` scheduler in `web/playback.js`. Each placement has its own clock.
+Play advances immediately. The next delay starts after the current advance
+finishes, including the preview load and paint wait. Changing the delay replaces
+a pending timer. It cannot start a second advance while the first is running.
+
+A recording owns its cursor and its frames. It can seek directly and replay
+without asking the worker for another result. Selecting a step cancels the
+timer and any pending paint wait. Consecutive steps with the same HTML reuse
+the frame document. Playback pauses at an error or the final step. A live
+advance instead asks the worker for one transition and waits for the new board
+to replace the previous one. Neither view starts playing on page load or when
+a hidden tab becomes visible.
+
 ### On-demand automata
 
 `Automaton α` retains the pure initial/transition interface. `Automaton.view`

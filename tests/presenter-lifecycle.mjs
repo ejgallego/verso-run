@@ -700,7 +700,7 @@ function makeConsoleHarness(description, { context = "site" } = {}) {
   // Playing resumed -> exactly ONE advance requested on worker #3.
   const w3Advs1 = h.workers[2].messages.filter(m => m.operation === "advance");
   assert.equal(w3Advs1.length, 1);
-  // Reply to advance #1 and HOLD its iframe load -> AutomatonPlayer must NOT request advance #2!
+  // Reply to advance #1 and HOLD its iframe load -> Playback must NOT request advance #2!
   h.workers[2].emit({
     requestId: w3Advs1[0].requestId, state: "success",
     result: { label: "R3 Gen 1", content: "<p>R3-1</p>", error: { kind: "none" } },
@@ -730,7 +730,10 @@ function makeConsoleHarness(description, { context = "site" } = {}) {
   const run1 = h.workers[0].messages.find(m => m.operation === "invoke");
   const seqResult = {
     initial: { label: "a", content: "<p>First</p>", error: { kind: "none" } },
-    steps: [],
+    steps: [
+      { label: "b", content: "<p>First</p>", error: { kind: "some", value: "halt" } },
+      { label: "c", content: "<p>Last</p>", error: { kind: "none" } },
+    ],
   };
   h.workers[0].emit({ requestId: run1.requestId, state: "success", result: seqResult });
   await flush(8);
@@ -738,6 +741,27 @@ function makeConsoleHarness(description, { context = "site" } = {}) {
   assert.equal(successes.length, 1, "must emit exactly one sequence success event");
   assert.equal(successes[0].datasetState, "success", "data-state must be success at dispatch");
   assert.equal(successes[0].statusText, "Trace ready", "status text must be committed at dispatch");
+
+  // Identical content never fires a second load. The error should pause
+  // immediately even though there is another recorded frame after it.
+  const play = h.hostEl.querySelector(".lean-run-play");
+  play.dispatchEvent(new Event("click", { bubbles: true }));
+  await flush(8);
+  assert.equal(h.hostEl.querySelector(".lean-run-sequence-error").textContent, "halt");
+  assert.equal(play.textContent, "Play");
+  // Navigate back during a pending load. Its late completion must not start
+  // another tick or emit a new lean-run-result event.
+  play.dispatchEvent(new Event("click", { bubbles: true }));
+  await flush(8);
+  assert.equal(play.textContent, "Pause");
+  h.hostEl.querySelector(".lean-run-sequence-prev").dispatchEvent(new Event("click", { bubbles: true }));
+  await flush(8);
+  h.hostEl.querySelector("iframe").dispatchEvent(new Event("load"));
+  h.flushPaints();
+  await flush(8);
+  assert.equal(play.textContent, "Play");
+  assert.equal(h.hostEl.querySelector(".lean-run-sequence-position").textContent, "Step 2 of 3: b");
+  assert.equal(h.resultEvents.filter(e => e.detail.state === "success").length, 1);
 
   // Stop superseding a fresh sequence result before commit must drop stale success.
   h.resultEvents.length = 0;

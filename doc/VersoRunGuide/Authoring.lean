@@ -451,13 +451,19 @@ functions:
 ```
 ````
 
-The result shows each step's label as a tab above the frame, with Previous and
-Next buttons. Readers select a step by pointer, or with the arrow, Home and End
-keys once a tab has focus. Selecting a step displays a recorded value; it does
-not rerun the computation. An input edit marks the trace as out of date until the
-next Run, which keeps it on screen, dimmed, until the new trace replaces it.
-Stop and leaving the example clear the view. The [stack-machine demo](../Stack-stepper/)
-shows a longer trace with a display for each instruction.
+Run computes the whole trace. Play advances through the recorded steps and
+pauses at the end or on an error. Replay starts again at the first step.
+The Delay control sets the wait between steps, initially one second.
+
+Readers can drag the slider, select a labelled tab, or use Previous and Next.
+These actions pause playback and show the selected frame immediately. With a
+tab focused, the arrow keys move one step and Home and End select the first
+and last steps. None of these actions runs Lean again.
+
+Hiding the page pauses playback. Editing the input marks the trace as out of
+date. The next Run keeps it on screen, dimmed, while computing a new trace.
+Stop clears the trace. Try these controls in the
+[stack-machine demo](../Stack-stepper/).
 
 A displayed sequence contains 1–128 frames. Labels, content, and error messages
 share the 65,536 UTF-16 code unit result limit. Oversized results are rejected
@@ -498,7 +504,11 @@ For custom HTML or SVG, return `(Demo.counter seed).view render` from a separate
 The [Live automata reference](../api/VersoLeanRun/Automaton/)
 shows rendering, step labels, and error reporting.
 
-Opening the page leaves the example idle:
+Each live step runs Lean in the worker. Delay sets the wait after each
+frame appears, initially 0.2 seconds. A slow step takes as long as it needs.
+A live view keeps its current model and offers forward steps only.
+
+Opening the page leaves the example idle.
 
 :::table +header
 *
