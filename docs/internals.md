@@ -145,7 +145,7 @@ The native block metadata retains these identities and source locations for
 collection and publication diagnostics. At HTML rendering, `data-experiment`
 contains only `program`, `declaration`, `callable`, `form`, `initialInput`, and
 `collapsed`. The browser uses document/entry identity to resolve the published
-manifest and expected contract, and callable identity to select the export.
+program pack and expected contract, and callable identity to select the export.
 Producer ownership and source coordinates remain native; they are not sent to
 the worker. Rendering uses an explicit whitelist rather than serializing the
 complete native metadata record; `Experiment.browserDescription` in `Render`
@@ -155,13 +155,13 @@ only the experiment attribute before the stock renderer sees it. Native source
 children, fragments, and other attributes retain their structure.
 
 The publisher matches this module to the generated bundle's `logicalId` and
-preserves the original index-to-manifest mapping. Identical bundles deduplicate.
+preserves the original index-to-pack mapping. Identical bundles deduplicate.
 Distinct bundles with one logical ID fail `ResourceSet.forSite` validation with
 `LOGICAL_ID_CONFLICT`, before per-form binding or output writes.
 
 Bindings are keyed by document and author-selected declaration. Repeated placements
-share one manifest and expected signature while retaining independent controls,
-inputs, and workers. Changing the callable, manifest, or scalar expectation for
+share one program pack and expected signature while retaining independent controls,
+inputs, and workers. Changing the callable, pack, or scalar expectation for
 that same key fails with `PUBLICATION_BINDING_CONFLICT`, reporting both source
 locations before any publication writes. Input presets, collapsed state, and
 String input mode do not change the callable contract. Result presentation can
@@ -226,11 +226,11 @@ and alternative embedding APIs remain deferred.
 Each placement opens its program in its own worker before it runs anything. Opening
 fetches the publication plan, starts the worker and sends it an `open` message; VIR then
 fetches, verifies and instantiates the runtime and program, and the worker replies
-`opened`. Calls follow as `invoke` and `advance` messages. The site worker counts the
-bytes VIR receives against the totals the runtime and program manifests declare and
-reports them, so a waiting Run reads "Downloading Lean" with the amount, then
-"Starting Lean". Each report restarts a 30-second stall deadline; there is no fixed
-deadline, because a slow network can take a minute to deliver the files. VIR keeps its
+`opened`. Calls follow as `invoke` and `advance` messages. The site worker forwards
+VIR’s progress reports. The console shows “Downloading Lean” while VIR fetches the
+runtime manifest and program pack in parallel. It shows the byte count while the
+runtime payloads download, then “Starting Lean” during validation and compilation.
+Each report restarts a 30-second stall deadline. VIR keeps its
 own 120-second limit on acquiring resources.
 
 Opening starts before Run when a reader is likely to run the example: when a page
@@ -280,19 +280,19 @@ highlighted source without interactive controls.
 
 | Component | Pinned revision |
 | --- | --- |
-| Lean | `4.37.0-rc1` (prerelease) |
-| Verso | `c0fce8ca212d6a33d010c3be09bec07dfa3b9ed4` |
-| VIR | `1a7ce9a1110dcb79f175d9405fc102534d855c8f` |
-| Illuminate | `4e249858218b92b0fe8860eadfa59e97b0f37f2a` |
-| Slides | `ad0402e4d76c6efc8a397a3782ac4f652739264e` |
-| Cast | `b2a5dc236677da0d785a6a561cec4dd0ffe38cbe` (optional infoview preview) |
-| Runtime | `bb3aaf703204ce62b8120897e07d6e92514a05b1b496109365c3aa713d960084` |
+| Lean | `4.37.0-rc2` (prerelease) |
+| Verso | `822fb5789080d95bd20302e90cea438d1c2af396` |
+| VIR | `d8fa25e84b5165d555b87fca6afc01749b87d5de` |
+| Illuminate | `4cd138b97ba9b81a9f297f54c252936827009a84` |
+| Slides | `538005139dab642df15956b9352e6b83d56fee15` |
+| Cast | `f297f65e81d9d34a7b769470f387da0a7976142c` (optional infoview preview) |
+| Runtime | `5a04bf02fe4b2d133f6c4f7549d9a9fe368e504f8c8454e3e53b5db814026af9` |
 | Preact (`preact/compat`) | `10.26.4` (tarball SHA256 `3ee2f67884ecaad0652a3bb75d1b6734518dc276f0af653e9fb2d24bfc441c27`, reproduced by `node scripts/vendor-preact.mjs --check`) |
 
 Lake acquires and verifies VIR's matching runtime; authors do not need a separate
-SDK installation or Wasm build. The runtime uses compatibility version 7,
-resource descriptor version 2, and manifest version 13. Its pack SHA256 is
-`328748b3bfe3a4b8a60cae878a6c1c1e7f2345f14e2fad70535e5a591d9cffb0`.
+SDK installation or Wasm build. The runtime uses compatibility version 18,
+resource descriptor version 2, and manifest version 17. Its pack SHA256 is
+`357243d8f2100938d218eb55a010e5f927648c544d9450d9edaa7fe17cf797be`.
 
 Verso now uses Lean's `Html` type and `html%{…}` syntax. Manual and Blog render
 retained commands through the public `ExternalCode.leanBlock` API. The Verso

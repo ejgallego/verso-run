@@ -570,7 +570,7 @@ window.checkPlacement = async () => {
     await act(() => { debugToggle.click(); });
     const debugBox = document.querySelector("[data-cast-debug]");
     check(debugBox && debugBox.textContent.includes("Highlight changes"), "Debug reveals Highlight changes toggle");
-    check(debugBox.textContent.includes("Last edit") || debugBox.textContent.includes("Refresh"),
+    check(debugBox.querySelector('[data-verso-debug-panel][aria-label="Preview timing"]'),
       "Debug renders VersoCast timing panel");
     await act(() => { debugToggle.click(); });
     fixture.sourceMapJson = '{"entries":[]}';

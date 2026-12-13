@@ -25,7 +25,7 @@ private def check (condition : Bool) (message : String) : IO Unit :=
   unless condition do throw <| IO.userError message
 
 /-- Placement options do not change a binding; contract and target identities do.
-Use real embedded program manifests to distinguish those conflicts. -/
+Use real embedded program packs to distinguish those conflicts. -/
 private def checkBindings : IO Unit := do
   let rendered ← IO.ofExcept <| VersoLeanRun.experiments
     VersoLeanRun.Block.leanRun.decode? (%doc LeanRunGate.Chapter)
@@ -72,7 +72,7 @@ private def checkBindings : IO Unit := do
   let empty ← IO.ofExcept <| prepare #[]
   check ((← IO.ofExcept <| empty.plan.getObjVal? "programs") == Lean.Json.mkObj [])
     "empty document acquired a binding"
-  IO.println "Publication bindings are idempotent, ordered, document-scoped, and reject conflicting signatures, manifests, or callables"
+  IO.println "Publication bindings are idempotent, ordered, document-scoped, and reject conflicting signatures, packs, or callables"
 
 /-- Exercise public registration with real embedded bundles, using the normal generator. -/
 def main (args : List String) : IO UInt32 := do

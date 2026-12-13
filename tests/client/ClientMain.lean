@@ -25,7 +25,7 @@ def main (args : List String) : IO Unit := do
   let plan := Json.mkObj [
     ("runtimeModule", toJson site.runtimeModule),
     ("runtimeManifest", toJson site.runtimeManifest),
-    ("programManifest", toJson site.programManifests[0]!),
+    ("programPack", toJson site.programPacks[0]!),
     ("expectedExports", Json.mkObj [
       ("ClientFixture.trace", ← IO.ofExcept <| Json.parse ClientResources.expectedTrace),
       ("ClientFixture.start", ← IO.ofExcept <| Json.parse ClientResources.expectedStart),

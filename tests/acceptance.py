@@ -76,17 +76,16 @@ for declaration, input_type, result_type in [('greet', 'String', 'String'),
     assert len(contract['args']) == 1
     assert type_name(contract['args'][0]) == input_type
     assert type_name(contract['result']) == result_type
-chapter_manifest = json.loads((site/'html-multi'/published['LeanRunGate.greet']['manifest']).read_text())
-helper_manifest = json.loads((site/'html-multi'/published['LeanRunGate.Helper.twice']['manifest']).read_text())
-assert chapter_manifest['descriptor']['logicalId'] == 'LeanRunGate.Chapter'
-assert helper_manifest['descriptor']['logicalId'] == 'LeanRunGate.Chapter'
-assert chapter_manifest['descriptor']['schemaVersion'] == helper_manifest['descriptor']['schemaVersion'] == 2
-assert helper_manifest == chapter_manifest
+chapter_pack = published['LeanRunGate.greet']['pack']
+assert chapter_pack == published['LeanRunGate.Helper.twice']['pack']
+assert chapter_pack.endswith('.virres')
+assert (site/'html-multi'/chapter_pack).read_bytes() == (
+    ROOT/'.lake/build/lib/lean/vir-assets/LeanRunGate/Chapter.virres').read_bytes()
 record('entry-selected local/imported callables share a document-owned resource and independent signatures')
 command(['lake', 'exe', 'lean-run-resource-set-check'], 'resource-set-adapter')
 record('ResourceSet planner preserves inventories and explicit runtimes and rejects conflicting or corrupt runtimes')
 command(['lake', 'exe', 'lean-run-publication-check', 'bindings'], 'publication-bindings')
-record('publication bindings deduplicate placements and reject conflicting signatures, manifests and callables')
+record('publication bindings deduplicate placements and reject conflicting signatures, packs and callables')
 duplicates = OUTPUT/'duplicate-registration'
 command(['lake', 'exe', 'lean-run-publication-check', 'duplicate', '--output', str(duplicates)],
     'duplicate-registration')
@@ -408,7 +407,7 @@ with serve_directory(server_root) as base:
         record('Illuminate validates bounded node counts and recreates its preview after edits')
 
         # Consoles open their programs before Run: fail the program before the page loads.
-        page.route('**/program.irpkg', lambda route: route.fulfill(status=404, body='missing'))
+        page.route('**/*.virres', lambda route: route.fulfill(status=404, body='missing'))
         page.reload()
         page.wait_for_selector('.lean-run[data-enhanced]')
         html_form = form_for('LeanRunGate.htmlGreeting')
@@ -416,7 +415,7 @@ with serve_directory(server_root) as base:
         page.wait_for_function('e => e.dataset.state === "failed"', arg=html_form.element_handle(), timeout=20000)
         assert html_form.locator('iframe').is_hidden()
         assert '404' in html_form.locator('.lean-run-output').text_content()
-        page.unroute('**/program.irpkg')
+        page.unroute('**/*.virres')
         assert call(html_form,'recovered') == ''
         assert html_form.frame_locator('iframe').locator('h2').inner_text() == 'Hello, recovered!'
         record('HTML resource failure stays plain text and explicit retry restores the preview')
@@ -462,7 +461,7 @@ with serve_directory(server_root) as base:
             record('reject '+name+' before invocation')
             page.unroute('**/lean-run/publication.json')
         altered = copy.deepcopy(plan)
-        altered['programs']['LeanRunGate.Chapter']['LeanRunGate.greet']['manifest'] = 'foreign-root/' + foreign_plan['programs']['LeanRunBlog.Page']['LeanRunGate.Helper.twice']['manifest']
+        altered['programs']['LeanRunGate.Chapter']['LeanRunGate.greet']['pack'] = 'foreign-root/' + foreign_plan['programs']['LeanRunBlog.Page']['LeanRunGate.Helper.twice']['pack']
         page.route('**/lean-run/publication.json', lambda route: route.fulfill(
             content_type='application/json', body=json.dumps(altered)))
         page.goto(base+'single/')
@@ -478,7 +477,7 @@ with serve_directory(server_root) as base:
         assert 'running' not in greeting.evaluate('e => e.observedStates')
         assert 'missing program export LeanRunGate.greet' in greeting.locator('.lean-run-output').text_content()
         page.unroute('**/lean-run/publication.json')
-        record('wrong root manifest rejects the requested full declaration before invocation')
+        record('wrong root pack rejects the requested full declaration before invocation')
 
         page.goto(base+'single/')
         page.wait_for_selector('.lean-run[data-enhanced]')
@@ -562,7 +561,7 @@ with serve_directory(server_root) as base:
         assert call(greeting,'after load stop') == oracle('greet','after load stop')
         record('pending creation stop and stale completion suppression')
 
-        page.route('**/program.irpkg', lambda route: route.fulfill(status=404, body='missing'))
+        page.route('**/*.virres', lambda route: route.fulfill(status=404, body='missing'))
         page.reload()
         page.wait_for_selector('.lean-run[data-enhanced]')
         greeting = form_for('LeanRunGate.greet')
@@ -572,9 +571,9 @@ with serve_directory(server_root) as base:
         assert '404' in greeting.locator('.lean-run-output').text_content()
         assert 'Could not run LeanRunGate.greet' in greeting.locator('.lean-run-output').text_content()
         assert 'contact the document author' in greeting.locator('.lean-run-output').text_content()
-        assert 'resource-fetch' in greeting.locator('.lean-run-output').text_content()
+        assert 'program-pack' in greeting.locator('.lean-run-output').text_content()
         count = settled_workers()
-        page.unroute('**/program.irpkg')
+        page.unroute('**/*.virres')
         page.wait_for_timeout(150)
         assert len(workers) == count and greeting.get_attribute('data-state') == 'failed'
         assert call(greeting,'explicit retry') == oracle('greet','explicit retry')
@@ -649,7 +648,7 @@ with serve_directory(server_root) as base:
             moved=ROOT/'_registration-layout/resources'
             carrier=resources/"LeanRunGate/Resources.lean"
             originals={p:p.read_text() for p in [chapter, helper, blog_page, slides_deck, lakefile, carrier]}
-            identity=plan['programs']['LeanRunGate.Chapter']['LeanRunGate.greet']['manifest']
+            identity=plan['programs']['LeanRunGate.Chapter']['LeanRunGate.greet']['pack']
             try:
                 # A rejected replacement must not launch the generator or replace the
                 # last accepted publication. Keep the prior valid site available.
@@ -687,7 +686,7 @@ with serve_directory(server_root) as base:
                     changed=OUTPUT/('mutation-'+role)
                     generate(changed)
                     changed_plan=json.loads((changed/'html-single/lean-run/publication.json').read_text())
-                    assert changed_plan['programs']['LeanRunGate.Chapter']['LeanRunGate.greet']['manifest'] != identity
+                    assert changed_plan['programs']['LeanRunGate.Chapter']['LeanRunGate.greet']['pack'] != identity
                     assert changed_plan['runtimeManifest'] == plan['runtimeManifest']
                     shutil.copytree(changed/'html-single',server_root/('mutation-'+role),dirs_exist_ok=True)
                     page.goto(base+'mutation-'+role+'/')
@@ -695,7 +694,7 @@ with serve_directory(server_root) as base:
                     assert call(form_for('LeanRunGate.'+role),value) == oracle(role,value)
                     if source == helper:
                         assert call(form_for('LeanRunGate.Helper.twice'), value) == oracle(role, value)
-                    record('implementation invalidation '+role, program=changed_plan['programs']['LeanRunGate.Chapter']['LeanRunGate.greet']['manifest'])
+                    record('implementation invalidation '+role, program=changed_plan['programs']['LeanRunGate.Chapter']['LeanRunGate.greet']['pack'])
                     source.write_text(originals[source])
                     for anchored in [chapter, blog_page, slides_deck]:
                         anchored.write_text(originals[anchored])

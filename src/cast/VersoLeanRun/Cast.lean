@@ -31,10 +31,6 @@ namespace VersoLeanRun.Cast
 open Lean.Vir Lean.Vir.React
 open scoped Lean.Vir.Js Lean.Vir.ProofWidgets.Jsx
 
-private def nativeComponent (value : Js.Any) : FunctionComponent Props := by
-  unfold FunctionComponent Js.Function1 Js.Any Js at *
-  exact value
-
 private def create (placement math : FunctionComponent Props) :
     RuntimeM VersoCast.Manual.Preview.Bridge :=
   VersoCast.Manual.Preview.create {
@@ -80,22 +76,25 @@ private def create (placement math : FunctionComponent Props) :
 def View : RuntimeM (FunctionComponent Infoview.PanelWidgetProps) := do
   FunctionComponent.ofLean fun props => do
     let bridgeRef ← Hooks.useRef (← Js.Nullable.null)
-    let bridgeObj ← match ← Js.Nullable.toOption (← React.Ref.get bridgeRef) with
+    let some host ← VersoCast.Renderer.hostComponent? props (← js#"pageHost")
+      | return ← jsx%{<p role="alert">Missing Lean Run page host.</p>}
+    let some placement ← VersoCast.Renderer.hostComponent? props (← js#"runPlacement")
+      | return ← jsx%{<p role="alert">Missing Lean Run placement.</p>}
+    let some math ← VersoCast.Renderer.hostComponent? props (← js#"mathComponent")
+      | return ← jsx%{<p role="alert">Missing Lean Run math component.</p>}
+    let bridgeObj ← match Js.Nullable.toOption (← React.Ref.get bridgeRef) with
       | some existing => pure existing
       | none => do
-        let placement := nativeComponent (← Js.Object.get props (← js#"runPlacement"))
-        let math := nativeComponent (← Js.Object.get props (← js#"mathComponent"))
         let bridge ← create placement math
         let debugPanel ← VersoCast.Debug.PanelFromJson
         let obj ← js%{ "decode" := bridge.decode, "view" := bridge.view, "debugPanel" := debugPanel }
-        React.Ref.set bridgeRef (← Js.Nullable.ofJs obj)
+        React.Ref.set bridgeRef (Js.Nullable.ofJs obj)
         pure obj
     let decode ← Js.Object.get bridgeObj (← js#"decode")
     let view ← Js.Object.get bridgeObj (← js#"view")
     let debugPanel ← Js.Object.get bridgeObj (← js#"debugPanel")
     let pos ← Infoview.PanelWidgetProps.pos props
     let uri ← Infoview.PanelPosition.uri pos
-    let host := nativeComponent (← Js.Object.get props (← js#"pageHost"))
     let input ← js%{ "uri" := uri, "position" := pos, "decode" := decode, "view" := view,
       "debugPanel" := debugPanel }
     Node.functionComponent host input (← Js.Array.empty)

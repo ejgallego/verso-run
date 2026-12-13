@@ -31,7 +31,7 @@ is checked again before Pages upload. Build and preview commands are in
 - The tests check form-metadata round trips and reject unsupported combinations.
   Native form tags match the browser controls and structured result contracts.
 - Publication bindings are idempotent and scoped to each document. Conflicting
-  signatures, manifests, or callables reject in either order, report both source
+  signatures, packs, or callables reject in either order, report both source
   locations, and fail before publication writes.
 - Every browser description has exactly six reader/invocation fields and resolves
   published bindings in both Manual HTML layouts, Blog Page/Post, and Slides.

@@ -92,7 +92,7 @@ let runtime = moduleUrl(`export async function createProgram(options) {
 }`);
 await import("../web/worker.js?custom-result-fixture");
 const programRequest = {runtimeModule:runtime, runtimeManifest:"https://fixture/runtime.json",
-  programManifest:"https://fixture/program.json", expectedExport:{independent:true},resultModule:normalizer};
+  programPack:"https://fixture/program.virres", expectedExport:{independent:true},resultModule:normalizer};
 await globalThis.onmessage({data:{operation:"invoke",requestId:1,description,programRequest,input:"255"}});
 assert.deepEqual(globalThis.fixtureOptions.expectedExports, {"Fixture.packet":{independent:true}});
 assert.equal(messages.at(-1).state, "success");
@@ -122,7 +122,7 @@ globalThis.fixtureDisposeError = null;
 // Worker with omitted resultModule uses defaultNormalizeResult cleanly without detaching runtime storage.
 await globalThis.onmessage({data:{operation:"invoke",requestId:11,description,
   programRequest:{runtimeModule:runtime, runtimeManifest:"https://fixture/runtime.json",
-    programManifest:"https://fixture/program.json", expectedExport:{independent:true}}, input:"7"}});
+    programPack:"https://fixture/program.virres", expectedExport:{independent:true}}, input:"7"}});
 assert.equal(messages.at(-1).state, "success");
 assert.deepEqual([...messages.at(-1).result.bytes], [255, 0]);
 assert.deepEqual([...original.bytes], [255, 0]);

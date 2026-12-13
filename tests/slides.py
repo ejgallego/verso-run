@@ -28,7 +28,8 @@ assert set(plan['programs']) == {'LeanRunSlides.Deck'}
 assert len(plan['programs']['LeanRunSlides.Deck']) == 15
 assert plan['runtimeModule'].startswith('lean-run/resources/')
 assert len(list(site.rglob('runtime.js'))) == 1
-assert len(list(site.rglob('bundle.json'))) == 2  # runtime, document callables
+assert len(list(site.rglob('bundle.json'))) == 1  # runtime
+assert len(list(site.rglob('*.virres'))) == 1  # program
 record('typed deck collection composes one runtime with document-selected callables')
 (output/'lean-toolchain').write_text((ROOT/'lean-toolchain').read_text())
 command([str(ROOT/'.lake/build/bin/lean-run-slides-demo'), '--output', str(output/'native-only')],
@@ -241,7 +242,7 @@ with serve_directory(served) as base:
 
         # Failure and cancellation during acquisition use the shared host guards.
         # A shown slide opens its programs before Run: fail the program first.
-        program = plan['programs']['LeanRunSlides.Deck']['LeanRunBlog.Examples.count']['manifest'].replace('bundle.json', 'program.irpkg')
+        program = plan['programs']['LeanRunSlides.Deck']['LeanRunBlog.Examples.count']['pack']
         page.route('**/'+program, lambda route: route.fulfill(status=404, body='missing'))
         page.reload()
         # Reload preserves Reveal's selected slide. Initialization does not

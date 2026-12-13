@@ -146,14 +146,14 @@ with serve_directory(served) as base:
             record(prefix+': real synchronous worker Stop and fresh rerun')
 
         # Consoles open their programs before Run: fail the program before the page loads.
-        page.route('**/program.irpkg', lambda route: route.fulfill(status=404, body='missing'))
+        page.route('**/*.virres', lambda route: route.fulfill(status=404, body='missing'))
         page.reload()
         page.wait_for_selector('.lean-run[data-enhanced]')
         first = form('LeanRunBlog.Examples.greet')
         first.locator('[type=submit]').click()
         page.wait_for_function('e => e.dataset.state === "failed"', arg=first.element_handle(), timeout=20000)
         assert '404' in first.locator('.lean-run-output').text_content()
-        page.unroute('**/program.irpkg')
+        page.unroute('**/*.virres')
         assert call(first, 'retry') == oracle('greet', 'retry')
         record('Blog resource failure reports text and recovers only on explicit retry')
         page.screenshot(path=str(output/'post-desktop.png'), full_page=True)

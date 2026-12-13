@@ -72,7 +72,7 @@ private def registerBinding (bindings : PublicationBindings) (experiment : Exper
       throw <| s!"{experiment.program}:{experiment.sourceLine}:{experiment.sourceColumn}: PUBLICATION_BINDING_CONFLICT: conflicting registration for {experiment.declaration} in document {experiment.program}. " ++
         s!"First at {first.program}:{first.sourceLine}:{first.sourceColumn} (producer {first.producerModule}, callable {first.callable}, binding {previous.value.compress}); " ++
         s!"incoming producer {experiment.producerModule}, callable {experiment.callable}, binding {binding.compress}. " ++
-        "Repeated placements must use the same callable, manifest, and expected signature."
+        "Repeated placements must use the same callable, pack, and expected signature."
     return bindings
   return bindings.insert experiment.program <|
     declarations.insert experiment.declaration { source := experiment, value := binding }
@@ -91,7 +91,7 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
     let provenance := s!"{experiment.program}:{experiment.sourceLine}:{experiment.sourceColumn}"
     let producer := experiment.producerModule
     -- forSite has already rejected distinct bundles with one logicalId.
-    -- Preserve the original index-to-manifest mapping for identical repetitions.
+    -- Preserve the original index-to-pack mapping for identical repetitions.
     let some i := programs.findIdx? (fun bundle => bundle.descriptor.logicalId == producer)
       | throw s!"{provenance}: no published program bundle for {experiment.declaration} (producer module {producer}). Add +Module:virResourcePack to the asset library needs, embed with include_vir_assets (modules := #[Module]), and supply its ResourceSet to VersoLeanRun.publish."
     let signature ← (experiment.form.expectedExportContract presenters).mapError fun
@@ -100,7 +100,7 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
       | .invalidSignature detail =>
         s!"{provenance}: invalid compiled VIR signature: {detail}"
     let binding := Lean.Json.mkObj [
-      ("manifest", .str site.programManifests[i]!),
+      ("pack", .str site.programPacks[i]!),
       ("expectedExport", signature)]
     bindings ← registerBinding bindings experiment binding
   let programsJson := bindings.toList.map fun document =>

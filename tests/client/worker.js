@@ -6,7 +6,7 @@ onmessage = async ({ data: { base, plan, seed } }) => {
     const { createProgram } = await import(url(plan.runtimeModule));
     program = await createProgram({
       runtimeManifestUrl: url(plan.runtimeManifest),
-      programManifestUrl: url(plan.programManifest),
+      programPackUrl: url(plan.programPack),
       expectedExports: plan.expectedExports,
     });
     const trace = program.call("ClientFixture.trace", BigInt(seed));

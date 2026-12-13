@@ -30,7 +30,8 @@ command([str(ROOT/'.lake/build/bin/lean-run-client-check'), str(site)], 'native'
 shutil.copy2(ROOT/'tests/client/worker.js', site/'worker.js')
 plan = json.loads((site/'plan.json').read_text())
 native = json.loads((site/'native.json').read_text())
-assert len(list(site.rglob('bundle.json'))) == 2  # runtime and client program
+assert len(list(site.rglob('bundle.json'))) == 1  # runtime
+assert len(list(site.rglob('*.virres'))) == 1  # program
 assert plan['expectedExports']['ClientFixture.trace']['effect'] == 'pure'
 assert plan['expectedExports']['ClientFixture.start']['effect'] == 'runtime'
 assert native[1]['trace']['frames'][0]['html'] == '18446744073709551615'
