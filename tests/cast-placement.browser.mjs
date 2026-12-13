@@ -211,6 +211,14 @@ window.checkPlacement = async () => {
     check(workers.length === 0, "checking never spawns workers");
     checks.push("StrictMode initial preview renders 4 enabled placements without spawning workers");
 
+    const sources = [...document.querySelectorAll("pre code.hl.lean")].map(node => node.textContent);
+    check(sources.some(text => text.includes("public def greet")) &&
+      sources.some(text => text.includes("LeanRunInfoview.double")),
+      "inline and anchored Lean source render as highlighted code");
+    check(!document.body.textContent.includes("[block extension: Verso.Genre.Manual.Block.lean]"),
+      "external source blocks never fall back to extension placeholders");
+    checks.push("inline and anchored Lean sources retain highlighted code in Cast");
+
     // Malformed readAsset reply is rejected and not cached; corrupt Wasm fails integrity and evicts cache.
     fixture.badAssetReply = true;
     submit(0);

@@ -35,10 +35,18 @@ private def create (placement math : FunctionComponent Props) :
     RuntimeM VersoCast.Manual.Preview.Bridge :=
   VersoCast.Manual.Preview.create {
     createRenderers := fun styles => do
-      let manual ← VersoCast.Manual.createRenderers styles
+      let highlighter ← VersoCast.Highlighting.Highlighter.create
+      let manual ← VersoCast.Manual.createRenderers styles (some highlighter)
       pure fun page matchesSelection => { manual with
         mathComponent? := some math
         renderBlock? := fun key attributes block children => do
+          -- Verso encodes external Lean source as a flat array. Cast’s Manual
+          -- renderer expects nested pairs. Render the highlighted field directly.
+          if block.name == `Verso.Genre.Manual.Block.lean then
+            let .arr #[_, source, _] := block.data | return none
+            let .ok (hl : SubVerso.Highlighting.Highlighted) := Lean.fromJson? source | return none
+            let props ← attributes "lean" styles.plain
+            return some (← jsx%{<pre @props={props}>{highlighter.code (hl.deIndent hl.indentation)}</pre>})
           match Block.leanRun.decode? block with
           | .ok none => return ← manual.renderBlock? key attributes block children
           | .error error =>
