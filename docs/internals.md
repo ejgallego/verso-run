@@ -285,7 +285,7 @@ highlighted source without interactive controls.
 | VIR | `d8fa25e84b5165d555b87fca6afc01749b87d5de` |
 | Illuminate | `4cd138b97ba9b81a9f297f54c252936827009a84` |
 | Slides | `538005139dab642df15956b9352e6b83d56fee15` |
-| Cast | `f297f65e81d9d34a7b769470f387da0a7976142c` (optional infoview preview) |
+| Cast | `877dc979b3d2f6eeefdb5b49a62e8d6d433b6ca4` (optional infoview preview) |
 | Runtime | `5a04bf02fe4b2d133f6c4f7549d9a9fe368e504f8c8454e3e53b5db814026af9` |
 | Preact (`preact/compat`) | `10.26.4` (tarball SHA256 `3ee2f67884ecaad0652a3bb75d1b6734518dc276f0af653e9fb2d24bfc441c27`, reproduced by `node scripts/vendor-preact.mjs --check`) |
 
