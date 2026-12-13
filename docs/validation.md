@@ -65,7 +65,7 @@ is checked again before Pages upload. Build and preview commands are in
   pending-load guards, and readable static source.
 - Typed frames and sequences, imported forwarding exports, independently classified
   `Preview.RenderedSequence` contracts, every native frame, exact stacks and
-  errors, previous/next and keyboard step selection, reruns that keep the old
+  errors, playback and replay, slider and keyboard selection, reruns that keep the old
   trace until the new one replaces it, independent placements, and stale
   listeners.
 - Game of Life rules and parsing, exact native generations, SVG views, edited seeds,
@@ -150,7 +150,7 @@ The live Life gate compares native and worker frames past generations 12 and 128
 exercises Play/Pause/Step and Stop/restart, and checks that updating a frame keeps
 the DOM size constant. Native known-pattern tests remain independent of that
 agreement oracle. Scheduler tests hold transitions open to qualify backpressure,
-pause, reset generations, and failure recovery.
+pause, delay changes, finite completion, reset generations, and failure recovery.
 
 Live preview tests hold a staged iframe load while asserting that the previous
 visible document and label remain unchanged. Stop must discard that pending swap.

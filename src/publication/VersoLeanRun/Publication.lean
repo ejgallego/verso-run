@@ -126,7 +126,8 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
       ("result.js", include_str "../../../web/result.js"),
       ("result-view.js", include_str "../../../web/result-view.js"),
       ("lifetime.js", include_str "../../../web/lifetime.js"),
-      ("automaton.js", include_str "../../../web/automaton.js")] do
+      ("temporal.js", include_str "../../../web/temporal.js"),
+      ("playback.js", include_str "../../../web/playback.js")] do
     files := files.push { path := "lean-run/" ++ name, bytes := contents.toUTF8 }
   let reserved := #["publication.json", "bootstrap.js", "console.css", "page.css", "slides.js", "slides.css"]
     |>.map (fun name => ({ path := "lean-run/" ++ name, bytes := ⟨#[]⟩ } : File))

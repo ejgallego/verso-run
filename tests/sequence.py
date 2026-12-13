@@ -124,6 +124,58 @@ with serve_directory(served) as base:
                     for index in range(len(expected['frames'])): select(index,expected)
                 record(prefix+'/'+genre+'/'+path+': exact Nat stacks, underflow/parse errors and input bounds agree with native Lean')
 
+        visit('root','manual','Stack-stepper/')
+        expected = run('6 7 * 2 +')
+        trace = form()
+        calls = page.evaluate('invokeRequests')
+        play = trace.locator('.lean-run-play')
+        delay = trace.get_by_role('combobox', name='Delay between steps')
+        slider = trace.get_by_role('slider', name='Recorded step')
+        assert delay.input_value() == '1000'
+        assert slider.input_value() == '0'
+        delay.select_option('2000')
+        play.click()
+        assert play.inner_text() == 'Pause'
+        assert trace.locator('.lean-run-sequence-position').get_attribute('aria-live') == 'off'
+        slider.press('ArrowRight')
+        assert slider.input_value() == '2'
+        assert play.inner_text() == 'Play'
+        assert slider.get_attribute('aria-valuetext') == trace.locator('.lean-run-sequence-position').inner_text()
+        assert expected['frames'][2]['html'] in trace.locator('iframe').get_attribute('srcdoc')
+        play.click()
+        delay.select_option('100')
+        page.wait_for_function('e => e.textContent === "Replay"', arg=play.element_handle())
+        assert slider.input_value() == '5'
+        assert trace.locator('.lean-run-sequence-position').get_attribute('aria-live') == 'polite'
+        assert expected['frames'][-1]['html'] in trace.locator('iframe').get_attribute('srcdoc')
+        delay.select_option('2000')
+        play.click()
+        assert slider.input_value() == '0'
+        play.click()
+        assert play.inner_text() == 'Play'
+        assert page.evaluate('invokeRequests') == calls
+        record('recorded Play, speed change, seeking, completion and Replay use the original worker result')
+
+        play.click()
+        page.evaluate('''() => {
+            Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+            document.dispatchEvent(new Event('visibilitychange'));
+        }''')
+        page.wait_for_function('e => e.textContent === "Play"', arg=play.element_handle())
+        page.evaluate('''() => {
+            delete document.hidden;
+            document.dispatchEvent(new Event('visibilitychange'));
+        }''')
+        assert play.inner_text() == 'Play'
+        play.click()
+        trace.locator('.lean-run-stop').click()
+        assert trace.locator('.lean-run-sequence').is_hidden()
+        assert trace.get_attribute('data-state') == 'stopped'
+        run('')
+        assert play.is_disabled() and delay.is_disabled()
+        assert slider.count() == 0
+        record('hiding pauses recorded playback, Stop clears it, and single-frame results cannot play')
+
         visit('root','blog','page/')
         page.evaluate("""async () => {
             const source=document.querySelector('.lean-run[data-experiment*="stackView"]');
@@ -240,6 +292,19 @@ with serve_directory(served) as base:
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             page.screenshot(path=str(output/f'sequence-{width}.png'),full_page=True)
         record('desktop and mobile sequence controls fit; exact state values remain readable')
+
+        run(' '.join(['1'] * 16))
+        slider.press('End')
+        assert slider.input_value() == '16'
+        assert form().locator('[role=tablist]').evaluate('''strip => {
+            const tab = strip.querySelector('[aria-selected=true]');
+            return strip.scrollLeft > 0 && tab.offsetLeft >= strip.scrollLeft &&
+                tab.offsetLeft + tab.offsetWidth <= strip.scrollLeft + strip.clientWidth + 1;
+        }''')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        slider.press('Home')
+        assert form().locator('[role=tablist]').evaluate('strip => strip.scrollLeft') == 0
+        record('the step strip follows the slider in both directions on a narrow screen')
 
         context=browser.new_context(java_script_enabled=False)
         plain=context.new_page()

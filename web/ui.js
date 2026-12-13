@@ -1,6 +1,7 @@
+import { createTemporalViews } from "./temporal.js";
 import { ExperimentHost } from "./host.js";
-import { AutomatonPlayer } from "./automaton.js";
-import { MAX_FRAMES, frameErrorText, validateInput, scalarKind, presentationKind } from "./contract.js";
+import { Playback } from "./playback.js";
+import { validateInput, scalarKind, presentationKind } from "./contract.js";
 import { Scope, formatError } from "./lifetime.js";
 import { PREVIEW_TIMEOUT_MS, waitForPreview } from "./presenter.js";
 
@@ -9,8 +10,6 @@ export const busyStates = new Set(["loading", "running", "loading view", "advanc
 
 const DWELL_MS = 500;
 const RELEASE_MS = 15000;
-
-let nextPanelId = 0;
 
 // Lazy-load optional graphics and custom-result presenters on demand so
 // scalar/HTML/sequence pages never parse 2D Canvas or WebGL2 code.
@@ -63,19 +62,6 @@ function platformShortcutHint() {
     ? (navigator.userAgentData?.platform ?? navigator.platform ?? "")
     : "";
   return /Mac|iPhone|iPad/.test(platform) ? "\u2318 Return runs the example" : "Ctrl+Enter runs the example";
-}
-
-function validateSequenceData(data) {
-  if (!data || typeof data !== "object" || !Array.isArray(data.steps) || data.steps.length >= MAX_FRAMES) {
-    return { frames: null, error: new Error(`A sequence presentation needs between 1 and ${MAX_FRAMES} frames`) };
-  }
-  const frames = [data.initial, ...data.steps];
-  try {
-    for (const frame of frames) frameErrorText(frame);
-    return { frames, error: null };
-  } catch (error) {
-    return { frames: null, error };
-  }
 }
 
 async function withDeadline(promise, ms, message) {
@@ -156,6 +142,8 @@ export function createRunUi(React) {
     }, [inert]);
   }
 
+  const { SequenceView, AutomatonView } = createTemporalViews(React, useInert);
+
   function HtmlPreview({ payload, title, retained, onReady, onError }) {
     const frameRef = useRef(null);
     useInert(frameRef, retained);
@@ -202,223 +190,6 @@ export function createRunUi(React) {
       hidden: !payload,
       "aria-busy": retained ? "true" : undefined,
     });
-  }
-
-  function SequenceInner({ frames }) {
-    const panelIdRef = useRef(null);
-    if (!panelIdRef.current) panelIdRef.current = `lean-run-frame-${++nextPanelId}`;
-    const panelId = panelIdRef.current;
-    const tabRefs = useRef([]);
-    const [selected, setSelected] = useState(0);
-
-    const clamped = Math.max(0, Math.min(selected, frames.length - 1));
-    const frame = frames[clamped];
-    const errorText = frameErrorText(frame);
-
-    const select = index => {
-      const target = Math.max(0, Math.min(index, frames.length - 1));
-      if (target !== clamped) setSelected(target);
-      return target;
-    };
-
-    const onKeyDown = event => {
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
-      const targets = {
-        ArrowLeft: clamped - 1,
-        ArrowUp: clamped - 1,
-        ArrowRight: clamped + 1,
-        ArrowDown: clamped + 1,
-        Home: 0,
-        End: frames.length - 1,
-      };
-      if (!(event.key in targets)) return;
-      event.preventDefault();
-      const next = select(targets[event.key]);
-      tabRefs.current[next]?.focus();
-    };
-
-    return h("div", { className: "lean-run-sequence-controls" },
-      h("div", { className: "lean-run-view-toolbar", role: "group", "aria-label": "Step through" },
-        h("button", {
-          type: "button",
-          className: "lean-run-sequence-prev",
-          "aria-disabled": clamped === 0 ? "true" : "false",
-          onClick: () => { if (clamped > 0) select(clamped - 1); },
-        }, "Previous"),
-        h("button", {
-          type: "button",
-          className: "lean-run-sequence-next",
-          "aria-disabled": clamped + 1 === frames.length ? "true" : "false",
-          onClick: () => { if (clamped + 1 < frames.length) select(clamped + 1); },
-        }, "Next"),
-        h("output", {
-          className: "lean-run-sequence-position",
-          "aria-live": "polite",
-        }, `Step ${clamped + 1} of ${frames.length}: ${frame.label}`),
-      ),
-      h("div", {
-        className: "lean-run-sequence-strip",
-        role: "tablist",
-        "aria-label": "Steps",
-        onKeyDown,
-      }, frames.map((item, i) => h("button", {
-        key: i,
-        ref: el => { tabRefs.current[i] = el; },
-        type: "button",
-        className: "lean-run-sequence-step",
-        role: "tab",
-        "aria-controls": panelId,
-        "aria-selected": i === clamped ? "true" : "false",
-        tabIndex: i === clamped ? 0 : -1,
-        "data-step": String(i),
-        onClick: () => select(i),
-      }, item.label))),
-      h("p", { className: "lean-run-sequence-error", role: "alert" }, errorText),
-      h("iframe", {
-        id: panelId,
-        role: "tabpanel",
-        className: "lean-run-sequence-frame",
-        title: "Selected step",
-        sandbox: "",
-        referrerPolicy: "no-referrer",
-        srcDoc: frame.content,
-      }),
-    );
-  }
-
-  function SequenceView({ payload, title, retained, onReady, onError }) {
-    const rootRef = useRef(null);
-    useInert(rootRef, retained);
-
-    const validated = payload ? validateSequenceData(payload.data) : { frames: null, error: null };
-
-    useLayoutEffect(() => {
-      if (!payload) return;
-      if (validated.error) onError(payload.token, validated.error);
-      else onReady(payload.token);
-    }, [payload?.token]);
-
-    return h("div", {
-      ref: rootRef,
-      className: "lean-run-sequence",
-      role: "group",
-      "aria-label": title,
-      hidden: !(payload && validated.frames),
-      "aria-busy": retained ? "true" : undefined,
-    }, payload && validated.frames ? h(SequenceInner, {
-      key: payload.token,
-      frames: validated.frames,
-    }) : null);
-  }
-
-  function AutomatonView({
-    hasBoard = undefined, stage, title, retained, ready, playing, playLeads,
-    playRef, stepRef, onPlayToggle, onStep, onCommit, onError,
-  }) {
-    const rootRef = useRef(null);
-    const frameRefs = useRef([null, null]);
-    const activeSlotRef = useRef(0);
-    const [activeSlot, setActiveSlot] = useState(0);
-    const [shownFrame, setShownFrame] = useState(null);
-    useInert(rootRef, retained);
-
-    const visible = Boolean(hasBoard ?? stage);
-
-    useLayoutEffect(() => {
-      if (!visible) {
-        activeSlotRef.current = 0;
-        setActiveSlot(0);
-        setShownFrame(null);
-      }
-    }, [visible]);
-
-    useLayoutEffect(() => {
-      if (!stage) return;
-      let frameError = "";
-      try {
-        frameError = frameErrorText(stage.data);
-      } catch (error) {
-        onError(stage.token, error);
-        return;
-      }
-      const nextSlot = 1 - activeSlotRef.current;
-      const nextFrame = frameRefs.current[nextSlot];
-      if (!nextFrame) {
-        onError(stage.token, new Error("Missing staged automaton preview"));
-        return;
-      }
-      const scope = new Scope();
-      const message = stage.isInitial
-        ? "View loading timed out. Try Run again."
-        : "Frame loading timed out. Try Run again.";
-      const timer = setTimeout(() => scope.close(timeoutError(message)), PREVIEW_TIMEOUT_MS);
-      scope.add(() => clearTimeout(timer));
-      nextFrame.setAttribute("srcdoc", stage.data.content);
-      waitForPreview(nextFrame, scope.signal).then(
-        () => {
-          if (scope.signal.aborted) return;
-          activeSlotRef.current = nextSlot;
-          setActiveSlot(nextSlot);
-          setShownFrame({ label: stage.data.label, errorText: frameError });
-          onCommit(stage.token);
-        },
-        error => {
-          if (scope.signal.aborted && !isTimeoutReason(scope.signal.reason)) return;
-          const failure = scope.signal.aborted ? scope.signal.reason : error;
-          onError(stage.token, new Error(formatError(failure)));
-        },
-      );
-      return () => scope.close();
-    }, [stage?.token]);
-
-    const slotProps = slot => {
-      const current = slot === activeSlot;
-      return {
-        ref: el => { frameRefs.current[slot] = el; },
-        className: "lean-run-automaton-frame",
-        title: current ? "Current state" : "Next state",
-        sandbox: "",
-        referrerPolicy: "no-referrer",
-        "data-preview": current ? "current" : "next",
-        "aria-hidden": current ? "false" : "true",
-      };
-    };
-
-    return h("div", {
-      ref: rootRef,
-      className: "lean-run-automaton",
-      role: "group",
-      "aria-label": title,
-      hidden: !(visible && shownFrame),
-      "aria-busy": retained ? "true" : undefined,
-    }, visible ? h("div", { className: "lean-run-automaton-controls" },
-      h("div", { className: "lean-run-view-toolbar", role: "group", "aria-label": "Playback" },
-        h("button", {
-          ref: playRef,
-          type: "button",
-          className: "lean-run-play",
-          "data-primary": playLeads ? "" : undefined,
-          disabled: !ready,
-          onClick: onPlayToggle,
-        }, playing ? "Pause" : "Play"),
-        h("button", {
-          ref: stepRef,
-          type: "button",
-          className: "lean-run-step",
-          disabled: !ready || playing,
-          onClick: onStep,
-        }, "Step"),
-        h("output", {
-          className: "lean-run-sequence-position",
-          "aria-live": playing ? "off" : "polite",
-        }, shownFrame?.label ?? ""),
-      ),
-      h("p", { className: "lean-run-sequence-error", role: "alert" }, shownFrame?.errorText ?? ""),
-      h("div", { className: "lean-run-automaton-preview" },
-        h("iframe", slotProps(0)),
-        h("iframe", slotProps(1)),
-      ),
-    ) : null);
   }
 
   function CanvasView({ payload, onReady, onError }) {
@@ -898,7 +669,7 @@ export function createRunUi(React) {
     };
 
     // Subscribe to document visibilitychange directly inside RunConsole so both
-    // published sites and the Cast infoview pause playing automata and custom
+    // published sites and the Cast infoview pause recorded, live and custom
     // views when hidden (StrictMode-safe symmetric cleanup).
     useLayoutEffect(() => {
       if (typeof document === "undefined") return;
@@ -910,7 +681,7 @@ export function createRunUi(React) {
       return () => document.removeEventListener("visibilitychange", onVisibilityChange);
     }, [isCustom]);
 
-    // Own the ExperimentHost and AutomatonPlayer for the lifetime of this
+    // Own the ExperimentHost and Playback for the lifetime of this
     // description + backend pair. Every rebind clears previous generation state
     // while preserving the reader's typed draft.
     useLayoutEffect(() => {
@@ -972,7 +743,7 @@ export function createRunUi(React) {
       });
       hostRef.current = host;
 
-      const player = isAutomaton ? new AutomatonPlayer(async () => {
+      const player = isAutomaton ? new Playback(async () => {
         let resolveCommit;
         const waitCommit = new Promise(resolve => { resolveCommit = resolve; });
         await host.advance();
@@ -1006,7 +777,9 @@ export function createRunUi(React) {
     const stale = !disabledReason && !isAutomaton && !isCustom && effectiveState === "success" &&
       resultInput !== null && inputValue !== resultInput;
     const editedAutomaton = isAutomaton && ready && appliedInput !== null && inputValue !== appliedInput;
-    const playLeads = isAutomaton && ready && !editedAutomaton && Boolean(viewPayload);
+    const playLeads = isAutomaton ? ready && !editedAutomaton && Boolean(viewPayload) :
+      isSequence && !stale && effectiveState === "success" && viewPayload?.data.steps.length > 0;
+    const traceStatus = playing ? "Playing" : "Trace ready";
 
     const statusLabel = disabledReason ? disabledReason :
       stale ? "Edited \u2014 Run to update" :
@@ -1015,7 +788,7 @@ export function createRunUi(React) {
       effectiveState === "idle" ? "Ready" :
       effectiveState === "loading" && progress?.phase === "download" ? "Downloading Lean" :
       effectiveState === "loading" && progress?.phase === "start" ? "Starting Lean" :
-      effectiveState === "success" && isSequence ? "Trace ready" :
+      effectiveState === "success" && isSequence ? traceStatus :
       effectiveState[0].toUpperCase() + effectiveState.slice(1);
 
     const showMeter = !disabledReason && effectiveState === "loading" &&
@@ -1023,8 +796,9 @@ export function createRunUi(React) {
     const meterValue = showMeter ? Math.min(progress.loaded, progress.total) : 0;
 
     const runDisabled = Boolean(disabledReason) || !active || (busy && !(isAutomaton && ready));
-    const stopDisabled = Boolean(disabledReason) ||
-      (!busy && !(isAutomaton && ready) && !customStoppable && !(isAutomaton && hostRef.current?.session));
+    const stoppable = busy || customStoppable || (isSequence && effectiveState === "success") ||
+      (isAutomaton && (ready || hostRef.current?.session));
+    const stopDisabled = Boolean(disabledReason) || !stoppable;
 
     // Synchronize host dataset attributes, transfer focus away from a button
     // that just became disabled, and dispatch queued lean-run-result events
@@ -1149,7 +923,7 @@ export function createRunUi(React) {
         if (el && !disabledRef.current) el.toggleAttribute("data-stale", nextStale);
         const textNode = statusRef.current?.firstChild;
         if (textNode && textNode.nodeType === 3) {
-          textNode.data = nextStale ? "Edited \u2014 Run to update" : (isSequence ? "Trace ready" : "Success");
+          textNode.data = nextStale ? "Edited \u2014 Run to update" : (isSequence ? traceStatus : "Success");
         }
         return;
       }
@@ -1232,7 +1006,8 @@ export function createRunUi(React) {
       });
     } else if (isSequence) {
       viewNode = h(SequenceView, {
-        payload: viewPayload, title: resultName, retained,
+        payload: viewPayload, title: resultName, retained, paused,
+        playLeads, playing, onPlayingChange: setPlaying,
         onReady: onViewReady, onError: displayViewError,
       });
     } else if (isAutomaton) {
@@ -1244,6 +1019,7 @@ export function createRunUi(React) {
         ready,
         playing,
         playLeads,
+        player: playerRef.current,
         playRef,
         stepRef,
         onPlayToggle: () => {

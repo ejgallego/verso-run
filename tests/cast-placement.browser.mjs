@@ -421,12 +421,32 @@ window.checkPlacement = async () => {
     await act(() => { slots()[2].querySelector(".lean-run-sequence-next").click(); });
     check(slots()[2].querySelector(".lean-run-sequence-position")?.textContent.includes("Step 2 of 6"),
       "SequenceView Next button advances step without another worker call");
+    const tracePlay = slots()[2].querySelector(".lean-run-play");
+    const traceDelay = slots()[2].querySelector(".lean-run-delay select");
+    await act(() => {
+      traceDelay.value = "100";
+      traceDelay.dispatchEvent(new Event("change", { bubbles: true }));
+      tracePlay.click();
+    });
+    await until(() => tracePlay.textContent === "Replay");
+    check(slots()[2].querySelector(".lean-run-scrubber").value === "5",
+      "recorded playback reaches the last frame in the infoview");
+    await act(() => {
+      traceDelay.value = "2000";
+      traceDelay.dispatchEvent(new Event("change", { bubbles: true }));
+      tracePlay.click();
+    });
+    await act(() => { tracePlay.click(); });
+    check(tracePlay.textContent === "Play" && slots()[2].querySelector(".lean-run-scrubber").value === "0",
+      "Replay rewinds and Pause keeps the selected frame");
     // 4. AutomatonView Game of Life: Step, Stop, and edit-invalidation Restart cleanup
     submit(3);
     await until(() => slots()[3].dataset.state === "success");
     const lifeWorker1 = workers.at(-1);
     check(slots()[3].querySelector(".lean-run-sequence-position")?.textContent === "Generation 0",
       "AutomatonView mounts Generation 0");
+    check(slots()[3].querySelector(".lean-run-delay select").value === "200" &&
+      !slots()[3].querySelector(".lean-run-scrubber"), "live timing is independent and only recordings seek");
     slots()[3].querySelector(".lean-run-step").click();
     await until(() => slots()[3].querySelector(".lean-run-sequence-position")?.textContent === "Generation 1");
     check(slots()[3].querySelector('iframe[data-preview="current"]')?.getAttribute("srcdoc")?.includes("Game of Life generation 1,"),

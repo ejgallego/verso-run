@@ -140,12 +140,18 @@ with serve_directory(served) as base:
         expected=run('...\n###\n...', count=130)
         record('forward execution passes generations 12 and 128 with exact native agreement')
         assert form().locator('[data-step], input[type=range]').count() == 0
+        delay = form().get_by_role('combobox', name='Delay between steps')
+        assert delay.input_value() == '200'
+        delay.select_option('500')
+        assert form().locator('.lean-run-sequence-position').text_content() == 'Generation 130'
         before = form().locator('.lean-run-automaton *').count()
         step(expected[131])
         assert form().locator('.lean-run-automaton *').count() == before
         form().evaluate('e => { e.statusWrites = 0; new MutationObserver(() => ++e.statusWrites).observe(e.querySelector(".lean-run-status"), {childList: true, characterData: true, subtree: true}); }')
         form().locator('.lean-run-play').click()
         page.wait_for_function('e => e.querySelector(".lean-run-sequence-position").textContent === "Generation 134"',arg=form().element_handle())
+        assert delay.input_value() == '500'
+        delay.select_option('200')
         # Live regions announce each write: playback writes "Playing" once and
         # silences the generation line until it pauses.
         assert form().evaluate('e => e.statusWrites') == 1

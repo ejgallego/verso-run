@@ -54,7 +54,7 @@ with serve_directory(site) as base, sync_playwright() as p:
         def show(selected, value):
             if genre == 'slides':
                 selected.evaluate('e => {const sections=[...document.querySelectorAll(".reveal .slides > section")];Reveal.slide(sections.indexOf(e.closest(".reveal .slides > section")),0);}')
-            field = selected.locator('input[type=text], select')
+            field = selected.locator('form').locator('input[type=text], select')
             if field.evaluate('e => e.tagName') == 'SELECT': field.select_option(value)
             else: field.fill(value)
             selected.locator('[type=submit]').click()
