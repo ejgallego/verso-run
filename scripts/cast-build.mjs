@@ -88,7 +88,7 @@ export async function castPlugin(build) {
   return {
     name: "verso-cast",
     setup(builder) {
-      builder.onResolve({ filter: /^verso-cast\/(katex|preview)$/ }, args => ({
+      builder.onResolve({ filter: /^verso-cast\/(katex|preview|boundary)$/ }, args => ({
         path: resolve(cast, manifest.exports["./" + args.path.slice("verso-cast/".length)]),
       }));
       builder.onResolve({ filter: /^__KATEX__$/ }, () => ({

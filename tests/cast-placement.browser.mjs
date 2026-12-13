@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import Widget from "../web/cast/widget.js";
+import { RunHostProvider, RunPlacement } from "../web/cast/placement.js";
 import { peer } from "@cast-test/infoview-peer";
 import { createVirRuntime } from "lean-vir";
 import { createBrowserHostBindings } from "lean-vir/host-bindings";
@@ -622,6 +623,38 @@ window.checkPlacement = async () => {
     await act(() => { debugToggle.click(); });
     fixture.sourceMapJson = '{"entries":[]}';
     checks.push("VersoCast cursor following, Highlight changes, and debug timing panel work end-to-end");
+
+    // A combined panel owns its page and supplies the runtime bytes itself.
+    const selection = new AbortController();
+    const { description, expectedExport } = contracts[0];
+    const page = {
+      uri, version: 42, signal: selection.signal,
+      session: {
+        async call(method, params) {
+          check(method === "VersoLeanRun.Cast.Server.programAtVersion", "combined panel uses version RPC");
+          check(params.expectedVersion === 42 && params.document === description.program &&
+            params.declaration === description.declaration, "combined panel requests the displayed entry");
+          return { uri, version: 42, callable: description.callable, expectedExport,
+            packageBase64: packagesByDeclaration[description.declaration] };
+        },
+      },
+    };
+    const runtime = {
+      manifest: runtimeManifest, contentId: runtimeManifest.contentId,
+      bytes: async () => wasmBytes.slice(),
+    };
+    await act(() => root.render(React.createElement(RunHostProvider, { page, matchesSelection: true, runtime },
+      React.createElement(RunPlacement, { description, collapsed: true, attributes: { id: "host-block" } },
+        "Embedded source"))));
+    check(document.querySelector("#host-block details")?.textContent.includes("Embedded source"),
+      "combined placement preserves host attributes and children");
+    await runAndExpect(0, "Hello, Ada!");
+    await act(() => {
+      selection.abort();
+      check(workers.every(worker => worker.terminated), "retiring the combined page stops its worker");
+    });
+    check(slots()[0].querySelector('[type="submit"]').disabled, "retired page disables Run");
+    checks.push("combined host runs a versioned entry with embedded Wasm and stops on page retirement");
   } finally {
     await act(() => root.unmount());
     globalThis.Worker = NativeWorker;

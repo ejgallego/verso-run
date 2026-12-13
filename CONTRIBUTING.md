@@ -404,7 +404,8 @@ UV_CACHE_DIR="$PWD/.cache/uv" UV_PYTHON_INSTALL_DIR="$PWD/.cache/uv-python" \
 | `src/authoring/` | Shared block elaboration, contracts, `Preview` CSP wrapper, and console rendering |
 | `src/manual/`, `src/blog/`, `src/slides/` | Genre adapters and public authoring imports |
 | `src/publication/` | Shared resource planning and Manual publication |
-| `src/cast/` | Optional Lean infoview preview via verso-cast |
+| `src/cast-embed/` | Embeddable Cast renderer helper (`Cast.Renderer`) and server RPC (`Cast.Server`), no widget bundle |
+| `src/cast/` | Optional standalone Lean infoview panel (`VersoLeanRun.Cast.widget`) via verso-cast |
 | `web/` | Input validation, thin native presenters, UI state, worker ownership, and invocation |
 | `doc/` | Verso user manual, checked examples, and native guide generator |
 | `demo/chapters/` | Manual, Blog, and Slides documents and their Lean functions |
@@ -437,7 +438,7 @@ transport. `Preview` owns HTML serialization and the sandbox CSP document shell
 inside the worker. `web/ui.js` defines the shared React component tree
 (`createRunUi(React)`) rendered through vendored `preact/compat` (`web/vendor/preact.js`)
 on published sites (`web/renderer.js`) and directly on VS Code's React in the Lean
-infoview (`web/cast/widget.js`). `web/presenter.js`, lazy-loaded `web/canvas.js`,
+infoview (`web/cast/placement.js`). `web/presenter.js`, lazy-loaded `web/canvas.js`,
 and `web/scene3d.js` supply sandboxed iframe load waits and 2D/WebGL2 rendering
 with RAII cleanup across published sites and the Lean infoview.
 `VersoLeanRun.Views` is the model/view import for ordinary producers. Its library

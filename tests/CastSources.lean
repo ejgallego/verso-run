@@ -15,6 +15,7 @@ public import Verso.Code.Highlighted
 public meta import CastEditorFixture
 public meta import CastMathDoc
 public meta import CastRichFixture
+public meta import VersoLeanRun.Cast.Renderer
 public meta import VersoLeanRun.Cast.Server
 public meta import Vir.Infoview.Package
 public meta import Lean.Elab.Command
@@ -124,6 +125,17 @@ run_cmd do
     | .error err => throwError "{err}"
   let some greetEntry := entries.find? (·.declaration == "greet")
     | throwError "Missing greet entry in CastEditorFixture"
+  let runBlock := VersoLeanRun.Block.leanRun greetEntry
+  let some mount := VersoLeanRun.Cast.Renderer.runHostBlock? "demoRun" runBlock
+    | throwError "Run entry did not request a Cast host component"
+  unless mount.name == "demoRun" && mount.children &&
+      mount.props == #[("description", greetEntry.browserDescription), ("collapsed", toJson greetEntry.collapsed)] do
+    throwError "Run host must receive its source children and structured public props"
+  for other in #[{ runBlock with name := `OtherExtension }, { runBlock with data := .null }] do
+    unless (VersoLeanRun.Cast.Renderer.runHostBlock? "demoRun" other).isNone &&
+        (VersoLeanRun.Cast.Renderer.runBlockIdentity? other).isNone do
+      throwError "Run took ownership of an unrelated or malformed block"
+  logInfo "PASS Cast host mount preserves source children and delegates unrelated blocks"
   let multilineGreet := { greetEntry with form := ⟨.string .multiline, .text⟩ }
   let pairPage := { basePage with document := mkDocWith #[mkRunBlock greetEntry, mkRunBlock multilineGreet] }
   match ← liftIO <| VersoLeanRun.Cast.Server.prepareProgram pairPage "CastEditorFixture" "greet" with

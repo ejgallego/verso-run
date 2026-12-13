@@ -16,7 +16,8 @@ module.
 | `VersoLeanRunPublish` | `src/publication/` | `Publish`, `Publication`, `ResultPresenter` |
 | `VersoLeanRunBlog` | `src/blog/` | `Blog`, `Blog.Publish` |
 | `VersoLeanRunSlides` | `src/slides/` | `Slides`, `Slides.Publish` |
-| `VersoLeanRunCast` | `src/cast/` | `Cast`, `Cast.Server` (optional infoview preview) |
+| `VersoLeanRunCastEmbed` | `src/cast-embed/` | `Cast.Renderer`, `Cast.Server` (embeddable Cast renderer & RPC, no widget bundle) |
+| `VersoLeanRunCast` | `src/cast/` | `Cast` (optional standalone infoview panel) |
 
 Each library's `srcDir` is disjoint. Module paths within these directories retain
 their public Lean names, so moving files does not change imports. Explicit module

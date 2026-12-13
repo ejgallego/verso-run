@@ -5,6 +5,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { root, packageDir } from "../scripts/cast-build.mjs";
+import { editorBackend } from "../web/cast/backend.js";
 
 const vir = packageDir("lean_vir");
 const virManifest = JSON.parse(await readFile(resolve(vir, "package.json"), "utf8"));
@@ -52,6 +53,27 @@ try {
   assert.equal(programs[0].status, "disposed");
   assert.throws(() => programs[0].call(contracts[0].description.callable, "Ada"), /disposed/);
   assert.equal(programs[1].call(contracts[1].description.callable, 9n), 18n);
+  // A combined panel can keep showing old content while a new version checks.
+  // Never run a mismatched reply or finish a call after the host retires it.
+  {
+    const { description, expectedExport } = contracts[0];
+    const selection = new AbortController();
+    const uri = "file:///blueprint.lean";
+    const reply = { uri, version: 7, callable: description.callable, expectedExport, packageBase64: "AQID" };
+    const page = { uri, version: 7, signal: selection.signal, session: { call: async () => reply } };
+    let loads = 0;
+    const backend = editorBackend(page, { bytes: async () => { loads++; } });
+    for (const mismatch of [{ version: 8 }, { uri: "file:///other.lean" }, { callable: "other" }]) {
+      page.session.call = async () => ({ ...reply, ...mismatch });
+      await assert.rejects(backend.acquireCall(description), /does not match the displayed page/);
+    }
+    page.session.call = async () => reply;
+    const pending = backend.acquireCall(description);
+    selection.abort();
+    await assert.rejects(pending, { name: "AbortError" });
+    assert.equal(loads, 0);
+    console.log("PASS combined host rejects stale and retired page replies");
+  }
   const result = {
     runtimeContentId: runtimeManifest.contentId,
     leanRevision: runtimeManifest.descriptor.compatibility.leanRevision,
@@ -61,6 +83,7 @@ try {
       "pre-await input snapshots",
       "independent program disposal",
       "post-disposal refusal",
+      "combined host rejects stale and retired page replies",
     ],
     actualEditorObserved: false,
   };

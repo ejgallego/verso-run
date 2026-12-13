@@ -26,11 +26,17 @@ export function editorBackend(page, runtime, createWorker) {
       const signals = [signal, page.signal].filter(Boolean);
       const joined = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
       const work = (async () => {
-        const reply = await page.session.call("VersoLeanRun.Cast.Server.program", {
-          snapshotRef: page.snapshotRef,
-          document: description.program,
-          declaration: description.declaration,
-        }, { abortSignal: joined });
+        const reply = page.snapshotRef
+          ? await page.session.call("VersoLeanRun.Cast.Server.program", {
+              snapshotRef: page.snapshotRef,
+              document: description.program,
+              declaration: description.declaration,
+            }, { abortSignal: joined })
+          : await page.session.call("VersoLeanRun.Cast.Server.programAtVersion", {
+              expectedVersion: page.version,
+              document: description.program,
+              declaration: description.declaration,
+            }, { abortSignal: joined });
         if (joined?.aborted) throw joined.reason;
         if (!current() || !reply || typeof reply !== "object" ||
             reply.uri !== page.uri || reply.version !== page.version ||
