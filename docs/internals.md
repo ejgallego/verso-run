@@ -32,9 +32,11 @@ Authoring depends on views, preview, and the native compiler APIs.
 View models and `Preview` use stdlib `Lean.Html` and import no Verso modules.
 HTML syntax and rendering come from `Lean.Data.Html`. Built-in views (`text`,
 `html`, `sequence`, `automaton`, `canvas`, `scene3d`) do not ship a separate main-thread
-Wasm presenter; thin native browser modules (`web/presenter.js`, `web/canvas.js`,
-`web/scene3d.js`) own DOM controls, sandboxed iframe mounting, 2D/WebGL2 drawing,
-paint backpressure, and RAII cleanup across published sites and the Lean infoview. VIR packages
+Wasm presenter; `web/ui.js` defines the shared React component tree
+(`createRunUi(React)`) backed by vendored `preact/compat` (`web/vendor/preact.js`)
+on published sites and VS Code's React in the Lean infoview, while `web/presenter.js`
+and lazy-loaded `web/canvas.js` / `web/scene3d.js` handle sandboxed iframe waits and
+2D/WebGL2 drawing with RAII cleanup. VIR packages
 executable declarations together with their reachable IR dependencies.
 
 `tests/client.py` checks source-directory ownership and import phases, then runs a
@@ -262,9 +264,10 @@ limits of 16,384 value nodes and 128 levels of nesting. These are
 input/output bounds, not a Wasm heap budget. Stop provides actual interruption; execution
 of trusted compiled code can allocate memory before an output limit is checked. Browser Lean elaboration, custom foreign-function providers, author-selected
 browser IO/DOM/React exports, tactics, and general dependent interfaces are not
-supported by Run forms. Thin native JavaScript presenters (`web/presenter.js`, `web/canvas.js`,
-`web/scene3d.js`) manage DOM controls, sandboxed iframes, and 2D/WebGL2 canvases
-for built-in views without exposing an arbitrary DOM interface to authors.
+supported by Run forms. Shared React UI components (`web/ui.js`) together with
+`web/presenter.js` and lazy-loaded `web/canvas.js` / `web/scene3d.js` manage
+controls, sandboxed iframes, and 2D/WebGL2 canvases for built-in views without
+exposing an arbitrary DOM interface to authors.
 
 Forms group the highlighted source above a quiet input/result area, with aligned controls,
 visible keyboard focus, and wrapping on narrow screens. They have labels, keyboard
@@ -284,6 +287,7 @@ highlighted source without interactive controls.
 | Slides | `ad0402e4d76c6efc8a397a3782ac4f652739264e` |
 | Cast | `b2a5dc236677da0d785a6a561cec4dd0ffe38cbe` (optional infoview preview) |
 | Runtime | `bb3aaf703204ce62b8120897e07d6e92514a05b1b496109365c3aa713d960084` |
+| Preact (`preact/compat`) | `10.26.4` (tarball SHA256 `3ee2f67884ecaad0652a3bb75d1b6734518dc276f0af653e9fb2d24bfc441c27`, reproduced by `node scripts/vendor-preact.mjs --check`) |
 
 Lake acquires and verifies VIR's matching runtime; authors do not need a separate
 SDK installation or Wasm build. The runtime uses compatibility version 7,
@@ -320,14 +324,18 @@ entries with `VersoLeanRun.Preview.renderHtml`, `renderSequence`, and
 CSP shell (`VersoLeanRun.Preview.document`) inside the dedicated worker; `CanvasView`
 and `Scene3DView` transfer packed `ByteArray` buffers zero-copy (`Uint8Array`).
 
-On the browser side, thin native JS presenters (`web/presenter.js` for `html`,
-`sequence`, and `automaton`; `web/canvas.js` for `canvas`; `web/scene3d.js` for
-`scene3d`) own DOM controls, sandboxed iframe mounting, 2D/WebGL2 rendering,
-orbit controls, double-buffered paint backpressure, and RAII cleanup
-(`AbortController` listener scopes and WebGL2 context/resource disposal). On Run,
-`ViewHost.retain` keeps a shown view on screen, inert and `aria-busy`, until `show`
-replaces it or the run ends without a result; an automaton stages the new first
-frame behind the old board. Because built-in views need
+On the browser side, `web/ui.js` defines a single declarative React component
+tree (`createRunUi(React)`) shared between published sites (mounted via
+`web/renderer.js` and vendored `preact/compat` in `web/vendor/preact.js`) and
+the Cast infoview (rendered directly on VS Code's React in `web/cast/widget.js`).
+`web/presenter.js` owns the sandboxed iframe load/paint wait; validator-only
+`web/canvas-contract.js` and `web/scene3d-contract.js` check 2D/3D payloads in
+the worker on demand, while `web/canvas.js` and `web/scene3d.js` are dynamically
+imported on the main thread for 2D/WebGL2 rendering, orbit controls, and WebGL2
+context/resource disposal. On Run,
+the view components retain a shown view on screen, inert and `aria-busy`, until
+the next result replaces it or the run ends without a result; `AutomatonView`
+stages the new first frame behind the old board. Because built-in views need
 no separate main-thread Wasm presenter bundle or presenter RPC, Manual, Blog,
 Slides, and the Cast infoview share the exact same built-in view pipeline.
 
@@ -352,7 +360,7 @@ reconstruction of a transition function.
 The worker retains the callback and current model. Advance messages call it and
 transfer one rendered `Frame String`; neither the callback nor a DOM handle
 crosses `postMessage`. Reinitialisation creates a fresh worker so old session
-handles cannot accumulate. `ViewHost` stages the next sandbox document in a
+handles cannot accumulate. `AutomatonView` stages the next sandbox document in a
 second iframe, then commits the frame and its label together after loading. The
 visible iframe is never navigated during a transition. If the tab becomes hidden
 after the document has loaded, the pending paint wait settles; an unloaded
@@ -375,9 +383,10 @@ states; an ordinary live model keeps only its current state.
 For richer displays, functions return `Html`, `Sequence α`, `Automaton α`,
 `CanvasView`, `Scene3DView`, or explicitly rendered views instead of scalar results. HTML and
 SVG generation (plus CSP wrapping via `VersoLeanRun.Preview`) run in compiled
-Lean in the worker. Thin native JavaScript presenters own DOM controls, iframe
-mounting, canvas drawing, worker messages, and cancellation; JavaScript never
-evaluates the model or interprets the sequence's meaning.
+Lean in the worker. Shared React components (`web/ui.js`) and lazy canvas/3D
+modules own controls, iframe mounting, canvas drawing, worker messages, and
+cancellation; JavaScript never evaluates the model or interprets the sequence's
+meaning.
 
 Sequence transport is typed data, with no JSON encoding or parsing in the execution
 path. Html markup remains a String at the sandboxed document boundary. All HTML,
@@ -452,7 +461,16 @@ boundary is deliberate, rather than a claim of end-to-end zero-copy transport.
 The core worker retains compiler-contract checking, errors and real termination
 on Stop. A normalizer import or asynchronous normalization has a loading deadline.
 
-The renderer module exports synchronous `mount(slot, { signal })`. The slot is a
+The renderer module exports either imperative `mount(slot, { signal })` or a
+React component factory `createComponent(React)`.
+
+When exporting `createComponent(React)`, the factory receives the active React
+runtime (full `preact/compat` on published sites) and returns a component
+`({ value, signal, paused }) => Element`. The component is memoized per module,
+wrapped in an `ErrorBoundary`, and given a per-result `AbortSignal` that aborts
+on replacement, Stop, or unmount; `paused` tracks tab visibility.
+
+When exporting synchronous `mount(slot, { signal })`, the slot is a
 persistent `.lean-run-result` element inside the owning `.lean-run` placement.
 Mount returns two required hooks and up to three optional hooks:
 

@@ -100,7 +100,7 @@ addEventListener("DOMContentLoaded", () => {
       }
       // The current slide's consoles open their programs before Run.
       owner.inView(shown);
-      element.querySelector('[type="submit"]').disabled = !shown || busyStates.has(element.dataset.state);
+      owner.setActive(shown);
     }
   };
   const refresh = () => {

@@ -1,5 +1,12 @@
-import { validateCanvasView } from "./contract.js";
 import { formatError } from "./lifetime.js";
+import { validateCanvasView } from "./canvas-contract.js";
+export {
+  MAX_CANVAS_DIMENSION,
+  MAX_CANVAS_COMMANDS,
+  MAX_CANVAS_POINTS,
+  MAX_CANVAS_TEXT,
+  validateCanvasView,
+} from "./canvas-contract.js";
 
 function rgbaString(color) {
   return `rgba(${color.r}, ${color.g}, ${color.b}, ${color.a / 255})`;

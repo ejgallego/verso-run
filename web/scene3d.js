@@ -1,5 +1,14 @@
-import { validateScene3DView } from "./contract.js";
 import { Scope, formatError } from "./lifetime.js";
+import { validateScene3DView } from "./scene3d-contract.js";
+export {
+  MAX_SCENE3D_DIMENSION,
+  MAX_SCENE3D_MESHES,
+  MAX_SCENE3D_LINES,
+  MAX_SCENE3D_POINTS,
+  MAX_SCENE3D_VERTICES,
+  MAX_SCENE3D_INDICES,
+  validateScene3DView,
+} from "./scene3d-contract.js";
 
 const MESH_VERTEX_SHADER = `#version 300 es
 precision highp float;

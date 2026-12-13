@@ -44,11 +44,18 @@ def check_descriptions(root, plan):
         parser.close()
         descriptions.extend(parser.descriptions)
     assert descriptions, root
+    required_keys = {'program', 'declaration', 'callable', 'form', 'initialInput', 'collapsed'}
+    optional_keys = {'label', 'parameter', 'height'}
     for data in descriptions:
-        assert set(data) == {'program', 'declaration', 'callable', 'form',
-                             'initialInput', 'collapsed'}, (root, data)
+        assert required_keys <= set(data) <= (required_keys | optional_keys), (root, data)
         assert all(isinstance(data[key], str) for key in
                    ['program', 'declaration', 'callable', 'initialInput'])
+        if 'label' in data:
+            assert isinstance(data['label'], str) and data['label']
+        if 'parameter' in data:
+            assert isinstance(data['parameter'], str) and data['parameter']
+        if 'height' in data:
+            assert isinstance(data['height'], int) and 80 <= data['height'] <= 1200
         assert isinstance(data['form'], dict)
         assert set(data['form']) == {'input', 'presentation'}
         assert isinstance(data['collapsed'], bool)

@@ -6,9 +6,16 @@ import { createVirRuntime } from "lean-vir";
 import { createBrowserHostBindings } from "lean-vir/host-bindings";
 import { createBrowserReactHostBindings } from "lean-vir/react-host-bindings";
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const check = (value, message) => { if (!value) throw Error(message); };
-const act = action => React.act(async () => { await action(); });
+const act = async action => {
+  const prev = globalThis.IS_REACT_ACT_ENVIRONMENT;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  try {
+    return await React.act(async () => { await action(); });
+  } finally {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = prev;
+  }
+};
 const until = async (predicate, timeout = 30000) => {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
@@ -411,7 +418,7 @@ window.checkPlacement = async () => {
     await until(() => slots()[2].dataset.state === "success");
     check(slots()[2].querySelector(".lean-run-sequence-position")?.textContent.includes("Step 1 of 6"),
       "SequenceView renders initial step");
-    slots()[2].querySelector(".lean-run-sequence-next").click();
+    await act(() => { slots()[2].querySelector(".lean-run-sequence-next").click(); });
     check(slots()[2].querySelector(".lean-run-sequence-position")?.textContent.includes("Step 2 of 6"),
       "SequenceView Next button advances step without another worker call");
     // 4. AutomatonView Game of Life: Step, Stop, and edit-invalidation Restart cleanup
@@ -424,7 +431,7 @@ window.checkPlacement = async () => {
     await until(() => slots()[3].querySelector(".lean-run-sequence-position")?.textContent === "Generation 1");
     check(slots()[3].querySelector('iframe[data-preview="current"]')?.getAttribute("srcdoc")?.includes("Game of Life generation 1,"),
       "AutomatonView Step advances to Generation 1");
-    slots()[3].querySelector(".lean-run-stop").click();
+    await act(() => { slots()[3].querySelector(".lean-run-stop").click(); });
     check(lifeWorker1.terminated && slots()[3].dataset.state === "stopped",
       "Stop terminates live Automaton worker");
     check(slots()[3].querySelector(".lean-run-automaton")?.hidden,
@@ -453,8 +460,10 @@ window.checkPlacement = async () => {
     check(inputError.hidden && !seedField.hasAttribute("aria-invalid"),
       "a valid seed clears the field message");
     const lifeTextarea = slots()[3].querySelector("textarea");
-    lifeTextarea.value = "##\n##";
-    lifeTextarea.dispatchEvent(new Event("input", { bubbles: true }));
+    await act(() => {
+      lifeTextarea.value = "##\n##";
+      lifeTextarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     check(slots()[3].querySelector('[type="submit"]').textContent === "Restart",
       "editing active Automaton input updates submit button to Restart");
     check(slots()[3].querySelector(".lean-run-input-note").textContent.includes("Restart"),
