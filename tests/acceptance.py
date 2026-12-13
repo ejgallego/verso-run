@@ -151,6 +151,8 @@ with serve_directory(server_root) as base:
                 if len(workers) != seen: seen, since = len(workers), time.monotonic()
             return seen
 
+        # Use function predicates so Playwright can reuse them on later polls
+        # without asking the page to evaluate strings under Verso’s script policy.
         # Exercise the public promise against a held real browser fetch, not only the UI.
         loading = browser.new_page()
         loading.on('pageerror', lambda error: errors.append(str(error)))
@@ -185,7 +187,7 @@ with serve_directory(server_root) as base:
         start_publication_calls('publication-stop', 1)
         wait_publications(1)
         loading.evaluate('loadingCase.hosts[0].stop()')
-        loading.wait_for_function('loadingCase.outcomes[0].error === "AbortError"', timeout=1000)
+        loading.wait_for_function('() => loadingCase.outcomes[0].error === "AbortError"', timeout=1000)
         assert loading.evaluate('loadingCase.states[0]') == 'stopped'
         assert not loading.workers
         # Leave the stopped response held; retry must acquire a different request.
@@ -195,7 +197,7 @@ with serve_directory(server_root) as base:
         }''')
         wait_publications(2)
         held_publications[1].fulfill(content_type='application/json', body=json.dumps(plan))
-        loading.wait_for_function('loadingCase.retry?.value !== undefined', timeout=20000)
+        loading.wait_for_function('() => loadingCase.retry?.value !== undefined', timeout=20000)
         assert loading.evaluate('loadingCase.retry.value') == oracle('greet', 'retry')
         loading.evaluate('loadingCase.hosts[0].dispose()')
         # Only now finish the intercepted, already cancelled request in the test harness.
@@ -205,10 +207,10 @@ with serve_directory(server_root) as base:
         start_publication_calls('publication-shared', 2)
         wait_publications(3)
         loading.evaluate('loadingCase.hosts[0].stop()')
-        loading.wait_for_function('loadingCase.outcomes[0].error === "AbortError"', timeout=1000)
+        loading.wait_for_function('() => loadingCase.outcomes[0].error === "AbortError"', timeout=1000)
         assert loading.evaluate('loadingCase.outcomes[1].pending') is True
         held_publications[2].fulfill(content_type='application/json', body=json.dumps(plan))
-        loading.wait_for_function('loadingCase.outcomes[1].value !== undefined', timeout=20000)
+        loading.wait_for_function('() => loadingCase.outcomes[1].value !== undefined', timeout=20000)
         assert loading.evaluate('loadingCase.outcomes[1].value') == oracle('greet', 'placement 1')
         loading.evaluate('loadingCase.hosts.forEach(host => host.dispose())')
         loading.close()
