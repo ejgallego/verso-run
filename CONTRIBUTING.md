@@ -200,7 +200,7 @@ UV_CACHE_DIR="$PWD/.cache/uv" UV_PYTHON_INSTALL_DIR="$PWD/.cache/uv-python" \
 
 This gate builds a fresh temporary project, runs its copied site at root and
 nested URLs, and retains the inputs, manifest, logs and results before removing
-the temporary build. CI runs it separately from the older starter and the exact
+the temporary build. CI runs it separately from the starter and the exact
 candidate-consumer gate.
 
 Check downstream consumption of your committed candidate separately:

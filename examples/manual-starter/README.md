@@ -1,7 +1,7 @@
 # A small runnable manual
 
 Copy this directory to start an independent Verso Manual project. It includes
-two compiled examples: a `String → String` greeting and a `String → Html` card.
+a `String → String` greeting and a `String → Lean.Html` card.
 The project uses a published `verso-run` Git revision and has no sibling checkout,
 local path dependency, or Illuminate example code.
 
@@ -26,20 +26,16 @@ also creates single-page HTML in `_out/html-single` and TeX in `_out/tex`.
 Serve the complete HTML directory over HTTP, including `lean-run/` and all
 generated assets. The site also works when copied under a nested URL prefix.
 
-This starter pins public extension revision `f2a1491`. In that revision,
-`entry` selects a function without an export attribute, and its result type
-selects text or HTML display. See [the authoring guide](https://github.com/ejgallego/verso-run/blob/f2a1491257b8ad0c71b0468abf909c6dcfda9459/docs/authoring.md).
-
-The toolchain and dependency revision are pinned. Lake fetches the matching
-Verso, VIR, and locked runtime through `verso-run`. Keep these revisions
-compatible when updating the dependency.
+This project pins Lean 4.37.0-rc2 and [verso-run `f2ca187`](https://github.com/ejgallego/verso-run/tree/f2ca187f0d34e4ec14ff6b592d44c8ffe76a504a).
+Lake fetches the matching Verso, VIR, and runtime. See the
+[authoring guide](https://ejgallego.github.io/verso-run/guide/authoring/)
+for the project setup and more examples.
 
 ## The pieces to edit
 
-- `chapters/Starter/Chapter.lean`: the document and runnable declarations.
-  `entry` registers scalar callables. For an HTML result, the build generates a
-  `String → String` adapter named `<entry>.leanRunHtml` that serializes the `Html`
-  value for the browser preview.
+- Write the document and runnable functions in `chapters/Starter/Chapter.lean`.
+  Use `entry` to select a function. Its result type determines how the reader
+  sees the output. For HTML, use `html%{…}` to escape text such as the name.
 - `resources/Starter/Resources.lean`: embeds the complete runtime and program
   `ResourceSet` returned by `include_vir_assets (modules := #[Starter.Chapter])`
   in the `StarterResources` library.
@@ -53,14 +49,14 @@ compatible when updating the dependency.
 
 Add a function to the chapter and select it with `entry`. The build includes
 the selected callable and its dependencies in the chapter's program bundle.
-Supported forms are pure, monomorphic `String → String`, `Nat → Nat`,
-`Bool → Bool`, `UInt64 → UInt64`, and `String → Verso.Output.Html`.
-Use `+multiline` to give String inputs a textarea; Ctrl+Enter or ⌘+Enter runs
+Examples of pure, monomorphic functions include `String → String`, `Nat → Nat`,
+`Bool → Bool`, `UInt64 → UInt64`, and `String → Lean.Html`.
+Use `+multiline` to give String inputs a textarea. Ctrl+Enter or ⌘+Enter runs
 the function. The document build compiles the displayed source, while readers
 change its input. Unsupported types and unavailable runtime operations are
 reported during authoring or resource preparation.
 
-Keep `compiler.postponeCompile false`; native precompilation is not qualified.
+Keep `compiler.postponeCompile false`. Native precompilation is not qualified.
 The chapter imports extension support, while the native generator imports the
 chapter and its separate resource carrier. Keep these dependencies acyclic.
 

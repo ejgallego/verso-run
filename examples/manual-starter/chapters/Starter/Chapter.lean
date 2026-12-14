@@ -17,14 +17,11 @@ public def Starter.greet (name : String) : String :=
 
 # HTML card
 
-This function returns typed HTML. Verso escapes the name when rendering it.
+This function returns typed HTML. Lean escapes the name when rendering it.
 
 ```leanRun (entry := Starter.card) (input := "Ada")
-open Verso.Output.Html
-
-public def Starter.card (name : String) :
-    Verso.Output.Html :=
-  {{ <section style="padding:1rem;background:#edf5ff">
-    <h2> "Hello, " {{name}} "!" </h2>
-  </section> }}
+public def Starter.card (name : String) : Lean.Html :=
+  html%{<section style="padding:1rem;background:#edf5ff">
+    <h2>Hello, {name}!</h2>
+  </section>}
 ```

@@ -268,7 +268,7 @@ copy these values into the project as shown.
 `lean-toolchain`:
 
 ```
-leanprover/lean4:v4.36.0-rc2
+leanprover/lean4:v4.37.0-rc2
 ```
 
 `lakefile.lean`:
@@ -279,7 +279,7 @@ open Lake DSL
 
 require verso_run from git
   "https://github.com/ejgallego/verso-run" @
-  "96551169243fb04887d22f3daa25a34bf4227ccc"
+  "f2ca187f0d34e4ec14ff6b592d44c8ffe76a504a"
 
 package my_manual
 
@@ -347,9 +347,8 @@ Open [http://127.0.0.1:8795/](http://127.0.0.1:8795/) and press Run to display
 needed. Keep the generated `lake-manifest.json` with the project to record its
 resolved dependencies.
 
-The separate [Manual starter](https://github.com/ejgallego/verso-run/blob/main/examples/manual-starter/README.md)
-targets an older release. Follow its own README and linked guide when copying
-that project.
+You can also copy the [Manual starter](https://github.com/ejgallego/verso-run/blob/main/examples/manual-starter/README.md).
+It uses the same toolchain and extension revision and adds a typed HTML example.
 
 Additional chapters follow the same pattern: register their document libraries,
 add their resource prerequisites and include their modules in the resource set.

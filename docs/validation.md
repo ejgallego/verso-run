@@ -79,14 +79,14 @@ is checked again before Pages upload. Build and preview commands are in
 The [contributor guide](../CONTRIBUTING.md) gives commands and explains mutation
 test isolation. CI also cold-builds the independently pinned
 [author starter](../examples/manual-starter/README.md) without Lake artifact-cache
-reuse and runs its 11 checks. The starter acquires public extension `f2a1491` and
+reuse and runs its 11 checks. The starter acquires public extension `f2ca187` and
 the selected runtime through its complete Git manifest, without local seeds.
 
 Full acceptance includes the Illuminate SVG example as well as scalar, HTML,
 finite, and live views. Partial builds and client results do not establish full
-demo acceptance. The independently pinned starter qualifies public extension
-`f2a1491` on Lean 4.35.0-rc4; candidate integration separately checks the revision
-under review. Exact project dependencies are listed in the
+demo acceptance. The starter and the guide project use Lean 4.37.0-rc2.
+The candidate integration test checks the revision under review. Exact project
+dependencies are listed in the
 [dependency table](internals.md#pinned-dependencies).
 
 Publication loading cancellation is qualified before any response, with fresh-fetch
