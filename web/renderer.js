@@ -82,12 +82,15 @@ export function enhance(element, backend = siteBackend) {
 
   // Preserve any text typed into the server-rendered fallback control before
   // enhancement (e.g. slow module load or lazily enhanced Slides) and restore
-  // keyboard focus if that control was active. Never mutate description.initialInput
-  // so custom normalizers keep the author's original metadata.
+  // keyboard focus and selection if that control was active.
+  // Keep description.initialInput intact for custom normalizers.
   const existingMount = element.querySelector(".lean-run-mount");
   const serverConsole = existingMount ? null : element.querySelector(".lean-run-console");
   const priorControl = (serverConsole ?? existingMount)?.querySelector("input, textarea, select") ?? null;
   const wasFocused = Boolean(priorControl && typeof document !== "undefined" && document.activeElement === priorControl);
+  const selection = wasFocused && priorControl.selectionStart != null
+    ? [priorControl.selectionStart, priorControl.selectionEnd, priorControl.selectionDirection]
+    : null;
   let initialDraft = null;
   if (draftValues.has(element)) {
     initialDraft = draftValues.get(element);
@@ -116,6 +119,7 @@ export function enhance(element, backend = siteBackend) {
   if (wasFocused) {
     const nextControl = mount.querySelector("input, textarea, select");
     nextControl?.focus({ preventScroll: true });
+    if (selection) nextControl?.setSelectionRange(...selection);
   }
 
   const owner = {

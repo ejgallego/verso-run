@@ -93,6 +93,26 @@ with serve_directory(served) as base, sync_playwright() as p:
     page = browser.new_page()
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
+    # Hold the renderer while the reader selects the preset in the static input.
+    held = []
+    page.route('**/lean-run/renderer.js', lambda route: held.append(route), times=1)
+    with page.expect_request('**/lean-run/renderer.js'):
+        page.goto(base + 'root/guide/authoring/', wait_until='domcontentloaded')
+    greeting = page.locator('.lean-run[data-experiment*="Demo.greet"]').first
+    field = greeting.locator('input')
+    field.focus()
+    field.evaluate("e => e.setSelectionRange(0, 3, 'backward')")
+    assert len(held) == 1
+    held[0].continue_()
+    greeting.locator('.lean-run-mount input').wait_for()
+    selection = field.evaluate('''e => [
+        e === document.activeElement, e.selectionStart, e.selectionEnd, e.selectionDirection
+    ]''')
+    assert selection == [True, 0, 3, 'backward'], selection
+    page.keyboard.insert_text('Eve')
+    assert field.input_value() == 'Eve'
+    record('enhancement keeps the selected preset and focus so typing replaces it')
+
     for prefix in ['root', 'nested/prefix']:
         page.set_viewport_size({'width': 1280, 'height': 900})
         home = base + prefix + '/guide/'
