@@ -29,11 +29,6 @@ const statusStyle = {
   overflow: "hidden",
   textOverflow: "ellipsis",
 };
-const noteStyle = {
-  margin: "6px 0 0",
-  fontSize: "0.85em",
-  color: "var(--vscode-descriptionForeground, light-dark(#57606a, #9198a1))",
-};
 const followStyle = `[data-cast-preview] .vir-verso-block-focused {
   scroll-margin-top: calc(var(--cast-shell-height, 0px) + .5em); scroll-margin-bottom: .5em; }`;
 
@@ -54,8 +49,9 @@ function measure(update, committed, first) {
     start <= requested && requested <= received && received <= decoded && decoded <= committed;
   if (!ordered || serverNanos > nanos(received - requested)) {
     return {
-      measurement: { label, span: "server phases only", phases: server },
-      note: "The browser readings were inconsistent with the server's; showing the server phases.",
+      measurement: { label, span: "server phases only", phases: server,
+        about: "Only the phases timed on the server are included." },
+      warning: "The browser readings were inconsistent with the server's; showing the server phases.",
     };
   }
   const phases = [
@@ -71,15 +67,18 @@ function measure(update, committed, first) {
       span: notified !== undefined ? "edit → content committed" : "request → content committed",
       phases,
       total: nanos(committed - start),
+      about: notified !== undefined
+        ? "Lean processing spans the edit notification through the preview request after Lean checks the file."
+        : "Timing starts at the preview request and excludes earlier elaboration.",
     },
-    note: notified !== undefined
-      ? "Lean processing runs from the edit notification until Lean reports the file processed and the page is requested."
-      : "Earlier elaboration is not measured; the request waits for nothing that Lean already finished.",
   };
 }
 
+// Cast decodes the complete Debug.Report, including history and each measurement's about field.
+const historyLimit = 30;
+
 function createTimingStore() {
-  let value = { measurement: null, details: [], notes: [] };
+  let value = { measurement: null, details: [], notes: [], history: [] };
   const listeners = new Set();
   return {
     get: () => value,
@@ -261,8 +260,16 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
       });
       return;
     }
-    const { measurement, note } = measure(update, performance.now(), recorded.current.completed++ === 0);
-    store.set({ measurement, details: [["payload", kilobytes(update.bytes)]], notes: [note] });
+    const { measurement, warning } = measure(update, performance.now(), recorded.current.completed++ === 0);
+    const total = measurement.total ?? measurement.phases.reduce((sum, phase) => sum + phase.nanos, 0);
+    store.set({
+      measurement,
+      details: [["payload", kilobytes(update.bytes)]],
+      notes: warning ? [warning] : [],
+      history: measurement.phases.length
+        ? [...previous.history, { label: measurement.label, total }].slice(-historyLimit)
+        : previous.history,
+    });
   }, [state.lastUpdate, store]);
 
   const pageHasErrors = Boolean(
@@ -287,14 +294,11 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
     React.createElement("header", { ref: header, "data-cast-preview-shell": true, style: headerStyle },
       React.createElement("div", { style: controlsStyle },
         toggle("Debug", debug, setDebug),
-        toggle("Follow cursor", followCursor, setFollowCursor)),
-      React.createElement("p", { role: "status", title: messageTitle, style: statusStyle }, message)),
-    debug && React.createElement("div", { "data-cast-debug": true },
-      React.createElement("div", { style: controlsStyle },
-        toggle("Highlight changes", highlightChanges, setHighlightChanges)),
-      React.createElement("p", { style: noteStyle },
-        "Whole checked page · raw document · no website traversal"),
-      React.createElement(TimingPanel, { store, debugPanel })),
+        toggle("Follow cursor", followCursor, setFollowCursor),
+        debug && toggle("Highlight changes", highlightChanges, setHighlightChanges)),
+      React.createElement("p", { role: "status", title: messageTitle, style: statusStyle }, message),
+      debug && React.createElement("div", { "data-cast-debug": true },
+        React.createElement(TimingPanel, { store, debugPanel }))),
     renderPage({ view }, state, {
       debug,
       cursor: followCursor ? cursor : null,

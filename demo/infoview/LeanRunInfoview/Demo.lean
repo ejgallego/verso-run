@@ -19,9 +19,9 @@ show_panel_widgets [local VersoLeanRun.Cast.widget with LeanRunInfoview.widgetPr
 
 This document exercises compiled Lean functions inside the VS Code infoview
 through VIR and Verso Cast. Move the cursor across sections to watch the preview
-follow your edits; change any function, wait for Lean to recheck, and choose
-*Run* again. Open the *Debug* drawer in the preview header to inspect render and
-worker timing.
+follow your edits. Change a function, wait for Lean to recheck it, and choose
+*Run* again. Open *Debug* to see how long the preview takes to update after an
+edit. Running an example leaves the preview timings unchanged.
 
 # Scalar calls and exact arithmetic
 
