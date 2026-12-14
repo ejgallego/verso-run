@@ -119,7 +119,8 @@ export function enhance(element, backend = siteBackend) {
   if (wasFocused) {
     const nextControl = mount.querySelector("input, textarea, select");
     nextControl?.focus({ preventScroll: true });
-    if (selection) nextControl?.setSelectionRange(...selection);
+    // A replacement may be a select or an input without text selection.
+    if (selection && nextControl?.selectionStart != null) nextControl.setSelectionRange(...selection);
   }
 
   const owner = {

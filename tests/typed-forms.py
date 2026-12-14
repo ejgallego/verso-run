@@ -1,5 +1,5 @@
 """Concrete Bool/UInt64/multiline forms, independently compiled signatures and real workers."""
-from harness import run_command, serve_directory, settled_workers
+from harness import delayed_renderer, run_command, serve_directory, settled_workers
 from signatures import scalar_descriptor
 import argparse, functools, json, shutil, subprocess
 from pathlib import Path
@@ -153,6 +153,40 @@ with serve_directory(served) as base:
                 hint = selected.locator('.lean-run-input-hint')
                 assert hint.is_visible() and hint.text_content() == 'Ctrl+Enter runs the example'
                 assert field.get_attribute('aria-describedby') == hint.get_attribute('id')
+
+        with delayed_renderer(page, base + 'root/manual/Multiline-text/'):
+            text = form('lines').locator('textarea')
+            text.fill('one\ntwo')
+            text.evaluate("e => e.setSelectionRange(2, 5, 'forward')")
+        form('lines').locator('.lean-run-mount textarea').wait_for()
+        assert text.evaluate("""e => [e === document.activeElement, e.selectionStart,
+            e.selectionEnd, e.selectionDirection]""") == [True, 2, 5, 'forward']
+        page.keyboard.insert_text('X')
+        assert text.input_value() == 'onXwo'
+        record('multiline draft keeps focus and selection across the line break')
+
+        for replace_control in [False, True]:
+            with delayed_renderer(page, base + 'root/manual/Typed-inputs/'):
+                control = form('flip').locator('select')
+                control.select_option('true')
+                if replace_control:
+                    # Simulate a text fallback paired with a newer selector.
+                    control.evaluate("""select => {
+                        const input = document.createElement('input');
+                        input.value = select.value;
+                        select.replaceWith(input);
+                        input.focus();
+                        input.select();
+                    }""")
+                else:
+                    control.focus()
+            form('flip').locator('.lean-run-mount select').wait_for()
+            assert control.evaluate('e => e === document.activeElement')
+            assert control.input_value() == 'true'
+            form('flip').locator('[type=submit]').click()
+            assert wait_success(form('flip')) == oracle('flip', 'true')
+            assert not errors, errors
+        record('Boolean selector keeps focus and value with either selector or text fallback')
 
         for prefix in ['root', 'nested/prefix']:
             for genre in ['manual', 'blog', 'slides']:
