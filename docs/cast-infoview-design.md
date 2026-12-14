@@ -18,6 +18,12 @@ shell.
 
 ## Embed Run in a Manual panel
 
+The checked document must start with `module`. VIR requires a module even when
+the only selected function comes from an import. Check that the chapter can
+import the host library from a module before enabling Run controls. If the
+library still requires a non-module chapter, keep the chapter preview separate
+and open the runnable examples in a module with the standalone panel.
+
 Build `lake build VersoLeanRunCastEmbed` before generating any standalone widget
 assets. Import `VersoLeanRun.Cast.Renderer` in the view and
 `meta import VersoLeanRun.Cast.Server` in the module loaded by the editor.
