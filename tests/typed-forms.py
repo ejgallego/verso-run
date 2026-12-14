@@ -185,6 +185,8 @@ with serve_directory(served) as base:
             assert control.input_value() == 'true'
             form('flip').locator('[type=submit]').click()
             assert wait_success(form('flip')) == oracle('flip', 'true')
+            # Drain any late uncaught browser error so a regression fails this check locally.
+            page.evaluate('() => new Promise(resolve => setTimeout(resolve, 0))')
             assert not errors, errors
         record('Boolean selector keeps focus and value with either selector or text fallback')
 

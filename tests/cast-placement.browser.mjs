@@ -234,7 +234,18 @@ window.checkPlacement = async () => {
     await act(() => { check(!press("Escape"), "open tooltip claims Escape"); });
     check(!sample.querySelector('[role="tooltip"]'), "Escape closes the tooltip");
     check(document.activeElement === token && slots().length === 4, "Escape keeps focus and the Run panel");
-    check(press("Escape"), "a second Escape is available to the enclosing host");
+    const hostEscapes = [];
+    const onHostEscape = event => {
+      if (event.key === "Escape") hostEscapes.push(event.defaultPrevented);
+    };
+    document.addEventListener("keydown", onHostEscape);
+    try {
+      check(press("Escape"), "a second Escape is available to the enclosing host");
+      check(hostEscapes.length === 1 && hostEscapes[0] === false,
+        `enclosing host receives second Escape unclaimed (seen: ${JSON.stringify(hostEscapes)})`);
+    } finally {
+      document.removeEventListener("keydown", onHostEscape);
+    }
     checks.push("token inspection claims Escape only while open and retains focus");
 
     // Malformed readAsset reply is rejected and not cached; corrupt Wasm fails integrity and evicts cache.
