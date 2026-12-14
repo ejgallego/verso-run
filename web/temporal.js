@@ -233,9 +233,26 @@ export function createTemporalViews(React, useInert) {
     }) : null);
   }
 
+  function TargetSlider({ control, player, disabled }) {
+    const [value, setValue] = useState(String(control.value));
+    return h("label", { className: "lean-run-target" },
+      h("span", null, control.label),
+      h("input", {
+        type: "range", className: "lean-run-scrubber",
+        "aria-label": control.label, min: control.min, max: control.max, step: 1,
+        value, disabled,
+        onInput: event => {
+          const next = event.currentTarget.value;
+          setValue(next);
+          player.retarget(next);
+        },
+      }),
+      h("span", { "aria-hidden": "true" }, value));
+  }
+
   function AutomatonView({
     hasBoard, stage, title, retained, ready, playing, playLeads, player,
-    playRef, stepRef, onPlayToggle, onStep, onCommit, onError,
+    playRef, stepRef, onPlayToggle, onStep, acceptStage, onCommit, onError,
   }) {
     const rootRef = useRef(null);
     const frameRefs = useRef([null, null]);
@@ -274,9 +291,14 @@ export function createTemporalViews(React, useInert) {
       waitForPreview(nextFrame, scope.signal).then(
         () => {
           if (scope.signal.aborted) return;
+          if (acceptStage && !acceptStage(stage)) return;
           activeSlotRef.current = nextSlot;
           setActiveSlot(nextSlot);
-          setShownFrame({ label: stage.data.label, errorText: frameError });
+          setShownFrame(previous => ({
+            label: stage.data.label, errorText: frameError,
+            demand: stage.demand, control: stage.control,
+            run: stage.isInitial ? stage.token : previous?.run,
+          }));
           onCommit(stage.token);
         },
         error => {
@@ -309,6 +331,12 @@ export function createTemporalViews(React, useInert) {
       hidden: !(visible && shownFrame),
       "aria-busy": retained ? "true" : undefined,
     }, visible ? h("div", { className: "lean-run-automaton-controls" },
+      shownFrame?.control && h(TargetSlider, {
+        key: shownFrame.run, control: shownFrame.control, player,
+        disabled: !ready || retained || shownFrame.demand === "done",
+      }),
+      shownFrame?.control && shownFrame.demand !== "step" ?
+        h("output", { className: "lean-run-sequence-position" }, shownFrame.label) :
       h(PlaybackControls, {
         player, playing, ready, primary: playLeads, playRef, onPlayToggle,
         position: shownFrame?.label ?? "",

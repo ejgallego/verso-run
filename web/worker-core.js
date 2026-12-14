@@ -1,5 +1,5 @@
 // One worker owns one VIR program. Terminating this worker cancels synchronous calls.
-import { decodeInput, formatPublishedResult, scalarKind, presentationKind, sameForm } from "./contract.js";
+import { decodeInput, formatPublishedResult, scalarKind, presentationKind, sameForm, hasSession } from "./contract.js";
 import { formatError } from "./lifetime.js";
 import { normalizeResult, defaultNormalizeResult } from "./result.js";
 
@@ -37,7 +37,7 @@ export function workerHandler(openProgram) {
   return async ({ data }) => {
     const { requestId } = data;
     try {
-      if (!["open", "invoke", "advance"].includes(data.operation) || creating || normalizing) {
+      if (!["open", "invoke", "advance", "dispatch"].includes(data.operation) || creating || normalizing) {
         throw new Error("Invalid or overlapping worker request");
       }
       if (data.operation === "open") {
@@ -48,7 +48,7 @@ export function workerHandler(openProgram) {
       }
       const argument = data.operation === "invoke" ? decodeInput(scalarKind(data.description.form), data.input) : undefined;
       if (!program) {
-        if (data.operation !== "invoke") throw new Error("No automaton session to advance");
+        if (data.operation !== "invoke") throw new Error("No live session to advance");
         await open(data);
       }
       if (description.declaration !== data.description.declaration ||
@@ -58,19 +58,30 @@ export function workerHandler(openProgram) {
         throw new Error("Worker experiment identity changed");
       }
       postMessage({ requestId, state: "running" });
+      const display = presentationKind(description.form) === "display";
       let result;
-      if (data.operation === "advance") {
-        if (!session || typeof session.advance !== "function") throw new Error("No automaton session to advance");
+      if (data.operation === "dispatch") {
+        if (!display || !session) throw new Error("No display session for this event");
+        const value = decodeInput("nat", data.input);
+        const { min, max } = session.control;
+        if (BigInt(value) < min || BigInt(value) > max) throw new Error("Slider value outside range");
+        result = session.dispatch(value);
+      } else if (data.operation === "advance") {
+        if (!session || typeof session.advance !== "function") throw new Error("No live session to advance");
         result = session.advance();
       } else {
         // Reinitialisation gets a fresh worker: no retired callback accumulates.
+        if (session) throw new Error("Restart requires a fresh worker");
         result = program.call(description.callable, argument);
-        if (presentationKind(description.form) === "automaton") {
-          if (!result || typeof result.advance !== "function") throw new Error("Lean returned an invalid automaton session");
+        if (hasSession(description.form)) {
+          if (!result || typeof result.advance !== "function" ||
+              (display && typeof result.dispatch !== "function")) throw new Error("Lean returned an invalid live session");
           session = result;
           result = session.initial;
         }
       }
+      // Only observations and control data leave the worker. Never clone the callbacks.
+      if (display) result = { frame: result.frame, demand: result.demand, control: session.control };
       if (presentationKind(description.form) === "custom") {
         normalizing = true;
         const packet = resultModule

@@ -7,6 +7,7 @@ module
 
 public import VersoLeanRun.Sequence
 public import VersoLeanRun.Display
+public import VersoLeanRun.DisplaySession
 public import VersoLeanRun.Automaton
 public import VersoLeanRun.Canvas
 public import VersoLeanRun.Scene3D
@@ -52,6 +53,8 @@ covers transitions, observations, and cyclic replay. Both use
 [Event-driven displays](VersoLeanRun/Display/) let an author choose the next
 event from the current state and record a bounded sequence of observations.
 The recording can finish early, for example when a computation reaches its goal.
+A [live display](VersoLeanRun/DisplaySession/) keeps the model in a worker so
+a reader can change the target with a slider.
 
 ## Runnable document blocks
 

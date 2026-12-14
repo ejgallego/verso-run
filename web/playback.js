@@ -44,13 +44,67 @@ export class Playback {
     const generation = this.generation;
     this.pending = true;
     this.changed();
-    let more = false;
-    try { more = (await this.advance()) !== false; }
+    let more = false, succeeded = false;
+    try {
+      more = (await this.advance()) !== false;
+      succeeded = true;
+    }
     catch { /* The owning view reports failures. Stop scheduling. */ }
     if (generation !== this.generation) return;
     this.pending = false;
     if (!more) this.playing = false;
     this.changed();
     if (this.playing) this.schedule();
+    return succeeded;
+  }
+}
+
+// Slider changes describe a target, so only the newest waiting value matters.
+// A step or refinement already running owns its worker until its reply and
+// staged frame settle. Playback owns the timer and generation across resets.
+export class DisplayPlayback extends Playback {
+  constructor(send, changed) {
+    super(async () => {
+      const target = this.target;
+      this.target = null;
+      await send(target);
+      return this.demand === "step";
+    }, changed);
+    this.demand = null;
+    this.target = null;
+    this.suspended = false;
+  }
+  reset() {
+    this.target = this.demand = null;
+    super.reset();
+  }
+  suspend(hidden) {
+    this.suspended = hidden;
+    if (hidden) this.pause();
+    else this.pump();
+  }
+  commit(demand) {
+    this.demand = demand;
+    if (this.finished) this.target = null;
+    if (demand !== "step") this.pause();
+    this.pump();
+  }
+  get finished() { return this.demand === "done" || this.demand === "error"; }
+  retarget(value) {
+    if (!this.demand || this.finished) return;
+    this.pause();
+    this.target = value;
+    this.pump();
+  }
+  pump() {
+    if (this.pending || this.suspended || this.timer !== null) return;
+    if (this.target !== null || this.demand === "refine") {
+      this.timer = setTimeout(() => this.step(), 0);
+    }
+  }
+  async step() {
+    if (this.pending || this.suspended || this.finished || !this.demand) return;
+    if (this.target === null && this.demand === "idle") return;
+    if (await super.step()) this.pump();
   }
 }

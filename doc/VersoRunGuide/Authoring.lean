@@ -94,7 +94,7 @@ tag := "guide-authoring-block-arguments"
   * The parameter and its type, such as `seed : String`
 *
   * `(height := 320)`
-  * Initial height of an HTML, sequence or automaton frame, in pixels (80–1200)
+  * Initial height of an HTML, sequence, automaton or display frame, in pixels (80–1200)
   * 190 for HTML, 240 for sequences and automata
 *
   * `+multiline`
@@ -158,7 +158,7 @@ The preview is a frame 190 pixels tall, and the browser cannot size it to its
 content. Larger results scroll within the frame, and readers can drag its lower
 edge to resize it. `(height := 120)` sets a different initial height, so a small
 card does not leave empty space and a tall diagram does not need scrolling.
-Sequence and automaton frames, 240 pixels by default, accept the same argument.
+Sequence, automaton and live display frames, 240 pixels by default, accept the same argument.
 
 The supported function types are:
 
@@ -179,6 +179,9 @@ The supported function types are:
   * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.Automaton α` or `AutomatonView`
   * A live simulation with Step, Play, Pause, and Stop
 *
+  * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.DisplayView`
+  * A live display that accepts a new target from a slider
+*
   * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.CanvasView`
   * A 2D canvas: a pixel buffer, vector drawing, or both
 *
@@ -191,7 +194,11 @@ references describe how to build these views.
 
 Functions must be public, executable, and monomorphic, with one explicit argument.
 Scalar, HTML, canvas, and 3D scene entries, as well as sequence and automaton
-model functions, must be pure; custom live views return an `AutomatonView` action. The build registers
+model functions, must be pure. Live views return an `AutomatonView` or
+`DisplayView` action. The [live display reference](../api/VersoLeanRun/DisplaySession/)
+shows how to let readers adjust a target while Lean keeps working.
+
+The build registers
 the entry with VIR and checks the helper functions it calls. No export attribute
 is required.
 

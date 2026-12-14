@@ -1,6 +1,6 @@
 import { createTemporalViews } from "./temporal.js";
 import { ExperimentHost } from "./host.js";
-import { Playback } from "./playback.js";
+import { Playback, DisplayPlayback } from "./playback.js";
 import { validateInput, scalarKind, presentationKind } from "./contract.js";
 import { Scope, formatError } from "./lifetime.js";
 import { PREVIEW_TIMEOUT_MS, waitForPreview } from "./presenter.js";
@@ -438,13 +438,14 @@ export function createRunUi(React) {
   }) {
     const kind = presentationKind(description.form);
     const scalar = scalarKind(description.form);
-    const isAutomaton = kind === "automaton";
+    const isDisplay = kind === "display";
+    const isLive = kind === "automaton" || isDisplay;
     const isSequence = kind === "sequence";
     const isHtml = kind === "html";
     const isCanvas = kind === "canvas";
     const isScene3D = kind === "scene3d";
     const isCustom = kind === "custom";
-    const hasView = isHtml || isSequence || isAutomaton || isCanvas || isScene3D || isCustom;
+    const hasView = isHtml || isSequence || isLive || isCanvas || isScene3D || isCustom;
     const isMultiline = Boolean(description.form?.input?.multiline);
     const numeric = scalar === "nat" || scalar === "uint64";
     const resultName = entryResultName(description.declaration);
@@ -561,7 +562,7 @@ export function createRunUi(React) {
         setRetained(true);
         // For automata, cancel any in-flight staged frame immediately while
         // keeping the last committed board visible and inert until Restart finishes.
-        if (isAutomaton && viewPayloadRef.current.stage) {
+        if (isLive && viewPayloadRef.current.stage) {
           const retainedOnly = { ...viewPayloadRef.current, stage: null };
           viewPayloadRef.current = retainedOnly;
           setViewPayload(retainedOnly);
@@ -601,7 +602,7 @@ export function createRunUi(React) {
       viewPayloadRef.current = null;
       setViewPayload(null);
       setCustomStoppable(false);
-      if (isAutomaton) {
+      if (isLive) {
         readyRef.current = false;
         setReady(false);
         setPlaying(false);
@@ -617,8 +618,9 @@ export function createRunUi(React) {
       committedTokenRef.current = token;
       setRetained(false);
       const current = viewPayloadRef.current;
-      if (isAutomaton) {
+      if (isLive) {
         const frame = current?.stage?.data;
+        if (isDisplay) playerRef.current.commit(current.stage.demand);
         const ok = frame?.error?.kind === "none";
         const wasInitial = Boolean(current?.stage?.isInitial);
         if (wasInitial) {
@@ -632,7 +634,7 @@ export function createRunUi(React) {
           // Settle this completed commit BEFORE play() starts the next advance
           // and installs its own commit resolver.
           settleCommit(true, token);
-          if (ok && shouldResume && !pausedRef.current) playerRef.current?.play();
+          if (ok && shouldResume && !pausedRef.current && (!isDisplay || current.stage.demand === "step")) playerRef.current?.play();
         } else {
           if (!ok) {
             readyRef.current = false;
@@ -653,7 +655,8 @@ export function createRunUi(React) {
     const handlePause = () => {
       pausedRef.current = true;
       resumeAfterStartRef.current = false;
-      playerRef.current?.pause();
+      if (isDisplay) playerRef.current?.suspend(true);
+      else playerRef.current?.pause();
       setPaused(true);
       if (isCustom && stateRef.current === "loading view" && viewPayloadRef.current) {
         transition("paused");
@@ -663,6 +666,7 @@ export function createRunUi(React) {
     const handleResume = () => {
       pausedRef.current = false;
       setPaused(false);
+      if (isDisplay) playerRef.current?.suspend(false);
       if (isCustom && stateRef.current === "paused" && viewPayloadRef.current) {
         transition("loading view");
       }
@@ -679,7 +683,7 @@ export function createRunUi(React) {
       };
       document.addEventListener("visibilitychange", onVisibilityChange);
       return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-    }, [isCustom]);
+    }, [isCustom, isDisplay]);
 
     // Own the ExperimentHost and Playback for the lifetime of this
     // description + backend pair. Every rebind clears previous generation state
@@ -688,27 +692,33 @@ export function createRunUi(React) {
       resetTransientState();
       if (disabledReason || !backend) return;
       let alive = true;
+      const liveFrame = (value, token, isInitial) => ({
+        kind, hasBoard: true,
+        stage: isDisplay
+          ? { data: value.frame, control: value.control, demand: value.demand, token, isInitial }
+          : { data: value, token, isInitial },
+      });
       const host = new ExperimentHost(description, (nextState, value = "", meta = null) => {
         if (!alive) return;
         if (["idle", "stopped", "failed"].includes(nextState)) resumeAfterStartRef.current = false;
-        if (isAutomaton && nextState === "advancing") {
+        if (isLive && nextState === "advancing") {
           transition(nextState);
           return;
         }
-        if (isAutomaton && nextState === "success" && readyRef.current && viewPayloadRef.current) {
+        if (isLive && nextState === "success" && readyRef.current && viewPayloadRef.current) {
           const token = ++tokenRef.current;
-          const next = { kind, hasBoard: true, stage: { data: value, token, isInitial: false } };
+          const next = liveFrame(value, token, false);
           viewPayloadRef.current = next;
           setViewPayload(next);
           return;
         }
-        if (isAutomaton) {
+        if (isLive) {
           readyRef.current = false;
           setReady(false);
           setPlaying(false);
           playerRef.current?.reset();
         }
-        const canRetain = isHtml || isSequence || isAutomaton;
+        const canRetain = isHtml || isSequence || isLive;
         const keep = canRetain && rerunRef.current && ["idle", "loading", "running", "success"].includes(nextState);
         rerunRef.current = keep && nextState !== "success";
         if (!keep || nextState === "stopped" || nextState === "idle" || nextState === "failed") {
@@ -717,8 +727,8 @@ export function createRunUi(React) {
         clearView(keep);
         if (nextState === "success" && hasView) {
           const token = ++tokenRef.current;
-          if (isAutomaton) {
-            const next = { kind, hasBoard: true, stage: { data: value, token, isInitial: true } };
+          if (isLive) {
+            const next = liveFrame(value, token, true);
             viewPayloadRef.current = next;
             transition("loading view");
             setViewPayload(next);
@@ -743,10 +753,12 @@ export function createRunUi(React) {
       });
       hostRef.current = host;
 
-      const player = isAutomaton ? new Playback(async () => {
+      const Player = isDisplay ? DisplayPlayback : Playback;
+      const player = isLive ? new Player(async target => {
         let resolveCommit;
         const waitCommit = new Promise(resolve => { resolveCommit = resolve; });
-        await host.advance();
+        if (isDisplay && target !== null) await host.dispatch(target);
+        else await host.advance();
         if (!alive) throw new DOMException("Presentation stopped", "AbortError");
         const expectedToken = tokenRef.current;
         if (committedTokenRef.current === expectedToken) return;
@@ -756,6 +768,7 @@ export function createRunUi(React) {
         if (!alive) return;
         setPlaying(Boolean(player.playing));
       }) : null;
+      if (isDisplay) player.suspend(pausedRef.current);
       playerRef.current = player;
 
       transition("idle");
@@ -774,16 +787,20 @@ export function createRunUi(React) {
     // Compute stale, status text, and button states declaratively.
     const effectiveState = disabledReason ? "disabled" : state;
     const busy = busyStates.has(effectiveState);
-    const stale = !disabledReason && !isAutomaton && !isCustom && effectiveState === "success" &&
+    const stale = !disabledReason && !isLive && !isCustom && effectiveState === "success" &&
       resultInput !== null && inputValue !== resultInput;
-    const editedAutomaton = isAutomaton && ready && appliedInput !== null && inputValue !== appliedInput;
-    const playLeads = isAutomaton ? ready && !editedAutomaton && Boolean(viewPayload) :
+    const editedLive = isLive && ready && appliedInput !== null && inputValue !== appliedInput;
+    const demand = isDisplay ? playerRef.current?.demand : null;
+    const playLeads = isLive ? ready && !editedLive && Boolean(viewPayload) && (!isDisplay || demand === "step") :
       isSequence && !stale && effectiveState === "success" && viewPayload?.data.steps.length > 0;
     const traceStatus = playing ? "Playing" : "Trace ready";
 
     const statusLabel = disabledReason ? disabledReason :
       stale ? "Edited \u2014 Run to update" :
-      isAutomaton && ready && (effectiveState === "success" || effectiveState === "advancing") ?
+      isDisplay && ready && demand !== "step" ?
+        (demand === "done" ? "Complete" : paused ? "Paused" :
+          demand === "refine" || effectiveState === "advancing" ? "Updating" : "Ready") :
+      isLive && ready && (effectiveState === "success" || effectiveState === "advancing") ?
         (playing ? "Playing" : effectiveState === "advancing" ? "Advancing" : "Paused") :
       effectiveState === "idle" ? "Ready" :
       effectiveState === "loading" && progress?.phase === "download" ? "Downloading Lean" :
@@ -795,9 +812,9 @@ export function createRunUi(React) {
       progress?.phase === "download" && progress.total > 0;
     const meterValue = showMeter ? Math.min(progress.loaded, progress.total) : 0;
 
-    const runDisabled = Boolean(disabledReason) || !active || (busy && !(isAutomaton && ready));
+    const runDisabled = Boolean(disabledReason) || !active || (busy && !(isLive && ready));
     const stoppable = busy || customStoppable || (isSequence && effectiveState === "success") ||
-      (isAutomaton && (ready || hostRef.current?.session));
+      (isLive && (ready || hostRef.current?.session));
     const stopDisabled = Boolean(disabledReason) || !stoppable;
 
     // Synchronize host dataset attributes, transfer focus away from a button
@@ -883,7 +900,7 @@ export function createRunUi(React) {
       // Check synchronous refs so rapid back-to-back submits before commit
       // cannot overwrite resultInput / appliedInput for an already-running call.
       if (disabledRef.current || !activeRef.current ||
-          (busyStates.has(stateRef.current) && !(isAutomaton && readyRef.current))) {
+          (busyStates.has(stateRef.current) && !(isLive && readyRef.current))) {
         return;
       }
       const currentInput = inputRef.current ? inputRef.current.value : inputValue;
@@ -896,9 +913,9 @@ export function createRunUi(React) {
         queueEmit("invalid input");
         return;
       }
-      const canRetain = isHtml || isSequence || isAutomaton;
+      const canRetain = isHtml || isSequence || isLive;
       rerunRef.current = canRetain && Boolean(viewPayloadRef.current) && stateRef.current !== "invalid input";
-      if (isAutomaton) {
+      if (isLive) {
         const wasPlaying = Boolean(playerRef.current?.playing);
         // Synchronously invalidate any in-flight advance frame BEFORE stopping
         // the old session so a retiring iframe load cannot publish success for
@@ -916,7 +933,7 @@ export function createRunUi(React) {
     const onInputChange = event => {
       const next = event.target.value;
       setInputValue(next);
-      if (isAutomaton) return;
+      if (isLive) return;
       if (stateRef.current === "success" && !isCustom) {
         const nextStale = resultInput !== null && next !== resultInput;
         const el = outerElement();
@@ -1010,7 +1027,7 @@ export function createRunUi(React) {
         playLeads, playing, onPlayingChange: setPlaying,
         onReady: onViewReady, onError: displayViewError,
       });
-    } else if (isAutomaton) {
+    } else if (isLive) {
       viewNode = h(AutomatonView, {
         hasBoard: Boolean(viewPayload?.hasBoard),
         stage: viewPayload?.stage ?? null,
@@ -1030,6 +1047,17 @@ export function createRunUi(React) {
         },
         onStep: () => {
           if (readyRef.current && !document.hidden) void playerRef.current?.step();
+        },
+        acceptStage: stage => {
+          if (stage.token !== tokenRef.current) return false;
+          // A newer target arrived before this frame painted. Keep the last
+          // complete image while the next event uses the updated model.
+          if (isDisplay && playerRef.current?.target != null &&
+              !["done", "error"].includes(stage.demand)) {
+            settleCommit(true, stage.token);
+            return false;
+          }
+          return true;
         },
         onCommit: onViewReady,
         onError: displayViewError,
@@ -1079,7 +1107,7 @@ export function createRunUi(React) {
           type: "submit",
           "data-primary": !playLeads ? "" : undefined,
           disabled: runDisabled,
-        }, isAutomaton && ready ? "Restart" : "Run"),
+        }, isLive && ready ? "Restart" : "Run"),
         h("button", {
           ref: stopRef,
           type: "button",
@@ -1095,10 +1123,10 @@ export function createRunUi(React) {
         role: "alert",
         hidden: !inputError,
       }, inputError),
-      isAutomaton ? h("p", {
+      isLive ? h("p", {
         className: "lean-run-input-note",
         role: "status",
-      }, editedAutomaton ? "Edits apply on Restart." : "") : null,
+      }, editedLive ? "Edits apply on Restart." : "") : null,
       h("p", { ref: statusRef, className: "lean-run-status", role: "status", "aria-live": "polite" },
         statusLabel,
         h("span", { className: "lean-run-progress", hidden: !showMeter },
