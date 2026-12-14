@@ -1,7 +1,7 @@
 import Lake
 open Lake DSL
 
-require verso_run from git "https://github.com/ejgallego/verso-run" @ "f2a1491257b8ad0c71b0468abf909c6dcfda9459"
+require verso_run from git "https://github.com/ejgallego/verso-run" @ "f2ca187f0d34e4ec14ff6b592d44c8ffe76a504a"
 
 package verso_run_starter
 

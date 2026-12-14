@@ -67,11 +67,8 @@ readable without JavaScript; Manual also retains TeX output.
 To start a new document, follow the
 [Authoring guide](https://ejgallego.github.io/verso-run/guide/authoring/#guide-authoring-setup)
 (or the local guide above) for the current project setup and publication steps.
-The separate [Manual starter](examples/manual-starter/README.md) remains as an
-older pinned Lean 4.35 baseline with an earlier API (`Verso.Output.Html`); follow
-its README and
-[version-specific authoring guide](https://github.com/ejgallego/verso-run/blob/f2a1491257b8ad0c71b0468abf909c6dcfda9459/docs/authoring.md)
-when using that project.
+To try a working project, copy the [Manual starter](examples/manual-starter/README.md).
+It uses the same Lean 4.37.0-rc2 setup and includes a greeting and a typed HTML card.
 
 ## Contributing
 

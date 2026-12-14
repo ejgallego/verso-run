@@ -2,13 +2,14 @@
 from harness import run_command, serve_directory
 import argparse
 import functools
+import hashlib
 import json
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser()
@@ -39,15 +40,18 @@ assert {(p["name"], p["url"], p["rev"]) for p in manifest["packages"]} == {
     (p["name"], p["url"], p["rev"]) for p in expected["packages"]}
 expected_revision = next(p["rev"] for p in expected["packages"] if p["name"] == "verso_run")
 assert extension["rev"] == expected_revision
-assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=project/".lake/packages/verso_run", text=True).strip() == expected_revision
+checkout = project / ".lake/packages/verso_run"
+assert (project / "lean-toolchain").read_text() == (checkout / "lean-toolchain").read_text()
+dependencies = json.loads((checkout / "lake-manifest.json").read_text())
+assert {(p["name"], p["url"], p["rev"]) for p in dependencies["packages"]} == {
+    (p["name"], p["url"], p["rev"]) for p in manifest["packages"] if p["name"] != "verso_run"}
 for package in manifest["packages"]:
     assert subprocess.check_output(["git", "rev-parse", "HEAD"],
         cwd=project/".lake/packages"/package["name"].strip("«»"), text=True).strip() == package["rev"]
 vir = next(p for p in manifest["packages"] if p["name"] == "lean_vir")
-assert vir["rev"] == "957854b9df1202d4fadbd00ac5fa34e5adf278cc"
-import hashlib
+assert vir["rev"] == "da9c49a4e7f409c82ac27eb779ca4fdbf77627a3"
 runtime_pack = project / ".lake/packages/lean_vir/.vir-generated/VirResourceRuntime.virres"
-assert hashlib.sha256(runtime_pack.read_bytes()).hexdigest() == "8fbf3dd2cc065c714ba17b7093edbcd1e285e7fc6353b7b7594c5031781dccf3"
+assert hashlib.sha256(runtime_pack.read_bytes()).hexdigest() == "05731a1fb61d35f421aebbbe05513d113cc2c63eecd2f5468d52e949618bb2d0"
 assert not any(path.is_symlink() for path in (project / ".lake/packages").iterdir())
 record("cold no-cache starter acquires the exact public extension and runtime with Git dependencies and no seeds/symlinks")
 command(["lake", "exe", "starter-manual", "--with-html-single", "--with-tex", "--depth", "2"],
@@ -105,10 +109,13 @@ with serve_directory(served) as base:
                 assert card.locator("iframe").get_attribute("sandbox") == ""
                 record(f"{prefix}: typed HTML escapes edited input in an isolated preview")
                 card.locator("input").fill("Grace")
-                assert card.locator("iframe").is_hidden()
+                expect(card).to_have_attribute("data-stale", "")
+                expect(card.locator("iframe")).to_be_visible()
+                expect(frame.locator("h2")).to_have_text('Hello, <b>& "Ada" 😀!')
                 run(card, "Grace")
-                assert frame.locator("h2").text_content().strip() == "Hello, Grace!"
-                record(f"{prefix}: input edits clear the preview and allow a fresh call")
+                expect(frame.locator("h2")).to_have_text("Hello, Grace!")
+                assert card.get_attribute("data-stale") is None
+                record(f"{prefix}: editing marks the preview stale until the next successful run")
 
             assert not errors, errors
             record("browser reports no uncaught page errors")

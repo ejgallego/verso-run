@@ -111,12 +111,14 @@ try:
                     assert form.get_attribute('data-state') == 'success', form.inner_text()
                     assert form.locator('.lean-run-output').text_content() == 'Hello, Ada'
                     form.locator('input').fill('世界 🌍')
-                    expect(form.locator('.lean-run-output')).to_have_text('')
+                    expect(form).to_have_attribute('data-stale', '')
+                    expect(form.locator('.lean-run-output')).to_have_text('Hello, Ada')
                     form.locator('[type=submit]').click()
                     page.wait_for_function('e => ["success", "failed"].includes(e.dataset.state)',
                                            arg=form.element_handle(), timeout=60000)
                     assert form.get_attribute('data-state') == 'success', form.inner_text()
-                    assert form.locator('.lean-run-output').text_content() == 'Hello, 世界 🌍'
+                    expect(form.locator('.lean-run-output')).to_have_text('Hello, 世界 🌍')
+                    assert form.get_attribute('data-stale') is None
                     page.screenshot(path=str(output / (label + '.png')), full_page=True)
                     record(label + ': copied site runs preset and edited guide greetings in a real worker')
                 assert not errors, errors
