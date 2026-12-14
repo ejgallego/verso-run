@@ -120,6 +120,7 @@ window.checkPlacement = async () => {
           hasErrors: fixture.hasErrors,
         };
         fixture.docRequests.push({ signal: options.abortSignal, version: fixture.version });
+        if (fixture.holdDocument) return fixture.holdDocument.then(() => reply);
         return Promise.resolve(reply);
       }
       if (method === "VersoLeanRun.Cast.Server.program") {
@@ -181,7 +182,7 @@ window.checkPlacement = async () => {
     check(actual === expectedText, `expected '${expectedText}', got '${actual}'`);
   };
 
-  const editAndFinish = async ({ hasErrors = false, nextDoc = documentJson } = {}) => {
+  const editAndFinish = async ({ hasErrors = false, nextDoc = documentJson, restart = false } = {}) => {
     await act(() => {
       fixture.version++;
       fixture.hasErrors = hasErrors;
@@ -194,10 +195,22 @@ window.checkPlacement = async () => {
       check(workers.every(worker => worker.terminated),
         "edit invalidation terminates all owned workers synchronously before React cleanup");
     });
-    await act(() => peer.notify("$/lean/fileProgress", {
-      textDocument: { uri, version: fixture.version },
-      processing: [],
+    const progress = processing => act(() => peer.notify("$/lean/fileProgress", {
+      textDocument: { uri, version: fixture.version }, processing,
     }));
+    if (restart) {
+      // The server can resume processing before the first page request completes.
+      let release;
+      fixture.holdDocument = new Promise(resolve => { release = resolve; });
+      await act(() => peer.notify("restarted", {}));
+      await until(() => fixture.docRequests.at(-1)?.version === fixture.version);
+      const pending = fixture.docRequests.at(-1);
+      await progress([{}]);
+      check(pending.signal.aborted, "resumed processing cancels the pending preview");
+      fixture.holdDocument = null;
+      release();
+    }
+    await progress([]);
     await until(() => {
       const container = document.querySelector("[data-cast-preview-current]");
       return container?.getAttribute("data-cast-preview-current") === "true";
@@ -613,12 +626,19 @@ window.checkPlacement = async () => {
     check(debugBox.closest("[data-cast-preview-shell]") === debugToggle.closest("[data-cast-preview-shell]"),
       "the panel stays with the sticky controls when following a distant block");
     check(timing.querySelector('[data-verso-phase="render"]'), "Debug reports the render phase");
-    await editAndFinish();
+    await editAndFinish({ restart: true });
     check(timing.querySelector("[data-verso-debug-headline]").textContent.includes(`Last edit · v${fixture.version}`),
       "Debug updates on the next checked edit");
     check(timing.querySelector('[data-verso-phase="lean"]') &&
       timing.querySelectorAll("[data-verso-sample-nanos]").length >= 2,
       "Debug includes Lean processing and a trend of completed updates");
+    for (const processing of [[{}], []]) {
+      await act(() => peer.notify("$/lean/fileProgress", {
+        textDocument: { uri, version: fixture.version }, processing,
+      }));
+    }
+    await until(() => timing.querySelector("[data-verso-debug-headline]").textContent.includes(`Refresh · v${fixture.version}`));
+    check(!timing.querySelector('[data-verso-phase="lean"]'), "a later refresh does not reuse the completed edit");
     await act(() => { debugToggle.click(); });
     fixture.sourceMapJson = '{"entries":[]}';
     checks.push("VersoCast cursor following, Highlight changes, and debug timing panel work end-to-end");
