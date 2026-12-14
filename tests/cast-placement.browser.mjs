@@ -606,9 +606,19 @@ window.checkPlacement = async () => {
     await until(() => Boolean(document.querySelector("article .vir-verso-block-focused")));
     await act(() => { debugToggle.click(); });
     const debugBox = document.querySelector("[data-cast-debug]");
-    check(debugBox && debugBox.textContent.includes("Highlight changes"), "Debug reveals Highlight changes toggle");
-    check(debugBox.querySelector('[data-verso-debug-panel][aria-label="Preview timing"]'),
-      "Debug renders VersoCast timing panel");
+    check(debugBox && debugToggle.closest("header").textContent.includes("Highlight changes"), "Debug reveals Highlight changes toggle");
+    const timing = debugBox.querySelector('[data-verso-debug-panel][aria-label="Preview timing"]');
+    check(timing?.querySelector("[data-verso-debug-headline]")?.textContent.includes(`v${fixture.version}`),
+      "opening Debug shows the completed preview, including its version");
+    check(debugBox.closest("[data-cast-preview-shell]") === debugToggle.closest("[data-cast-preview-shell]"),
+      "the panel stays with the sticky controls when following a distant block");
+    check(timing.querySelector('[data-verso-phase="render"]'), "Debug reports the render phase");
+    await editAndFinish();
+    check(timing.querySelector("[data-verso-debug-headline]").textContent.includes(`Last edit · v${fixture.version}`),
+      "Debug updates on the next checked edit");
+    check(timing.querySelector('[data-verso-phase="lean"]') &&
+      timing.querySelectorAll("[data-verso-sample-nanos]").length >= 2,
+      "Debug includes Lean processing and a trend of completed updates");
     await act(() => { debugToggle.click(); });
     fixture.sourceMapJson = '{"entries":[]}';
     checks.push("VersoCast cursor following, Highlight changes, and debug timing panel work end-to-end");
