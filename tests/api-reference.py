@@ -35,7 +35,7 @@ else:
     command(['python3', 'scripts/build-api-reference.py'], 'generate')
     site = ROOT / '.lake/build/literate-html'
 
-modules = {'VersoLeanRun.' + name for name in ['Views', 'Frame', 'Sequence', 'Automaton', 'Canvas', 'Scene3D', 'Result']}
+modules = {'VersoLeanRun.' + name for name in ['Views', 'Frame', 'Sequence', 'Display', 'Automaton', 'Canvas', 'Scene3D', 'Result']}
 sequence_source = (ROOT / 'src/views/VersoLeanRun/Sequence.lean').read_text()
 error_example, = [block.strip() for block in re.findall(r'^```lean\n(.*?)^```$', sequence_source, re.M | re.S)
                   if 'def invalidInput' in block]
@@ -201,6 +201,8 @@ with serve_directory(served) as base, sync_playwright() as playwright:
         for module, fields in {
             'Frame': ['Frame.label', 'Frame.content', 'Frame.error'],
             'Sequence': ['Sequence.initial', 'Sequence.steps'],
+            'Display': ['Display.initial', 'Display.update', 'Display.observe', 'Display.next',
+                        'Display.Recording.state', 'Display.Recording.sequence', 'Display.Recording.reason'],
             'Automaton': ['Automaton.initial', 'Automaton.step', 'AutomatonSession.initial', 'AutomatonSession.advance'],
         }.items():
             page.goto(reference + f'VersoLeanRun/{module}/')

@@ -39,6 +39,6 @@ def main (args : List String) : IO Unit := do
     let mut frames := #[session.initial]
     for _ in [:5] do frames := frames.push (← Lean.Vir.RuntimeM.run session.advance)
     cases := cases.push <| Json.mkObj [
-      ("seed", toJson (toString seed)), ("trace", referenceSequence (ClientFixture.trace seed)),
+      ("seed", toJson (toString seed)), ("trace", referenceSequence ((ClientFixture.machine seed).trace 3).view),
       ("frames", toJson (frames.map referenceFrame)), ("independent", referenceFrame (← Lean.Vir.RuntimeM.run other.advance))]
   IO.FS.writeFile (output / "native.json") (toJson cases).pretty

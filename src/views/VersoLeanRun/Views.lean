@@ -6,6 +6,7 @@ Author: Emilio J. Gallego Arias
 module
 
 public import VersoLeanRun.Sequence
+public import VersoLeanRun.Display
 public import VersoLeanRun.Automaton
 public import VersoLeanRun.Canvas
 public import VersoLeanRun.Scene3D
@@ -47,6 +48,10 @@ The [Finite sequences](VersoLeanRun/Sequence/) page covers constructing,
 mapping, and rendering recordings. [Live automata](VersoLeanRun/Automaton/)
 covers transitions, observations, and cyclic replay. Both use
 [Frames](VersoLeanRun/Frame/) to pair content with labels and optional errors.
+
+[Event-driven displays](VersoLeanRun/Display/) let an author choose the next
+event from the current state and record a bounded sequence of observations.
+The recording can finish early, for example when a computation reaches its goal.
 
 ## Runnable document blocks
 

@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Author: Emilio J. Gallego Arias
 -/
 module
-public import VersoLeanRun.Sequence
+public import VersoLeanRun.Display
 public import Vir.Runtime
 
 /-!
@@ -26,11 +26,20 @@ structure Automaton (α : Type) where
   /-- Compute the next state from the current one. -/
   step : α → α
 
+/-- Observe an automaton as a display with a single step event.
+The observation receives the step number, starting at zero, and the model state. -/
+def Automaton.toDisplay (machine : Automaton α) (observe : Nat → α → Frame β) :
+    Display (Nat × α) Unit β where
+  initial := (0, machine.initial)
+  update state _ := (state.1 + 1, machine.step state.2)
+  observe state := observe state.1 state.2
+  next _ := .step ()
+
 /-- Record the initial state and `count` steps as a finite sequence.
 With `count = 0`, the result contains only the initial state; `step` is not called. -/
 def Automaton.trace (machine : Automaton α) (count : Nat)
     (label : Nat → String := toString) : Sequence α :=
-  Sequence.iterate machine.step machine.initial count label
+  (machine.toDisplay fun i state => { label := label i, content := state }).record count
 
 /-- A running computation, with its initial frame and an action that produces the next frame. -/
 structure AutomatonSession (α : Type := Lean.Html) where

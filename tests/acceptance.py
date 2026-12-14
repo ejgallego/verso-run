@@ -104,6 +104,8 @@ assert not (OUTPUT/'missing-registration/html-multi/lean-run/publication.json').
 record('missing program registration reports declaration and source provenance')
 command(['lake', 'env', 'lean', 'tests/HtmlAdapter.lean'], 'html-adapter')
 command(['lake', 'env', 'lean', 'tests/EntryRegistration.lean'], 'entry-registration')
+command(['lake', 'env', 'lean', 'tests/EventDisplay.lean'], 'event-display')
+record('event-driven displays bound work, preserve observations on retargeting and stop on completion or error')
 command(['lake', 'env', 'lean', 'tests/AutomatonAdapter.lean'], 'automaton-adapter')
 command(['lake', 'env', 'lean', 'tests/DefaultDisplay.lean'], 'default-display')
 record('plain model entries preserve their source types; default displays escape text, retain HTML, and isolate live sessions')
