@@ -126,7 +126,9 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
   const owner = React.useRef(null);
   const versionRef = React.useRef(undefined);
   const notifiedAtRef = React.useRef(undefined);
-  // Retain the displayed page while Cast checks a replacement selection.
+  // `verso-cast/preview`'s `usePage` validates `reply.hasErrors` without exposing
+  // it on `state.lastGood`. Keep it with the displayed page's RPC context
+  // while Cast checks a replacement selection.
   const pageBySelection = React.useRef(new WeakMap());
   const [processing, setProcessing] = React.useState(false);
   const [version, setVersion] = React.useState(undefined);
