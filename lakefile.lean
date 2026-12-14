@@ -291,10 +291,18 @@ input_file castRuntimeManifest where
   path := ".vir/infoview-runtime.json"
   text := true
 
+-- Embeddable Cast renderer + server RPC helper with zero widget-bundle prerequisite,
+-- so downstream Manual panels (e.g. verso-blueprint) can embed Run blocks cleanly.
+lean_lib VersoLeanRunCastEmbed where
+  srcDir := "src/cast-embed"
+  roots := #[]
+  globs := #[.one `VersoLeanRun.Cast.Renderer, .one `VersoLeanRun.Cast.Server]
+  requiresModuleSystem := true
+
 lean_lib VersoLeanRunCast where
   srcDir := "src/cast"
   roots := #[]
-  globs := #[.one `VersoLeanRun.Cast, .one `VersoLeanRun.Cast.Server]
+  globs := #[.one `VersoLeanRun.Cast]
   requiresModuleSystem := true
   needs := #[leanRunWeb, castWidgetBundle, castRuntimeManifest]
 

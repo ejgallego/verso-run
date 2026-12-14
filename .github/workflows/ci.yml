@@ -130,10 +130,14 @@ jobs:
       - name: Prepare and test Cast infoview preview
         run: |
           lake run check-library-ownership
+          lake build VersoLeanRunCastEmbed
+          test ! -f .vir-generated/CastWidget.mjs
+          test ! -f .vir/infoview-runtime.json
           python3 scripts/setup-cast-demo.py --editor-fixture
           lake build +CastMathDoc:olean +CastRichFixture:olean
           lake env lean tests/CastSources.lean
           node tests/cast-byte-program.mjs
+          node tests/cast-version-rpc.mjs
           uv run --with playwright python tests/cast-placement.py
           uv run --with playwright python tests/cast-math.py
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

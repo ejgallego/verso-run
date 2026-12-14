@@ -3,6 +3,7 @@ import React from "react";
 import { EditorContext, EnvPosContext, useClientNotificationEffect,
   useServerNotificationEffect, useEvent, useRpcSession } from "@leanprover/infoview";
 import { usePage, renderPage } from "verso-cast/preview";
+import { RunPageProvider } from "./placement.js";
 
 const headerStyle = {
   display: "grid",
@@ -126,8 +127,9 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
   const versionRef = React.useRef(undefined);
   const notifiedAtRef = React.useRef(undefined);
   // `verso-cast/preview`'s `usePage` validates `reply.hasErrors` without exposing
-  // it on `state.lastGood`; cache it per selection signal until `verso-cast` does.
-  const hasErrorsBySelection = React.useRef(new WeakMap());
+  // it on `state.lastGood`. Keep it with the displayed page's RPC context
+  // while Cast checks a replacement selection.
+  const pageBySelection = React.useRef(new WeakMap());
   const [processing, setProcessing] = React.useState(false);
   const [version, setVersion] = React.useState(undefined);
   const [refresh, setRefresh] = React.useState(0);
@@ -232,7 +234,14 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
   }, [session, uri, version, processing, closed, serverStopped, refresh]);
 
   const trackingDecode = React.useCallback((rpcSession, signal, reply) => {
-    hasErrorsBySelection.current.set(signal, Boolean(reply.hasErrors));
+    pageBySelection.current.set(signal, Object.freeze({
+      session: rpcSession,
+      signal,
+      uri: reply.uri,
+      version: reply.version,
+      snapshotRef: reply.snapshotRef,
+      hasErrors: Boolean(reply.hasErrors),
+    }));
     return decode(rpcSession, signal, reply);
   }, [decode]);
 
@@ -272,10 +281,10 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
     });
   }, [state.lastUpdate, store]);
 
-  const pageHasErrors = Boolean(
-    state.matchesSelection &&
-    state.lastGood?.selection?.signal &&
-    hasErrorsBySelection.current.get(state.lastGood.selection.signal));
+  const displayedPage = state.lastGood?.selection?.signal
+    ? pageBySelection.current.get(state.lastGood.selection.signal) ?? null
+    : null;
+  const pageHasErrors = state.matchesSelection && displayedPage?.hasErrors;
   const message = state.status.kind === "loading" ? "Loading page…" :
     state.status.kind === "error" ? state.status.message :
     state.status.kind === "idle" ? "Waiting for a page…" :
@@ -299,9 +308,12 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
       React.createElement("p", { role: "status", title: messageTitle, style: statusStyle }, message),
       debug && React.createElement("div", { "data-cast-debug": true },
         React.createElement(TimingPanel, { store, debugPanel }))),
-    renderPage({ view }, state, {
+    React.createElement(RunPageProvider, {
+      page: displayedPage,
+      matchesSelection: state.matchesSelection,
+    }, renderPage({ view }, state, {
       debug,
       cursor: followCursor ? cursor : null,
       highlightChanges: debug && highlightChanges,
-    }));
+    })));
 }
