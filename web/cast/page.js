@@ -39,8 +39,8 @@ function kilobytes(bytes) {
 
 const nanos = ms => Math.round(ms * 1e6);
 
-function measure(update, committed, first) {
-  const { notified, requested, received, decoded } = update.times ?? {};
+function measure(update, committed, first, notified) {
+  const { requested, received, decoded } = update.times ?? {};
   const server = update.phases.filter(phase => phase.key !== "decode");
   const serverNanos = server.reduce((sum, phase) => sum + phase.nanos, 0);
   const start = notified ?? requested;
@@ -124,7 +124,7 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
   const editor = React.useContext(EditorContext);
   const owner = React.useRef(null);
   const versionRef = React.useRef(undefined);
-  const notifiedAtRef = React.useRef(undefined);
+  const pendingEdit = React.useRef(undefined);
   // `verso-cast/preview`'s `usePage` validates `reply.hasErrors` without exposing
   // it on `state.lastGood`; cache it per selection signal until `verso-cast` does.
   const hasErrorsBySelection = React.useRef(new WeakMap());
@@ -153,7 +153,7 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
   useClientNotificationEffect("textDocument/didChange", event => {
     if (event.textDocument.uri !== uri || event.contentChanges.length === 0) return;
     invalidate();
-    notifiedAtRef.current = performance.now();
+    pendingEdit.current = { version: event.textDocument.version, at: performance.now() };
     versionRef.current = event.textDocument.version;
     setVersion(event.textDocument.version);
     setProcessing(true);
@@ -162,7 +162,7 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
   useClientNotificationEffect("textDocument/didClose", event => {
     if (event.textDocument.uri !== uri) return;
     invalidate();
-    notifiedAtRef.current = undefined;
+    pendingEdit.current = undefined;
     versionRef.current = undefined;
     setClosed(true);
     setProcessing(false);
@@ -172,7 +172,7 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
   useClientNotificationEffect("textDocument/didOpen", event => {
     if (event.textDocument.uri !== uri) return;
     invalidate();
-    notifiedAtRef.current = undefined;
+    pendingEdit.current = undefined;
     versionRef.current = event.textDocument.version;
     setClosed(false);
     setProcessing(false);
@@ -204,6 +204,7 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
     // The real editor also sends undefined to clear status on cursor movement.
     // Keep closed document state separate so cursor movement cannot revive it.
     if (reason) {
+      pendingEdit.current = undefined;
       invalidate();
       setServerStopped(true);
     } else {
@@ -213,7 +214,8 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
 
   useEvent(editor.events.serverRestarted, () => {
     invalidate();
-    notifiedAtRef.current = undefined;
+    // Infoview may reinitialize the RPC session during an edit. Only a
+    // checked reply for that same document version may use its start time.
     versionRef.current = undefined;
     setServerStopped(false);
     setProcessing(false);
@@ -225,9 +227,7 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
     if (processing || closed || serverStopped) return;
     const controller = new AbortController();
     owner.current = controller;
-    const notifiedAt = notifiedAtRef.current;
-    notifiedAtRef.current = undefined;
-    setSelection(Object.freeze({ session, uri, expectedVersion: version, notifiedAt, signal: controller.signal }));
+    setSelection(Object.freeze({ session, uri, expectedVersion: version, signal: controller.signal }));
     return () => { controller.abort(); owner.current = null; };
   }, [session, uri, version, processing, closed, serverStopped, refresh]);
 
@@ -260,7 +260,12 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
       });
       return;
     }
-    const { measurement, warning } = measure(update, performance.now(), recorded.current.completed++ === 0);
+    // A canceled request must not consume the timestamp of a pending edit.
+    const edit = pendingEdit.current;
+    const matched = edit && edit.version === update.version && edit.at <= update.times?.requested;
+    if (matched) pendingEdit.current = undefined;
+    const { measurement, warning } = measure(update, performance.now(),
+      recorded.current.completed++ === 0, matched ? edit.at : undefined);
     const total = measurement.total ?? measurement.phases.reduce((sum, phase) => sum + phase.nanos, 0);
     store.set({
       measurement,
