@@ -219,6 +219,35 @@ window.checkPlacement = async () => {
       "external source blocks never fall back to extension placeholders");
     checks.push("inline and anchored Lean sources retain highlighted code in Cast");
 
+    // Exercise Cast's keyboard handling inside the actual Run panel. Only an
+    // open tooltip may consume Escape on behalf of the surrounding Infoview.
+    const sample = document.querySelector("pre code.hl.lean[data-verso-hovers]");
+    check(sample, "source supports keyboard inspection");
+    const token = [...sample.querySelectorAll("[data-verso-token-index][tabindex]")]
+      .find(node => node.textContent === "String");
+    check(token, "greeting signature has a keyboard-inspectable String token");
+    const press = key => token.dispatchEvent(new KeyboardEvent("keydown", {
+      key, bubbles: true, cancelable: true,
+    }));
+    await act(() => { token.focus(); press("Enter"); });
+    check(sample.querySelector('[role="tooltip"]'), "Enter opens the token tooltip");
+    await act(() => { check(!press("Escape"), "open tooltip claims Escape"); });
+    check(!sample.querySelector('[role="tooltip"]'), "Escape closes the tooltip");
+    check(document.activeElement === token && slots().length === 4, "Escape keeps focus and the Run panel");
+    const hostEscapes = [];
+    const onHostEscape = event => {
+      if (event.key === "Escape") hostEscapes.push(event.defaultPrevented);
+    };
+    document.addEventListener("keydown", onHostEscape);
+    try {
+      check(press("Escape"), "a second Escape is available to the enclosing host");
+      check(hostEscapes.length === 1 && hostEscapes[0] === false,
+        `enclosing host receives second Escape unclaimed (seen: ${JSON.stringify(hostEscapes)})`);
+    } finally {
+      document.removeEventListener("keydown", onHostEscape);
+    }
+    checks.push("token inspection claims Escape only while open and retains focus");
+
     // Malformed readAsset reply is rejected and not cached; corrupt Wasm fails integrity and evicts cache.
     fixture.badAssetReply = true;
     submit(0);

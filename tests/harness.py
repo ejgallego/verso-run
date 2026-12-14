@@ -60,6 +60,21 @@ def serve_directory(directory):
         thread.join()
 
 
+@contextmanager
+def delayed_renderer(page, url):
+    """Let the test interact with static controls before the renderer loads."""
+    pattern = '**/lean-run/renderer.js'
+    held = []
+    page.route(pattern, held.append, times=1)
+    with page.expect_request(pattern):
+        page.goto(url, wait_until='domcontentloaded')
+    try:
+        yield
+    finally:
+        assert len(held) == 1
+        held[0].continue_()
+
+
 def wait_until_still(element, frames=5):
     """Wait until the slide holding element stops scrolling.
 

@@ -290,8 +290,9 @@ highlighted source without interactive controls.
 | Preact (`preact/compat`) | `10.26.4` (tarball SHA256 `3ee2f67884ecaad0652a3bb75d1b6734518dc276f0af653e9fb2d24bfc441c27`, reproduced by `node scripts/vendor-preact.mjs --check`) |
 
 Lake downloads and verifies the runtime for the pinned VIR revision. Authors
-can skip SDK installation and Wasm compilation. The runtime uses compatibility version 20,
-resource descriptor version 2, and manifest version 17. Its pack SHA256 is
+can skip SDK installation and Wasm compilation. The runtime uses compatibility
+version 20, resource descriptor version 2, and manifest version 17. Its pack
+SHA256 is
 `05731a1fb61d35f421aebbbe05513d113cc2c63eecd2f5468d52e949618bb2d0`.
 
 Verso now uses Lean's `Html` type and `html%{…}` syntax. Manual and Blog render
