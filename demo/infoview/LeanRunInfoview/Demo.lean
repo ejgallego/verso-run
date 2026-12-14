@@ -5,10 +5,8 @@ Author: Emilio J. Gallego Arias
 -/
 module
 public import LeanRunInfoview.Setup
-public import LeanRunInfoview.Helper
 public import LeanRunSequence.Examples
 public import LeanRunSequence.Life
-public import LeanRunRendered.Examples
 public import Illuminate
 public meta import LeanRunInfoview.Setup
 
@@ -38,11 +36,10 @@ Edit `greet` below and choose *Run* to see live worker execution:
 public def greet (name : String) : String := "Hello, " ++ name ++ "!"
 ```
 
-Imported functions keep source anchors and exact arbitrary-precision `Nat`
-values (try `9007199254740993`):
+Doubling `9007199254740993` gives exactly `18014398509481986` with Lean’s `Nat`.
 
-```leanRunAnchor double (project := ".") (module := LeanRunInfoview.Helper) (entry := LeanRunInfoview.double) (input := "9007199254740993")
-public def LeanRunInfoview.double (n : Nat) : Nat := n + n
+```leanRun (entry := double) (input := "9007199254740993")
+public def double (n : Nat) : Nat := n + n
 ```
 
 # Parametric SVG with Illuminate
@@ -50,7 +47,7 @@ public def LeanRunInfoview.double (n : Nat) : Nat := n + n
 Functions returning `Html` run in the worker and render inside a sandboxed
 iframe, including parametric SVG built with Illuminate drawing commands:
 
-```leanRun (entry := chainDiagram) (input := "5") (height := 120)
+```leanRun (entry := chainDiagram) (input := "5") (height := 120) +collapsed
 open Illuminate
 
 public def chainDiagram (count : Nat) : Verso.Output.Html :=
@@ -85,7 +82,8 @@ public def chainDiagram (count : Nat) : Verso.Output.Html :=
 A `SequenceView` records every step once in the worker and lets readers step
 through frames with keyboard tabs (`ArrowLeft`/`ArrowRight`, `Home`, `End`):
 
-```leanRunAnchor stackView (project := ".") (module := LeanRunSequence.Examples) (entry := LeanRunSequence.Examples.stackView) (input := "6 7 * 2 +") (height := 140)
+```leanRun (entry := stackView) (input := "6 7 * 2 +") (height := 140) +collapsed
+open LeanRunSequence.Examples in
 public def stackView (program : String) : VersoLeanRun.SequenceView :=
   (evaluate program).view renderSnapshot
 ```
@@ -93,7 +91,8 @@ public def stackView (program : String) : VersoLeanRun.SequenceView :=
 An `AutomatonView` keeps its state live inside its dedicated worker. Choose
 *Play* or *Step*, edit the seed grid while running, and choose *Restart*:
 
-```leanRunAnchor lifeView (project := ".") (module := LeanRunSequence.Life) (entry := LeanRunSequence.Life.lifeView) (input := ".#.\n..#\n###\n...\n...") +multiline
+```leanRun (entry := lifeView) (input := ".#.\n..#\n###\n...\n...") +multiline +collapsed
+open LeanRunSequence.Life in
 public def lifeView (seed : String) : VersoLeanRun.AutomatonView :=
   match parse seed with
   | .error message => AutomatonView.error message
@@ -108,7 +107,7 @@ public def lifeView (seed : String) : VersoLeanRun.AutomatonView :=
 Returning `CanvasView` transfers a packed RGBA `ByteArray` zero-copy from the
 worker and draws vector overlays on top:
 
-```leanRun (entry := mandelbrotCanvas) (input := "48")
+```leanRun (entry := mandelbrotCanvas) (input := "48") +collapsed
 public def mandelbrotCanvas (maxIter : Nat) : CanvasView :=
   let limit := min (max maxIter 8) 128
   let w : UInt32 := 256
@@ -152,7 +151,7 @@ zoom, or double-click to reset without rerunning Lean.
 
 First, a shaded parametric torus mesh (`Mesh3D.ofSurface`):
 
-```leanRunAnchor torusScene (project := ".") (module := LeanRunRendered.Examples) (entry := LeanRunRendered.Examples.torusScene) (input := "24")
+```leanRun (entry := torusScene) (input := "24") +collapsed
 public def torusScene (segments : Nat) : Scene3DView :=
   let n := min (max segments 8) 48
   let tau := 6.283185307179586
@@ -176,7 +175,7 @@ public def torusScene (segments : Nat) : Scene3DView :=
 Second, a 3D Lorenz strange attractor integrated with RK4 in Lean
 (`Polyline3D.ofPoints` + `PointCloud3D.ofPoints`):
 
-```leanRun (entry := lorenzScene) (input := "2400")
+```leanRun (entry := lorenzScene) (input := "2400") +collapsed
 public def lorenzScene (steps : Nat) : Scene3DView := Id.run do
   let n := min (max steps 200) 4000
   let dt := 0.0075

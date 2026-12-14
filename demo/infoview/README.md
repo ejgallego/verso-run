@@ -1,7 +1,7 @@
 # Manual Run preview in the Lean infoview
 
-This optional demo renders Manual prose, math, highlighted inline and anchored
-Lean code, and interactive Run controls inside the Lean infoview. Each Run
+This optional demo renders Manual prose, math, highlighted inline Lean code,
+and interactive Run controls inside the Lean infoview. Each Run
 placement owns an independent browser worker. Editing the file stops running
 workers synchronously; once Lean finishes checking the page, choose **Run** to
 execute any sound block.
@@ -27,8 +27,8 @@ clean `tests/cast/CastEditorFixture.lean` instead.
 
 Open the Lean infoview after checking completes:
 
-- Run `greet` (`"Ada"` → `"Hello, Ada!"`), anchored `double` (`21` → `42`), and
-  the second `greet` placement (`"Grace"`).
+- Run `greet` (`"Ada"` → `"Hello, Ada!"`) and `double`
+  (`9007199254740993` → `18014398509481986`).
 - Run `count` with its large initial input and choose **Stop** while it runs;
   other placements and the editor stay responsive.
 - Edit a function body without rebuilding any site: active workers stop
@@ -68,7 +68,7 @@ UV_CACHE_DIR="$PWD/.cache/uv" uv run --with playwright python tests/cast-editor-
 `verso-run` + `verso-cast` surface in one document:
 
 - KaTeX inline and display math, cursor-following, and the *Debug* timing panel
-- Inline editable scalar calls (`greet`) and anchored exact `Nat` (`double`)
+- Editable scalar calls with strings (`greet`) and exact natural numbers (`double`)
 - Parametric Illuminate SVG (`chainDiagram`)
 - Recorded step-by-step `SequenceView` with keyboard tabs (`stackView`)
 - Live `AutomatonView` Game of Life with Play/Pause/Step/Restart (`lifeView`)
