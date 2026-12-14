@@ -92,11 +92,11 @@ def qualify_result_presenters(page, base, prefixes, route, native, record):
             window.packetParent = removedPacket.parentElement;
             removedPacket.remove();
         }''')
-        page.wait_for_function('removedPacket.dataset.disposals === "1" && fixtureContexts[0].state === "closed"')
+        page.wait_for_function('() => removedPacket.dataset.disposals === "1" && fixtureContexts[0].state === "closed"')
         assert live_workers() == workers - 1
         expect(second).to_have_attribute('data-playing', 'true')
         page.evaluate('packetParent.append(removedPacket)')
-        page.wait_for_function('removedPacket.dataset.enhanced === "true" && removedPacket.dataset.state === "idle"')
+        page.wait_for_function('() => removedPacket.dataset.enhanced === "true" && removedPacket.dataset.state === "idle"')
         assert first.get_attribute('data-instance') != old_instance
         expect(first.locator('.lean-run-status')).to_have_text('Ready')
         expect(first.locator('input')).to_have_value('255')
@@ -142,9 +142,9 @@ def qualify_result_presenters(page, base, prefixes, route, native, record):
             window.textParent = removedText.parentElement;
             removedText.remove();
         }''')
-        page.wait_for_function('!removedText.dataset.enhanced')
+        page.wait_for_function('() => !removedText.dataset.enhanced')
         page.evaluate('textParent.append(removedText)')
-        page.wait_for_function('removedText.dataset.enhanced === "true" && removedText.dataset.state === "idle"')
+        page.wait_for_function('() => removedText.dataset.enhanced === "true" && removedText.dataset.state === "idle"')
         expect(text.locator('textarea')).to_have_value('kept\ninput')
         text.locator('[type=submit]').click()
         success(text)
@@ -163,7 +163,7 @@ def qualify_result_presenters(page, base, prefixes, route, native, record):
             document.querySelector('.lean-run').addEventListener('lean-run-result', e => resultEvents.push(e.detail.state));
         }''')
         first.locator('[type=submit]').click()
-        page.wait_for_function('document.querySelector(".lean-run").dataset.state === "loading view"')
+        page.wait_for_function('() => document.querySelector(".lean-run").dataset.state === "loading view"')
         page.wait_for_timeout(20)
         assert held
         page.evaluate('''() => {
@@ -187,7 +187,7 @@ def qualify_result_presenters(page, base, prefixes, route, native, record):
         page.wait_for_selector('.lean-run[data-enhanced]')
         first, second = packets().nth(0), packets().nth(1)
         first.locator('[type=submit]').click()
-        page.wait_for_function('document.querySelector(".lean-run").dataset.state === "loading view"')
+        page.wait_for_function('() => document.querySelector(".lean-run").dataset.state === "loading view"')
         page.wait_for_timeout(20)
         assert held
         first.locator('.lean-run-stop').click()

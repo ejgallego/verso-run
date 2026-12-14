@@ -7,7 +7,7 @@ const description = { program: "Test", declaration: "Test.echo", callable: "Test
 const signature = { args: [{ native: {type: {tag: "string"}}, value: {tag: "string"} }],
   result: { native: {type: {tag: "string"}}, value: {tag: "string"} }, effect: "pure" };
 const plan = { runtimeModule: "runtime.js", runtimeManifest: "runtime.json",
-  programs: { Test: { "Test.echo": { manifest: "program.json", expectedExport: signature } } } };
+  programs: { Test: { "Test.echo": { pack: "program.virres", expectedExport: signature } } } };
 const realSetTimeout = globalThis.setTimeout;
 const realClearTimeout = globalThis.clearTimeout;
 const checks = [];
@@ -354,31 +354,29 @@ await test("The worker opens its program on `open`, reports progress, and serves
   delete globalThis.postMessage;
 });
 
-await test("The site worker counts downloaded bytes against the manifests' declared totals", async () => {
-  const bodies = {
-    "https://site/runtime.json": JSON.stringify({ descriptor: { kind: "runtime",
-      fileEntries: [{ role: "runtimeModule", path: "runtime.js" }, { role: "wasm", path: "runtime.wasm" },
-        { role: "notice", path: "NOTICE" }],
-      files: [{ path: "runtime.js", byteLength: 2 }, { path: "runtime.wasm", byteLength: 4 }, { path: "NOTICE", byteLength: 100 }] } }),
-    "https://site/program.json": JSON.stringify({ descriptor: { kind: "program", files: [{ path: "a.irpkg", byteLength: 6 }] } }),
-    "https://site/runtime.js": "ab", "https://site/runtime.wasm": "abcd", "https://site/a.irpkg": "abcdef",
-  };
-  const plain = (url) => Promise.resolve(new Response(bodies[String(url)]));
-  globalThis.fetch = plain;
-  globalThis.__fetchOrder = Object.keys(bodies);
-  const runtimeModule = "data:text/javascript," + encodeURIComponent(`export async function createProgram() {
-    for (const url of globalThis.__fetchOrder) await (await fetch(new URL(url))).arrayBuffer();
-    return { ok: true };
+await test("The site worker passes the pack URL and forwards VIR progress without replacing fetch", async () => {
+  const runtimeModule = "data:text/javascript," + encodeURIComponent(`export async function createProgram(options) {
+    options.onProgress({ phase: "program-pack", loaded: 2, total: 3 });
+    options.onProgress({ phase: "runtime-manifest", loaded: 1, total: 1 });
+    options.onProgress({ phase: "runtime-payloads", loaded: 4, total: 12 });
+    options.onProgress({ phase: "compile" });
+    return options;
   }`);
   const { openSiteProgram } = await import(`../web/backend.js?lifecycle=${++caseId}`);
   const reports = [];
-  const program = await openSiteProgram({ runtimeModule, runtimeManifest: "https://site/runtime.json",
-    programManifest: "https://site/program.json", expectedExport: signature }, description, undefined,
-    (phase, loaded, total) => reports.push([phase, loaded, total]));
-  assert.deepEqual(program, { ok: true });
-  assert.deepEqual(reports.at(-1), ["start", 12, 12]);
-  assert.ok(reports.some(([phase, , total]) => phase === "download" && total === 12));
-  assert.equal(globalThis.fetch, plain, "the plain fetch is restored");
-  delete globalThis.__fetchOrder;
+  const plain = globalThis.fetch;
+  const controller = new AbortController();
+  const options = await openSiteProgram({ runtimeModule, runtimeManifest: "https://site/runtime.json",
+    programPack: "https://site/program.virres", expectedExport: signature }, description, controller.signal,
+    (phase, loaded, total) => {
+      assert.equal(globalThis.fetch, plain);
+      reports.push([phase, loaded, total]);
+    });
+  assert.equal(options.runtimeManifestUrl.href, "https://site/runtime.json");
+  assert.equal(options.programPackUrl.href, "https://site/program.virres");
+  assert.equal(options.signal, controller.signal);
+  assert.deepEqual(options.expectedExports, { "Test.echo": signature });
+  assert.deepEqual(reports, [["download", undefined, undefined], ["download", undefined, undefined],
+    ["download", 4, 12], ["start", undefined, undefined]]);
 });
 console.log(JSON.stringify({ checks, count: checks.length }));

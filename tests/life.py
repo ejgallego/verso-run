@@ -114,7 +114,7 @@ with serve_directory(served) as base:
         visit('root','manual','Game-of-Life/')
         # The console opens its program once it settles in view. The first Run
         # uses that worker; Restart ends the session and opens a fresh one.
-        page.wait_for_function('openRequests === 1')
+        page.wait_for_function('() => openRequests === 1')
         terminated = page.evaluate('terminatedWorkers')
         run('.#.\n..#\n###', count=1)
         assert page.evaluate('[openRequests, terminatedWorkers]') == [1, terminated]
@@ -255,7 +255,7 @@ with serve_directory(served) as base:
         hold_preview()
         count = page.evaluate('advanceRequests')
         form().locator('.lean-run-play').click()
-        page.wait_for_function('loadsHeld > 0')
+        page.wait_for_function('() => loadsHeld > 0')
         current(expected[0])
         assert page.evaluate('visibleBeforeSwap === document.querySelector(".lean-run-automaton [data-preview=current]")')
         page.wait_for_timeout(400)
@@ -268,7 +268,7 @@ with serve_directory(served) as base:
         assert not page.evaluate('visibleBeforeSwap === document.querySelector(".lean-run-automaton [data-preview=current]")')
         hold_preview()
         form().locator('.lean-run-step').click()
-        page.wait_for_function('loadsHeld > 0')
+        page.wait_for_function('() => loadsHeld > 0')
         current(expected[1])
         form().locator('.lean-run-stop').click()
         assert form().get_attribute('data-state') == 'stopped'
@@ -349,7 +349,7 @@ with serve_directory(served) as base:
         form().locator('.lean-run-play').click()
         hold_new_preview()
         form().locator('[type=submit]').click()
-        page.wait_for_function('loadsHeld > 0')
+        page.wait_for_function('() => loadsHeld > 0')
         page.evaluate("""() => {
             Object.defineProperty(document, 'hidden', {configurable:true, value:true});
             document.dispatchEvent(new Event('visibilitychange', {bubbles:true}));
@@ -374,7 +374,7 @@ with serve_directory(served) as base:
         form().locator('.lean-run-play').click()
         hold_new_preview()
         form().locator('[type=submit]').click()
-        page.wait_for_function('loadsHeld > 0')
+        page.wait_for_function('() => loadsHeld > 0')
         form().locator('.lean-run-stop').click()
         page.evaluate('releasePreview()')
         page.wait_for_timeout(300)

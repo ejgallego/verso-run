@@ -31,18 +31,22 @@ namespace VersoLeanRun.Cast
 open Lean.Vir Lean.Vir.React
 open scoped Lean.Vir.Js Lean.Vir.ProofWidgets.Jsx
 
-private def nativeComponent (value : Js.Any) : FunctionComponent Props := by
-  unfold FunctionComponent Js.Function1 Js.Any Js at *
-  exact value
-
 private def create (placement math : FunctionComponent Props) :
     RuntimeM VersoCast.Manual.Preview.Bridge :=
   VersoCast.Manual.Preview.create {
     createRenderers := fun styles => do
-      let manual ← VersoCast.Manual.createRenderers styles
+      let highlighter ← VersoCast.Highlighting.Highlighter.create
+      let manual ← VersoCast.Manual.createRenderers styles (some highlighter)
       pure fun page matchesSelection => { manual with
         mathComponent? := some math
         renderBlock? := fun key attributes block children => do
+          -- Verso encodes external Lean source as a flat array. Cast’s Manual
+          -- renderer expects nested pairs. Render the highlighted field directly.
+          if block.name == `Verso.Genre.Manual.Block.lean then
+            let .arr #[_, source, _] := block.data | return none
+            let .ok (hl : SubVerso.Highlighting.Highlighted) := Lean.fromJson? source | return none
+            let props ← attributes "lean" styles.plain
+            return some (← jsx%{<pre @props={props}>{highlighter.code (hl.deIndent hl.indentation)}</pre>})
           match Block.leanRun.decode? block with
           | .ok none => return ← manual.renderBlock? key attributes block children
           | .error error =>
@@ -80,22 +84,25 @@ private def create (placement math : FunctionComponent Props) :
 def View : RuntimeM (FunctionComponent Infoview.PanelWidgetProps) := do
   FunctionComponent.ofLean fun props => do
     let bridgeRef ← Hooks.useRef (← Js.Nullable.null)
-    let bridgeObj ← match ← Js.Nullable.toOption (← React.Ref.get bridgeRef) with
+    let some host ← VersoCast.Renderer.hostComponent? props (← js#"pageHost")
+      | return ← jsx%{<p role="alert">Missing Lean Run page host.</p>}
+    let some placement ← VersoCast.Renderer.hostComponent? props (← js#"runPlacement")
+      | return ← jsx%{<p role="alert">Missing Lean Run placement.</p>}
+    let some math ← VersoCast.Renderer.hostComponent? props (← js#"mathComponent")
+      | return ← jsx%{<p role="alert">Missing Lean Run math component.</p>}
+    let bridgeObj ← match Js.Nullable.toOption (← React.Ref.get bridgeRef) with
       | some existing => pure existing
       | none => do
-        let placement := nativeComponent (← Js.Object.get props (← js#"runPlacement"))
-        let math := nativeComponent (← Js.Object.get props (← js#"mathComponent"))
         let bridge ← create placement math
         let debugPanel ← VersoCast.Debug.PanelFromJson
         let obj ← js%{ "decode" := bridge.decode, "view" := bridge.view, "debugPanel" := debugPanel }
-        React.Ref.set bridgeRef (← Js.Nullable.ofJs obj)
+        React.Ref.set bridgeRef (Js.Nullable.ofJs obj)
         pure obj
     let decode ← Js.Object.get bridgeObj (← js#"decode")
     let view ← Js.Object.get bridgeObj (← js#"view")
     let debugPanel ← Js.Object.get bridgeObj (← js#"debugPanel")
     let pos ← Infoview.PanelWidgetProps.pos props
     let uri ← Infoview.PanelPosition.uri pos
-    let host := nativeComponent (← Js.Object.get props (← js#"pageHost"))
     let input ← js%{ "uri" := uri, "position" := pos, "decode" := decode, "view" := view,
       "debugPanel" := debugPanel }
     Node.functionComponent host input (← Js.Array.empty)
