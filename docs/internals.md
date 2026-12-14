@@ -281,19 +281,19 @@ highlighted source without interactive controls.
 | Component | Pinned revision |
 | --- | --- |
 | Lean | `4.37.0-rc2` (prerelease) |
-| Verso | `822fb5789080d95bd20302e90cea438d1c2af396` |
-| VIR | `da9c49a4e7f409c82ac27eb779ca4fdbf77627a3` |
+| Verso | `38c6773641843621c38125e220702c6230a3faae` |
+| VIR | `b68964c0b8fbe2f8f210d5193001b788ca916b34` |
 | Illuminate | `4cd138b97ba9b81a9f297f54c252936827009a84` |
 | Slides | `538005139dab642df15956b9352e6b83d56fee15` |
-| Cast | `62e07dc6c0893b66737e640b5c1728114336607f` (optional infoview preview) |
-| Runtime | `fd01f3ac60e0ed12956a8a012699d4724b96142d0891731f743de4dba9416482` |
+| Cast | `1bcc67e05ddca3ae5e2bec3c1add35ebf103715f` (optional infoview preview) |
+| Runtime | `9ec63694189991a2fd0a35f657d8bf2ee6e030dde1795e8061c30617416a257e` |
 | Preact (`preact/compat`) | `10.26.4` (tarball SHA256 `3ee2f67884ecaad0652a3bb75d1b6734518dc276f0af653e9fb2d24bfc441c27`, reproduced by `node scripts/vendor-preact.mjs --check`) |
 
 Lake downloads and verifies the runtime for the pinned VIR revision. Authors
 can skip SDK installation and Wasm compilation. The runtime uses compatibility
-version 20, resource descriptor version 2, and manifest version 17. Its pack
+version 21, resource descriptor version 2, and manifest version 17. Its pack
 SHA256 is
-`05731a1fb61d35f421aebbbe05513d113cc2c63eecd2f5468d52e949618bb2d0`.
+`529e615e6eef84e99fcd802b1e9955b4a9584b4a4aefc841ddc05c6a88407b89`.
 
 Verso now uses Lean's `Html` type and `html%{…}` syntax. Manual and Blog render
 retained commands through the public `ExternalCode.leanBlock` API. The Verso
