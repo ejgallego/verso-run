@@ -414,6 +414,45 @@ await test("Display hosts share a plan but not a session; stopping one leaves th
   a.dispose(); b.dispose();
 });
 
+await test("Reset after an invalid restart retires the idle display worker", async () => {
+  const fx = await displayFixture({ holdWorker: true });
+  const h = fx.host(), worker = await seedDisplay(fx, h);
+  h.reset();
+  assert.equal(worker.terminated, true);
+  assert.equal(h.session, false);
+  h.dispose();
+});
+
+await test("Display frames identify the accepted target and reject out-of-range events before dispatch", async () => {
+  const { workerHandler } = await import("../web/worker-core.js");
+  const frame = { label: "Row", content: "", error: { kind: "none" } };
+  const initial = { frame, demand: "idle" };
+  const calls = [], posted = [];
+  globalThis.postMessage = message => posted.push(structuredClone(message));
+  try {
+    const handler = workerHandler(async () => ({
+      call: () => ({
+        control: { label: "Row", min: 2, max: 10, value: 6 }, initial,
+        dispatch(value) { calls.push(value); return { frame, demand: "refine" }; },
+        advance: () => ({ frame, demand: "done" }),
+      }),
+      dispose() {},
+    }));
+    const send = async (operation, input) => {
+      await handler({ data: { requestId: posted.length, operation, input, programRequest: {},
+        description: { ...description, form: displayForm } } });
+      return posted.at(-1);
+    };
+    assert.equal((await send("invoke", "6")).result.control.value, 6);
+    assert.equal((await send("dispatch", "9")).result.control.value, 9);
+    const final = (await send("advance")).result;
+    assert.equal(final.demand, "done");
+    assert.equal(final.control.value, 9);
+    assert.match((await send("dispatch", "11")).error, /outside range/);
+    assert.deepEqual(calls, ["9"]);
+  } finally { delete globalThis.postMessage; }
+});
+
 await test("The worker opens its program on `open`, reports progress, and serves calls without another request", async () => {
   const posted = [];
   globalThis.postMessage = message => posted.push(message);

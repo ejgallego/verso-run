@@ -78,6 +78,9 @@ export class DisplayPlayback extends Playback {
     this.target = this.demand = null;
     super.reset();
   }
+  play() {
+    if (!this.suspended && this.demand === "step") super.play();
+  }
   suspend(hidden) {
     this.suspended = hidden;
     if (hidden) this.pause();

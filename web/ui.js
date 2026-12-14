@@ -1033,7 +1033,7 @@ export function createRunUi(React) {
         stage: viewPayload?.stage ?? null,
         title: resultName,
         retained,
-        ready,
+        ready: ready && (!isDisplay || !paused),
         playing,
         playLeads,
         player: playerRef.current,

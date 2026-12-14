@@ -87,6 +87,13 @@ try {
   finish();
   await refinement;
   assert.equal(timers.size, 0);
+  live.suspend(true);
+  live.play();
+  await live.step();
+  assert.equal(live.playing, false);
+  assert.equal(live.pending, false);
+  assert.equal(timers.size, 0);
+  live.suspend(false);
   const manual = live.step();
   live.retarget("5");
   live.commit("done");

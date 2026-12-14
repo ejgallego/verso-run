@@ -17,6 +17,7 @@ def check_display(browser, url, output):
           post.call(this, data, ...args);
           if (data.description?.declaration !== "LeanRunGate.pascal") return;
           owners.add(this);
+          window.displayWorker = this;
           requests.push(data.operation === "dispatch" ? "target:" + data.input : data.operation);
           if (data.operation === "dispatch") window.afterPost?.();
         };
@@ -78,5 +79,41 @@ def check_display(browser, url, output):
     run.click()
     check_row(6, 6)
     assert page.evaluate('requests.slice(-8)') == ['open', 'invoke'] + ['advance'] * 6
+    # Pascal waits at each target. Exercise the other two control states by
+    # changing only the scheduling tag on the next two real observations.
+    page.evaluate("""() => {
+      const demands = ["step", "done"];
+      const receive = displayWorker.onmessage;
+      displayWorker.onmessage = ({data}) => {
+        if (data.state === "success") data.result.demand = demands.shift();
+        receive({data});
+      };
+      choose(3);
+    }""")
+    check_row(3, 6)
+    play, step = block.locator('.lean-run-play'), block.locator('.lean-run-step')
+    expect(play).to_be_enabled()
+    page.evaluate("""() => {
+      window.suspend = hidden => {
+        Object.defineProperty(document, 'hidden', {configurable: true, value: hidden});
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      suspend(true);
+    }""")
+    expect(play).to_be_disabled()
+    expect(step).to_be_disabled()
+    page.evaluate('suspend(false)')
+    expect(step).to_be_enabled()
+    page.evaluate("""() => {
+      window.afterPost = () => { window.afterPost = null; choose(5); };
+      choose(4);
+    }""")
+    check_row(4, 6)
+    expect(slider).to_be_disabled()
+    assert page.evaluate('requests.at(-1)') == 'target:4'
+    block.locator('input[type=text]').fill('invalid')
+    run.click()
+    expect(slider).to_have_count(0)
+    assert page.evaluate('requests.at(-1)') == 'terminate'
     assert not errors, errors
     page.close()

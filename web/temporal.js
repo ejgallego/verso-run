@@ -233,8 +233,10 @@ export function createTemporalViews(React, useInert) {
     }) : null);
   }
 
-  function TargetSlider({ control, player, disabled }) {
-    const [value, setValue] = useState(String(control.value));
+  function TargetSlider({ control, player, disabled, finished }) {
+    const [draft, setValue] = useState(String(control.value));
+    // A terminal frame retires any newer draft that never reached Lean.
+    const value = finished ? String(control.value) : draft;
     return h("label", { className: "lean-run-target" },
       h("span", null, control.label),
       h("input", {
@@ -333,6 +335,7 @@ export function createTemporalViews(React, useInert) {
     }, visible ? h("div", { className: "lean-run-automaton-controls" },
       shownFrame?.control && h(TargetSlider, {
         key: shownFrame.run, control: shownFrame.control, player,
+        finished: shownFrame.demand === "done" || shownFrame.demand === "error",
         disabled: !ready || retained || shownFrame.demand === "done",
       }),
       shownFrame?.control && shownFrame.demand !== "step" ?

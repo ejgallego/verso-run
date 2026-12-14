@@ -215,9 +215,9 @@ export class ExperimentHost {
     this.onState(state);
     pending?.reject(reason);
   }
-  // Return to idle without discarding an open program that no call is using.
+  // Retire live callbacks on reset. An idle program without a session can be reused.
   reset() {
-    if (this.pending) this.stop("idle");
+    if (this.pending || this.session) this.stop("idle");
     else this.onState("idle");
   }
   dispose() { this.disposed = true; this.stop("stopped"); }
