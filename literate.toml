@@ -1,5 +1,5 @@
 landing_page = "VersoLeanRun.Views"
-order = ["VersoLeanRun.Views", "VersoLeanRun.Frame", "VersoLeanRun.Sequence", "VersoLeanRun.Automaton", "VersoLeanRun.Canvas", "VersoLeanRun.Scene3D", "VersoLeanRun.Result"]
+order = ["VersoLeanRun.Views", "VersoLeanRun.Frame", "VersoLeanRun.Sequence", "VersoLeanRun.Display", "VersoLeanRun.Automaton", "VersoLeanRun.Canvas", "VersoLeanRun.Scene3D", "VersoLeanRun.Result"]
 docstrings_as_text = false
 extra_css = ["docs/api-reference.css"]
 extra_js = ["docs/api-reference.js"]
@@ -24,6 +24,9 @@ title = "Frames"
 
 [modules."VersoLeanRun.Sequence"]
 title = "Finite sequences"
+
+[modules."VersoLeanRun.Display"]
+title = "Event-driven displays"
 
 [modules."VersoLeanRun.Automaton"]
 title = "Live automata"

@@ -57,6 +57,7 @@ with serve_directory(served) as base, sync_playwright() as p:
                 } finally { worker.terminate(); }
             }""", {'plan': plan, 'seed': expected['seed']})
             assert actual == expected, (actual, expected)
+            assert actual['trace']['frames'] == actual['frames'][:4]
             assert actual['independent'] == actual['frames'][1]
         record(prefix+': finite/live views execute without a Verso host and match native frames, with independent sessions')
     browser.close()
