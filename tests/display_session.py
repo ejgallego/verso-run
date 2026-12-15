@@ -82,7 +82,7 @@ def check_display(browser, url, output):
     # Pascal waits at each target. Exercise the other two control states by
     # changing only the scheduling tag on the next two real observations.
     page.evaluate("""() => {
-      const demands = ["step", "done"];
+      const demands = ["step", "idle", "done"];
       const receive = displayWorker.onmessage;
       displayWorker.onmessage = ({data}) => {
         if (data.state === "success") data.result.demand = demands.shift();
@@ -104,6 +104,13 @@ def check_display(browser, url, output):
     expect(step).to_be_disabled()
     page.evaluate('suspend(false)')
     expect(step).to_be_enabled()
+    # Play and Step leave when the model stops proposing steps. Keyboard focus
+    # moves to the slider instead of falling back to the page.
+    step.focus()
+    page.keyboard.press('Enter')
+    expect(step).to_have_count(0)
+    expect(slider).to_be_focused()
+    assert page.evaluate('requests.at(-1)') == 'advance'
     page.evaluate("""() => {
       window.afterPost = () => { window.afterPost = null; choose(5); };
       choose(4);

@@ -62,8 +62,8 @@ def Display.start (display : Display σ ε α) (input : ι → ε) :
     return updated
   return { initial := first, dispatch := fun value => send (some value), advance := send none }
 
-/-- Integer range offered to the reader. The starting value must lie between
-the two distinct endpoints. -/
+/-- Integer range offered to the reader. The label must not be empty and
+`min` must be below `max`. `Display.slider` clamps the starting value to the range. -/
 structure Display.Slider where
   label : String
   min : UInt32 := 0
@@ -78,12 +78,14 @@ structure Display.SliderSession (View : Type) where
 /-- A runnable HTML or SVG display with a single integer slider. -/
 abbrev DisplayView := RuntimeM (Display.SliderSession Lean.Html)
 
-/-- Turn slider values into events. Apply the starting value once before
-the first visible frame. Use a fresh run to reset a completed computation. -/
+/-- Turn slider values into events. Clamp the starting value to the range and
+apply it once before the first visible frame. Use a fresh run to reset a
+completed computation. -/
 def Display.slider (display : Display σ ε Lean.Html) (control : Display.Slider)
     (event : Nat → ε) : DisplayView := do
-  let target := fun n => event (min control.max.toNat (max control.min.toNat n))
-  let session ← display.start target
+  let clamp := fun n => min control.max.toNat (max control.min.toNat n)
+  let control := { control with value := (clamp control.value.toNat).toUInt32 }
+  let session ← display.start (event ∘ clamp)
   let initial ← session.dispatch control.value.toNat
   return { control, session := { session with initial } }
 
@@ -117,7 +119,8 @@ public def count (seed : Nat) : DisplayView :=
 
 A {lit}`leanRun` block can call {lit}`count` with a starting target. Each
 {lit}`.refine` requests one bounded update after the previous frame is ready.
-Use {lit}`.step` for updates the reader controls with Step or Play.
+Use {lit}`.step` for updates the reader controls with Step or Play. Moving
+the slider pauses Play, because the new target replaces the proposed step.
 Return {lit}`.idle` to wait for another target. A {lit}`.done` result or a
 frame error ends the session.
 

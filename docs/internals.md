@@ -358,18 +358,6 @@ a hidden tab becomes visible.
 
 ### On-demand automata
 
-A `DisplayView` starts a model with one integer slider. The document adapter
-`Preview.renderDisplay` returns a `RuntimeM Preview.RenderedDisplaySession`.
-The worker retains its `dispatch` and `advance` callbacks. The browser receives
-the slider bounds, a sandboxed frame and the model's next action. Dispatch
-changes the target. Advance applies one proposed event. An idle model waits
-for input, a step uses the playback clock, and a refinement runs automatically
-after presentation. Completion and frame errors freeze the model.
-
-The host keeps only the newest waiting target. A superseded frame can update
-the worker's cache while the previous image stays visible. Stop terminates
-the worker and Restart allocates a fresh session.
-
 `Automaton α` retains the pure initial/transition interface. `Automaton.view`
 returns a start action, `RuntimeM AutomatonSession` (also called `AutomatonView`).
 Executing it in the worker allocates an independent `RuntimeRef (α × Nat)` and
@@ -406,6 +394,20 @@ from retired controls cannot act on a replacement session. Error observations
 disable Play/Step, while Stop can still release their worker.
 There is no growing frame history. A cycling trace retains its fixed recorded
 states; an ordinary live model keeps only its current state.
+
+### Live displays
+
+A `DisplayView` starts a model with one integer slider. The document adapter
+`Preview.renderDisplay` returns a `RuntimeM Preview.RenderedDisplaySession`.
+The worker retains its `dispatch` and `advance` callbacks. The browser receives
+the slider bounds, a sandboxed frame and the model's next action. Dispatch
+changes the target. Advance applies one proposed event. An idle model waits
+for input, a step uses the playback clock, and a refinement runs automatically
+after presentation. Completion and frame errors freeze the model.
+
+The host keeps only the newest waiting target. A superseded frame can update
+the worker's cache while the previous image stays visible. Stop terminates
+the worker and Restart allocates a fresh session. Moving the slider pauses Play.
 
 ### Rendering and transport
 

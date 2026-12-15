@@ -264,6 +264,23 @@ export function createTemporalViews(React, useInert) {
     useInert(rootRef, retained);
 
     const visible = Boolean(hasBoard ?? stage);
+    // A display shows Play and Step only while its model proposes steps.
+    const showToolbar = !(shownFrame?.control && shownFrame.demand !== "step");
+    // Removing the toolbar drops keyboard focus. Read focus before the commit,
+    // while the old buttons are still in the document.
+    const toolbarFocused = useRef(false);
+    const toolbarShown = useRef(showToolbar);
+    if (toolbarShown.current && !showToolbar) {
+      toolbarFocused.current = Boolean(rootRef.current?.querySelector(".lean-run-view-toolbar")
+        ?.contains(document.activeElement));
+    }
+    toolbarShown.current = showToolbar;
+    useLayoutEffect(() => {
+      if (showToolbar || !toolbarFocused.current) return;
+      toolbarFocused.current = false;
+      const slider = rootRef.current?.querySelector(".lean-run-target input");
+      (slider && !slider.disabled ? slider : rootRef.current)?.focus({ preventScroll: true });
+    }, [showToolbar]);
 
     useLayoutEffect(() => {
       if (!visible) {
@@ -328,6 +345,7 @@ export function createTemporalViews(React, useInert) {
     return h("div", {
       ref: rootRef,
       className: "lean-run-automaton",
+      tabIndex: -1,
       role: "group",
       "aria-label": title,
       hidden: !(visible && shownFrame),
@@ -338,7 +356,7 @@ export function createTemporalViews(React, useInert) {
         finished: shownFrame.demand === "done" || shownFrame.demand === "error",
         disabled: !ready || retained || shownFrame.demand === "done",
       }),
-      shownFrame?.control && shownFrame.demand !== "step" ?
+      !showToolbar ?
         h("output", { className: "lean-run-sequence-position" }, shownFrame.label) :
       h(PlaybackControls, {
         player, playing, ready, primary: playLeads, playRef, onPlayToggle,

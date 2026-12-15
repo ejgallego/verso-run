@@ -60,4 +60,33 @@ private def check (output : Display.Output Int) (value : Int) (demand : Display.
   check (← Lean.Vir.RuntimeM.run b.advance) 1 .error (some "boom")
   check (← Lean.Vir.RuntimeM.run (b.dispatch .stop)) 1 .error (some "boom")
 
+-- A starting value outside the range is clamped before Lean or the browser sees it.
+private def echo : Display Nat Nat Lean.Html where
+  initial := 0
+  update _ n := n
+  observe n := { label := toString n, content := .text (toString n) }
+  next _ := .idle
+
+-- A proposed step waits for an explicit advance; an input replaces it.
+private def stepper : Display Int Int Int where
+  initial := 0
+  update n d := n + d
+  observe n := { label := toString n, content := n }
+  next n := if n < 2 then .step 1 else .done
+
+#eval show IO Unit from do
+  let high ← Lean.Vir.RuntimeM.run (echo.slider { label := "N", min := 2, max := 5, value := 9 } id)
+  unless high.control.value == 5 && high.session.initial.frame.label == "5" do
+    throw <| IO.userError "starting value above the range was not clamped"
+  let low ← Lean.Vir.RuntimeM.run (echo.slider { label := "N", min := 2, max := 5, value := 0 } id)
+  unless low.control.value == 2 && low.session.initial.frame.label == "2" do
+    throw <| IO.userError "starting value below the range was not clamped"
+  let past ← Lean.Vir.RuntimeM.run (high.session.dispatch 40)
+  unless past.frame.label == "5" do throw <| IO.userError "slider event was not clamped"
+  let s ← Lean.Vir.RuntimeM.run (stepper.start id)
+  check s.initial 0 .step
+  check (← Lean.Vir.RuntimeM.run s.advance) 1 .step
+  check (← Lean.Vir.RuntimeM.run (s.dispatch 5)) 6 .done
+  check (← Lean.Vir.RuntimeM.run s.advance) 6 .done
+
 end VersoLeanRun.Test.DisplaySession

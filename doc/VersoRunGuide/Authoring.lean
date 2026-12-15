@@ -95,7 +95,7 @@ tag := "guide-authoring-block-arguments"
 *
   * `(height := 320)`
   * Initial height of an HTML, sequence, automaton or display frame, in pixels (80–1200)
-  * 190 for HTML, 240 for sequences and automata
+  * 190 for HTML, 240 for sequences, automata and displays
 *
   * `+multiline`
   * A textarea for a String argument
