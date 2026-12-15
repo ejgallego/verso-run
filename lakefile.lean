@@ -121,7 +121,7 @@ input_file anchorInfoviewHelper where
 
 lean_lib LeanRunGateProgram where
   srcDir := "demo/chapters"
-  roots := #[`LeanRunGate.Chapter, `LeanRunGate.Helper, `LeanRunGate.Stack]
+  roots := #[`LeanRunGate.Chapter, `LeanRunGate.Helper, `LeanRunGate.Stack, `LeanRunGate.Mandelbrot]
   needs := #[anchorGateHelper, anchorGateStack, anchorTypedExamples,
     anchorSequenceExamples, anchorSequenceLife, anchorRenderedExamples]
 
