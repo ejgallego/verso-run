@@ -179,6 +179,32 @@ try {
   assert.equal(success2.transfer.length, 1);
   assert.notEqual(success2.transfer[0], subParent, "subview sliced so parent buffer is never detached");
   assert.equal(success2.transfer[0], success2.message.result.pixels.value.buffer);
+
+  // Reuse the identical backing store for every observation. An actual
+  // transfer detaches the sender's buffer, unlike the stub above.
+  const source = new Uint8Array(16).fill(200);
+  const cached = Object.freeze({ width: 2, height: 2, pixels: { kind: "some", value: source },
+    commands: [], caption: "Retained" });
+  const frame = { content: cached, label: "Frame", error: { kind: "none" } };
+  const display = workerHandler(async () => ({
+    call: () => ({ control: { label: "Target", min: 0, value: 0, max: 9 },
+      initial: { frame, demand: "idle" },
+      dispatch: () => ({ frame, demand: "refine" }),
+      advance: () => ({ frame, demand: "idle" }) }),
+    dispose() {},
+  }));
+  const live = { ...description, form: { ...description.form, presentation: { kind: "display", frame: "canvas" } } };
+  const replies = [];
+  globalThis.postMessage = (message, transfer) => {
+    if (message.state === "success") assert.equal(transfer[0], message.result.frame.content.pixels.value.buffer);
+    replies.push(structuredClone(message, { transfer }));
+  };
+  for (const operation of ["invoke", "dispatch", "advance"]) {
+    await display({ data: { requestId: replies.length, operation, input: "4", description: live, programRequest: {} } });
+    assert.equal(replies.at(-1).state, "success");
+    assert.equal(source.byteLength, 16);
+    assert.deepEqual(replies.at(-1).result.frame.content.pixels.value, source);
+  }
 } finally {
   globalThis.postMessage = origPostMessage;
 }

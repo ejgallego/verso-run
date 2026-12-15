@@ -142,7 +142,7 @@ export function createRunUi(React) {
     }, [inert]);
   }
 
-  const { SequenceView, AutomatonView } = createTemporalViews(React, useInert);
+  const { SequenceView, AutomatonView } = createTemporalViews(React, useInert, loadCanvas);
 
   function HtmlPreview({ payload, title, retained, onReady, onError }) {
     const frameRef = useRef(null);
@@ -1030,6 +1030,7 @@ export function createRunUi(React) {
     } else if (isLive) {
       viewNode = h(AutomatonView, {
         hasBoard: Boolean(viewPayload?.hasBoard),
+        content: description.form.presentation.frame,
         stage: viewPayload?.stage ?? null,
         title: resultName,
         retained,

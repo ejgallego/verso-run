@@ -124,3 +124,54 @@ def check_display(browser, url, output):
     assert page.evaluate('requests.at(-1)') == 'terminate'
     assert not errors, errors
     page.close()
+
+
+def check_canvas_display(browser, url, output):
+    page = browser.new_page(viewport={'width': 960, 'height': 850})
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    workers = []
+    page.on('worker', workers.append)
+    page.goto(url)
+    block = page.locator('.lean-run[data-experiment*="sampleColor"]')
+    run = block.locator('[type="submit"]')
+    slider = block.get_by_role('slider', name='Column')
+    image = block.locator('canvas[data-preview=current]')
+
+    def check_column(n):
+        expect(block.locator('.lean-run-sequence-position')).to_have_text(
+            f'RGB ({n}, 128, {255-n})', timeout=20000)
+        expect(slider).to_have_value(str(n))
+        expect(image).to_have_accessible_name(f'Blue to red gradient with column {n} selected')
+        expect(block.locator('canvas:visible')).to_have_count(1)
+        expect(block.locator('iframe')).to_have_count(0)
+        # Sample the original bitmap and the moving vector ring.
+        pixels = image.evaluate("""(canvas, n) => {
+          const pixel = x => [...canvas.getContext('2d').getImageData(x, 64, 1, 1).data];
+          return [pixel(2*n+1), pixel(2*n+11)];
+        }""", n)
+        assert pixels == [[n, 128, 255-n, 255], [255, 255, 255, 255]], pixels
+
+    run.click()
+    check_column(96)
+    count = len(workers)
+    slider.press('ArrowRight')
+    check_column(97)
+    slider.evaluate("""e => {
+      for (const n of [110, 150, 210]) {
+        e.value = n;
+        e.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }""")
+    check_column(210)
+    assert count > 0 and len(workers) == count
+    block.screenshot(path=output/'color-sampler.png')
+    page.set_viewport_size({'width': 380, 'height': 800})
+    assert image.evaluate('e => e.offsetWidth <= e.closest(".lean-run").clientWidth')
+    block.locator('.lean-run-stop').click()
+    expect(block.locator('canvas')).to_have_count(0)
+    run.click()
+    check_column(96)
+    assert len(workers) > count
+    assert not errors, errors
+    page.close()

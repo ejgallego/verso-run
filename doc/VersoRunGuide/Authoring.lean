@@ -94,8 +94,8 @@ tag := "guide-authoring-block-arguments"
   * The parameter and its type, such as `seed : String`
 *
   * `(height := 320)`
-  * Initial height of an HTML, sequence, automaton or display frame, in pixels (80–1200)
-  * 190 for HTML, 240 for sequences, automata and displays
+  * Initial height of an HTML preview or HTML frame, in pixels (80–1200)
+  * 190 for HTML, 240 for sequences, automata and HTML displays
 *
   * `+multiline`
   * A textarea for a String argument
@@ -158,7 +158,9 @@ The preview is a frame 190 pixels tall, and the browser cannot size it to its
 content. Larger results scroll within the frame, and readers can drag its lower
 edge to resize it. `(height := 120)` sets a different initial height, so a small
 card does not leave empty space and a tall diagram does not need scrolling.
-Sequence, automaton and live display frames, 240 pixels by default, accept the same argument.
+Sequences, automata and live HTML displays accept the same argument and
+default to 240 pixels. A canvas uses the dimensions in its `CanvasView` and
+scales down to fit the page.
 
 The supported function types are:
 
@@ -179,8 +181,8 @@ The supported function types are:
   * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.Automaton α` or `AutomatonView`
   * A live simulation with Step, Play, Pause, and Stop
 *
-  * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.DisplayView`
-  * A live display that accepts a new target from a slider
+  * `String`, `Nat`, `Bool`, or `UInt64` → `DisplayView Lean.Html` or `DisplayView CanvasView`
+  * An HTML, SVG or canvas display with a slider
 *
   * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.CanvasView`
   * A 2D canvas: a pixel buffer, vector drawing, or both
@@ -195,7 +197,7 @@ references describe how to build these views.
 Functions must be public, executable, and monomorphic, with one explicit argument.
 Scalar, HTML, canvas, and 3D scene entries, as well as sequence and automaton
 model functions, must be pure. Live views return an `AutomatonView` or
-`DisplayView` action. The [live display reference](../api/VersoLeanRun/DisplaySession/)
+`DisplayView α` action. The [live display reference](../api/VersoLeanRun/DisplaySession/)
 shows how to let readers adjust a target while Lean keeps working.
 
 The build registers

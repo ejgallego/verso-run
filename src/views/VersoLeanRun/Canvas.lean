@@ -10,8 +10,10 @@ module
 
 A {lit}`CanvasView` renders a 2D bitmap,
 vector drawing commands, or both directly onto an HTML5 {lit}`<canvas>` element.
-Pixel buffers transfer from the dedicated worker with zero copy into
-{lit}`ImageData`, and vector commands draw on top using the 2D canvas context.
+The browser uses the transferred pixel buffer directly in {lit}`ImageData`
+and draws vector commands on top using the 2D canvas context. A
+[live display](VersoLeanRun/DisplaySession/) transfers a snapshot so that
+the model can use the same pixels again.
 -/
 public section
 

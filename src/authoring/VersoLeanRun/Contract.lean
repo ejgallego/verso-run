@@ -64,14 +64,14 @@ meta def classifyScalarSignatures (ref : Syntax) (result : Expr)
   return mkApp (mkConst ``ScalarSignatures.mk) arrayExpr
 
 open Lean Elab Term in
-local elab "builtinResultSignatures%" type:ident : term => do
-  let resolved ← resolveGlobalConstNoOverload type
-  classifyScalarSignatures type (mkConst resolved)
+local elab "builtinResultSignatures%" type:term:max : term => do
+  classifyScalarSignatures type (← elabType type)
 
 private def htmlSignatures : ScalarSignatures := builtinResultSignatures% Preview.RenderedHtml
 private def sequenceSignatures : ScalarSignatures := builtinResultSignatures% Preview.RenderedSequence
 private def automatonSignatures : ScalarSignatures := builtinResultSignatures% Preview.RenderedAutomatonView
-private def displaySignatures : ScalarSignatures := builtinResultSignatures% Preview.RenderedDisplayView
+private def displaySignatures : ScalarSignatures := builtinResultSignatures% (Preview.RenderedDisplayView String)
+private def canvasDisplaySignatures : ScalarSignatures := builtinResultSignatures% (Preview.RenderedDisplayView CanvasView)
 private def canvasSignatures : ScalarSignatures := builtinResultSignatures% CanvasView
 private def scene3dSignatures : ScalarSignatures := builtinResultSignatures% Scene3DView
 
@@ -94,7 +94,8 @@ def FormKind.expectedBuiltInExport (form : FormKind) : Except String Lean.Json :
   | .html => htmlSignatures.expectedExport form.scalar
   | .sequence => sequenceSignatures.expectedExport form.scalar
   | .automaton => automatonSignatures.expectedExport form.scalar
-  | .display => displaySignatures.expectedExport form.scalar
+  | .display .html => displaySignatures.expectedExport form.scalar
+  | .display .canvas => canvasDisplaySignatures.expectedExport form.scalar
   | .canvas => canvasSignatures.expectedExport form.scalar
   | .scene3d => scene3dSignatures.expectedExport form.scalar
 

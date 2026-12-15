@@ -8,13 +8,19 @@ open Lean VersoLeanRun
 #eval show IO Unit from do
   let mut wire := #[]
   for input in #[InputKind.string .line, .string .multiline, .nat, .bool, .uint64] do
-    for presentation in #[PresentationKind.text, .html, .sequence, .automaton, .display, .canvas, .scene3d] do
+    for presentation in #[PresentationKind.text, .html, .sequence, .automaton, .display .html, .display .canvas, .canvas, .scene3d] do
       let form : FormKind := { input, presentation }
       let decoded ← IO.ofExcept (fromJson? (toJson form) : Except String FormKind)
       unless decoded == form do throw <| IO.userError s!"form round-trip failed: {repr form}"
       let expected ← IO.ofExcept form.expectedExport
       wire := wire.push <| Json.mkObj [("form", toJson form), ("expectedExport", expected)]
   for json in #[
+      Json.mkObj [
+        ("input", Json.mkObj [("kind", .str "nat")]),
+        ("presentation", Json.mkObj [("kind", .str "display")])],
+      Json.mkObj [
+        ("input", Json.mkObj [("kind", .str "nat")]),
+        ("presentation", Json.mkObj [("kind", .str "display"), ("frame", .str "scene3d")])],
       Json.str "string",
       Json.str "natHtml",
       Json.str "multilineString",
@@ -77,15 +83,23 @@ def live (input : String) : Preview.RenderedAutomatonView :=
 def naturalLive (input : Nat) : Preview.RenderedAutomatonView := live (toString input)
 def booleanLive (input : Bool) : Preview.RenderedAutomatonView := live (toString input)
 def unsignedLive (input : UInt64) : Preview.RenderedAutomatonView := live (toString input)
-def display (input : String) : Preview.RenderedDisplayView :=
+def display (input : String) : Preview.RenderedDisplayView String :=
   let model : Display Nat Nat Lean.Html := {
     initial := 0, update := fun _ n => n, next := fun _ => .idle
     observe := fun n => { label := input, content := Lean.Html.text (toString n) } }
   Preview.renderDisplay (model.slider { label := input, max := 10, value := 5 } id)
-def naturalDisplay (input : Nat) : Preview.RenderedDisplayView := display (toString input)
-def booleanDisplay (input : Bool) : Preview.RenderedDisplayView := display (toString input)
-def unsignedDisplay (input : UInt64) : Preview.RenderedDisplayView := display (toString input)
+def naturalDisplay (input : Nat) : Preview.RenderedDisplayView String := display (toString input)
+def booleanDisplay (input : Bool) : Preview.RenderedDisplayView String := display (toString input)
+def unsignedDisplay (input : UInt64) : Preview.RenderedDisplayView String := display (toString input)
 def canvas (input : String) : CanvasView := CanvasView.ofCommands 64 64 #[.clear .white] input
+def canvasDisplay (input : String) : Preview.RenderedDisplayView CanvasView :=
+  let model : Display Nat Nat CanvasView := {
+    initial := 0, update := fun _ n => n, next := fun _ => .idle
+    observe := fun n => { label := toString n, content := canvas input } }
+  Preview.renderCanvasDisplay (model.slider { label := input, max := 10, value := 5 } id)
+def natCanvasDisplay (n : Nat) := canvasDisplay (toString n)
+def boolCanvasDisplay (b : Bool) := canvasDisplay (toString b)
+def uintCanvasDisplay (n : UInt64) := canvasDisplay (toString n)
 def naturalCanvas (input : Nat) : CanvasView := canvas (toString input)
 def booleanCanvas (input : Bool) : CanvasView := canvas (toString input)
 def unsignedCanvas (input : UInt64) : CanvasView := canvas (toString input)
@@ -119,11 +133,16 @@ run_cmd Lean.Elab.Command.liftTermElabM do
     (`ContractFixtures.naturalLive, ⟨.nat, .automaton⟩),
     (`ContractFixtures.booleanLive, ⟨.bool, .automaton⟩),
     (`ContractFixtures.unsignedLive, ⟨.uint64, .automaton⟩),
-    (`ContractFixtures.display, ⟨.string .line, .display⟩),
-    (`ContractFixtures.display, ⟨.string .multiline, .display⟩),
-    (`ContractFixtures.naturalDisplay, ⟨.nat, .display⟩),
-    (`ContractFixtures.booleanDisplay, ⟨.bool, .display⟩),
-    (`ContractFixtures.unsignedDisplay, ⟨.uint64, .display⟩),
+    (`ContractFixtures.display, ⟨.string .line, .display .html⟩),
+    (`ContractFixtures.display, ⟨.string .multiline, .display .html⟩),
+    (`ContractFixtures.naturalDisplay, ⟨.nat, .display .html⟩),
+    (`ContractFixtures.booleanDisplay, ⟨.bool, .display .html⟩),
+    (`ContractFixtures.unsignedDisplay, ⟨.uint64, .display .html⟩),
+    (`ContractFixtures.canvasDisplay, ⟨.string .line, .display .canvas⟩),
+    (`ContractFixtures.canvasDisplay, ⟨.string .multiline, .display .canvas⟩),
+    (`ContractFixtures.natCanvasDisplay, ⟨.nat, .display .canvas⟩),
+    (`ContractFixtures.boolCanvasDisplay, ⟨.bool, .display .canvas⟩),
+    (`ContractFixtures.uintCanvasDisplay, ⟨.uint64, .display .canvas⟩),
     (`ContractFixtures.canvas, ⟨.string .line, .canvas⟩),
     (`ContractFixtures.canvas, ⟨.string .multiline, .canvas⟩),
     (`ContractFixtures.naturalCanvas, ⟨.nat, .canvas⟩),

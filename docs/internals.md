@@ -177,12 +177,13 @@ there is no embedded-interface parser or reopening of producer files here.
 VIR's `analyzeExportInterface` independently classifies the callable. Plain-text
 calls use pure, homogeneous String/Nat/Bool/UInt64 signatures. Any of these
 inputs may instead return `Html`, `Sequence α`, `Automaton α`, or their rendered
-views or a `DisplayView`. Model functions are pure. Live sessions use the runtime
+views or a `DisplayView α`. Model functions are pure. Live sessions use the runtime
 effect. `Experiment.form : FormKind`
 contains an `InputKind` and `PresentationKind`; multiline mode exists only inside
 `InputKind.string`. Wire metadata uses the uniform structured shape
 `{"input": ..., "presentation": ...}` (`{"kind": "string", "multiline": bool}` or
-`{"kind": "nat"|"bool"|"uint64"}` paired with `{"kind": "text"|"html"|"sequence"|"automaton"|"display"|"canvas"|"scene3d"}`
+`{"kind": "nat"|"bool"|"uint64"}` paired with `{"kind": "text"|"html"|"sequence"|"automaton"|"canvas"|"scene3d"}`,
+`{"kind": "display", "frame": "html"|"canvas"}`
 or `{"kind": "custom", "resultType": "<Type>"}`). Legacy flat string tags, missing
 fields, and unknown keys fail both native metadata decoding and the shared browser codec.
 
@@ -397,13 +398,22 @@ states; an ordinary live model keeps only its current state.
 
 ### Live displays
 
-A `DisplayView` starts a model with one integer slider. The document adapter
-`Preview.renderDisplay` returns a `RuntimeM Preview.RenderedDisplaySession`.
-The worker retains its `dispatch` and `advance` callbacks. The browser receives
-the slider bounds, a sandboxed frame and the model's next action. Dispatch
+A `DisplayView α` starts a model with one integer slider. The document adapter
+selects `Preview.renderDisplay` for HTML and `Preview.renderCanvasDisplay` for
+a canvas. The resulting `Preview.RenderedDisplaySession` carries a frame of
+type `String` or `CanvasView` respectively. The worker retains its `dispatch`
+and `advance` callbacks. The browser receives the slider bounds, a rendered
+frame and the model's next action. Dispatch
 changes the target. Advance applies one proposed event. An idle model waits
 for input, a step uses the playback clock, and a refinement runs automatically
 after presentation. Completion and frame errors freeze the model.
+
+The frame type participates in both the compiled contract and the worker's
+experiment identity. HTML uses the sandboxed preview. A live canvas uses the
+same dimension and command limits as a static canvas. The worker transfers a
+snapshot of the pixel buffer so that transferring it cannot detach retained
+state. The host draws into the inactive canvas and swaps only after checking
+the stage token and any pending target.
 
 The host keeps only the newest waiting target. A superseded frame can update
 the worker's cache while the previous image stays visible. Stop terminates

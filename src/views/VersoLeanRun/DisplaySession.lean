@@ -75,14 +75,15 @@ structure Display.SliderSession (View : Type) where
   control : Display.Slider
   session : Display.Session Nat View
 
-/-- A runnable HTML or SVG display with a single integer slider. -/
-abbrev DisplayView := RuntimeM (Display.SliderSession Lean.Html)
+/-- A runnable display with one integer slider. The document can present
+`DisplayView Lean.Html` and `DisplayView CanvasView`. -/
+abbrev DisplayView (View : Type) := RuntimeM (Display.SliderSession View)
 
 /-- Turn slider values into events. Clamp the starting value to the range and
 apply it once before the first visible frame. Use a fresh run to reset a
 completed computation. -/
-def Display.slider (display : Display σ ε Lean.Html) (control : Display.Slider)
-    (event : Nat → ε) : DisplayView := do
+def Display.slider (display : Display σ ε α) (control : Display.Slider)
+    (event : Nat → ε) : RuntimeM (Display.SliderSession α) := do
   let clamp := fun n => min control.max.toNat (max control.min.toNat n)
   let control := { control with value := (clamp control.value.toNat).toUInt32 }
   let session ← display.start (event ∘ clamp)
@@ -105,7 +106,7 @@ public inductive CountEvent where
   | choose : Nat → CountEvent
   | tick
 
-public def count (seed : Nat) : DisplayView :=
+public def count (seed : Nat) : DisplayView Lean.Html :=
   let model : Display (Nat × Nat) CountEvent Lean.Html := {
     initial := (0, 0)
     update := fun (n, goal) event => match event with
@@ -127,4 +128,16 @@ frame error ends the session.
 The worker processes one request at a time. While it works, the browser keeps
 only the most recent slider value. Stop terminates the worker. Restart creates
 a fresh model from the input field.
+
+## Choosing the frame type
+
+Use {lit}`DisplayView Lean.Html` for markup or SVG. For a bitmap or drawing
+commands, return {lit}`DisplayView CanvasView` and have the model observe
+a [2D canvas](VersoLeanRun/Canvas/). Both use the same {lit}`Display.slider`
+and playback controls. The canvas dimensions come from each frame.
+
+A model can keep a bitmap in its state and change just the vector commands,
+for example to mark the pixel selected by the reader. Each update sends a
+complete frame to the browser. The worker keeps the original pixels available
+for the next observation.
 -/

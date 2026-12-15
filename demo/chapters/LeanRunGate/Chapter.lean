@@ -462,7 +462,7 @@ public inductive PascalEvent where
   | choose : Nat → PascalEvent
   | extend
 
-public def LeanRunGate.pascal (seed : Nat) : DisplayView :=
+public def LeanRunGate.pascal (seed : Nat) : DisplayView Lean.Html :=
   let model : Display (Nat × Array (Array Nat)) PascalEvent Lean.Html := {
     initial := (0, #[#[1]])
     update := fun (target, rows) event => match event with
@@ -490,4 +490,32 @@ public def LeanRunGate.pascal (seed : Nat) : DisplayView :=
             {s!"Sum {row.foldl (· + ·) 0} · peak {peak}"}</p>
         </div>} } }
   model.slider { label := "Row", max := 24, value := (min seed 24).toUInt32 } .choose
+```
+
+# Color sampler
+
+Move the slider to sample a color along the center of the image. Lean builds
+the gradient once per run. Each slider event reuses those pixels and moves
+the ring to the selected color.
+
+```leanRun (entry := LeanRunGate.sampleColor) (input := "96") (label := "Starting column") +collapsed
+public def LeanRunGate.sampleColor (seed : Nat) : DisplayView CanvasView :=
+  let color := fun (x y : Nat) =>
+    CanvasColor.rgb x.toUInt8 (64 + y).toUInt8 (255 - x).toUInt8
+  let gradient := CanvasView.fromPixelFn 512 128 fun x y =>
+    color (x.toNat / 2) y.toNat
+  let model : Display Nat Nat CanvasView := {
+    initial := 0
+    update := fun _ column => column
+    next := fun _ => .idle
+    observe := fun column =>
+      let c := color column 64
+      let x := (2 * column + 1).toUInt32.toFloat
+      let commands := #[CanvasCmd.strokeCircle x 64 10 5 .black,
+                        CanvasCmd.strokeCircle x 64 10 3 .white]
+      { label := s!"RGB ({c.r}, {c.g}, {c.b})"
+        content := { gradient with
+          commands
+          caption := s!"Blue to red gradient with column {column} selected" } } }
+  model.slider { label := "Column", max := 255, value := (min seed 255).toUInt32 } id
 ```
