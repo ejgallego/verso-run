@@ -71,6 +71,7 @@ local elab "builtinResultSignatures%" type:ident : term => do
 private def htmlSignatures : ScalarSignatures := builtinResultSignatures% Preview.RenderedHtml
 private def sequenceSignatures : ScalarSignatures := builtinResultSignatures% Preview.RenderedSequence
 private def automatonSignatures : ScalarSignatures := builtinResultSignatures% Preview.RenderedAutomatonView
+private def displaySignatures : ScalarSignatures := builtinResultSignatures% Preview.RenderedDisplayView
 private def canvasSignatures : ScalarSignatures := builtinResultSignatures% CanvasView
 private def scene3dSignatures : ScalarSignatures := builtinResultSignatures% Scene3DView
 
@@ -93,6 +94,7 @@ def FormKind.expectedBuiltInExport (form : FormKind) : Except String Lean.Json :
   | .html => htmlSignatures.expectedExport form.scalar
   | .sequence => sequenceSignatures.expectedExport form.scalar
   | .automaton => automatonSignatures.expectedExport form.scalar
+  | .display => displaySignatures.expectedExport form.scalar
   | .canvas => canvasSignatures.expectedExport form.scalar
   | .scene3d => scene3dSignatures.expectedExport form.scalar
 

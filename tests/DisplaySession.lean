@@ -1,0 +1,92 @@
+import VersoLeanRun.Views
+
+open VersoLeanRun
+
+namespace VersoLeanRun.Test.DisplaySession
+
+private structure RefinerState where
+  current : Int := 0
+  target : Int := 0
+  stopped : Bool := false
+  error : Option String := none
+
+private inductive RefinerInput where
+  | retarget (target : Int)
+  | stop
+  | fail (msg : String)
+
+private inductive RefinerEvent where
+  | input (cmd : RefinerInput)
+  | tick (delta : Int)
+
+private def refiner : Display RefinerState RefinerEvent Int where
+  initial := {}
+  update s
+    | .input (.retarget t) => { s with target := t }
+    | .input .stop => { s with stopped := true }
+    | .input (.fail msg) => { s with error := some msg }
+    | .tick d => { s with current := s.current + d }
+  observe s :=
+    { label := s!"{s.current}/{s.target}"
+      content := s.current
+      error := s.error }
+  next s :=
+    if s.stopped then .done
+    else if s.current < s.target then .refine (.tick 1)
+    else if s.current > s.target then .refine (.tick (-1))
+    else .idle
+
+private def check (output : Display.Output Int) (value : Int) (demand : Display.Demand)
+    (error : Option String := none) : IO Unit := do
+  unless output.frame.content == value && output.demand == demand && output.frame.error == error do
+    throw <| IO.userError s!"unexpected frame {output.frame.label} ({repr output.demand})"
+
+#eval show IO Unit from do
+  let a ← Lean.Vir.RuntimeM.run (refiner.start RefinerEvent.input)
+  let b ← Lean.Vir.RuntimeM.run (refiner.start RefinerEvent.input)
+  check a.initial 0 .idle
+  check (← Lean.Vir.RuntimeM.run a.advance) 0 .idle
+  check (← Lean.Vir.RuntimeM.run (a.dispatch (.retarget 4))) 0 .refine
+  check (← Lean.Vir.RuntimeM.run a.advance) 1 .refine
+  check (← Lean.Vir.RuntimeM.run (a.dispatch (.retarget (-1)))) 1 .refine
+  check (← Lean.Vir.RuntimeM.run a.advance) 0 .refine
+  check (← Lean.Vir.RuntimeM.run a.advance) (-1) .idle
+  check (← Lean.Vir.RuntimeM.run (b.dispatch (.retarget 3))) 0 .refine
+  check (← Lean.Vir.RuntimeM.run (a.dispatch .stop)) (-1) .done
+  check (← Lean.Vir.RuntimeM.run (a.dispatch (.retarget 2))) (-1) .done
+  check (← Lean.Vir.RuntimeM.run a.advance) (-1) .done
+  check (← Lean.Vir.RuntimeM.run b.advance) 1 .refine
+  check (← Lean.Vir.RuntimeM.run (b.dispatch (.fail "boom"))) 1 .error (some "boom")
+  check (← Lean.Vir.RuntimeM.run b.advance) 1 .error (some "boom")
+  check (← Lean.Vir.RuntimeM.run (b.dispatch .stop)) 1 .error (some "boom")
+
+-- A starting value outside the range is clamped before Lean or the browser sees it.
+private def echo : Display Nat Nat Lean.Html where
+  initial := 0
+  update _ n := n
+  observe n := { label := toString n, content := .text (toString n) }
+  next _ := .idle
+
+-- A proposed step waits for an explicit advance; an input replaces it.
+private def stepper : Display Int Int Int where
+  initial := 0
+  update n d := n + d
+  observe n := { label := toString n, content := n }
+  next n := if n < 2 then .step 1 else .done
+
+#eval show IO Unit from do
+  let high ← Lean.Vir.RuntimeM.run (echo.slider { label := "N", min := 2, max := 5, value := 9 } id)
+  unless high.control.value == 5 && high.session.initial.frame.label == "5" do
+    throw <| IO.userError "starting value above the range was not clamped"
+  let low ← Lean.Vir.RuntimeM.run (echo.slider { label := "N", min := 2, max := 5, value := 0 } id)
+  unless low.control.value == 2 && low.session.initial.frame.label == "2" do
+    throw <| IO.userError "starting value below the range was not clamped"
+  let past ← Lean.Vir.RuntimeM.run (high.session.dispatch 40)
+  unless past.frame.label == "5" do throw <| IO.userError "slider event was not clamped"
+  let s ← Lean.Vir.RuntimeM.run (stepper.start id)
+  check s.initial 0 .step
+  check (← Lean.Vir.RuntimeM.run s.advance) 1 .step
+  check (← Lean.Vir.RuntimeM.run (s.dispatch 5)) 6 .done
+  check (← Lean.Vir.RuntimeM.run s.advance) 6 .done
+
+end VersoLeanRun.Test.DisplaySession

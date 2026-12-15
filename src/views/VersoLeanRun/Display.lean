@@ -23,7 +23,7 @@ namespace VersoLeanRun
 
 /-- What the model proposes from the current state. -/
 inductive Display.Next (Event : Type) where
-  /-- End this run and wait for an external event. -/
+  /-- Wait for an external event. Recording stops at this point. -/
   | idle
   /-- Propose one step of the computation. -/
   | step (event : Event)

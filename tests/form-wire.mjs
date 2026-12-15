@@ -21,7 +21,7 @@ for (const { form, expectedExport } of forms) {
   assert.notEqual(form, null);
   assert.equal(Array.isArray(form), false);
   assert.equal(sameForm(form, { presentation: form.presentation, input: form.input }), true);
-  assert.equal(expectedExport.effect, presentationKind(form) === "automaton" ? "runtime" : "pure");
+  assert.equal(expectedExport.effect, ["display", "automaton"].includes(presentationKind(form)) ? "runtime" : "pure");
   assert.equal(expectedExport.args.length, 1);
   const descriptor = expectedExport.args[0];
   const type = descriptor.native.metadata?.declaration ??
@@ -35,6 +35,17 @@ for (const { form, expectedExport } of forms) {
     assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.AutomatonSession");
     const frame = { label: "Generation 129", content: "<!doctype html><p>Frame</p>", error: {kind:"none"} };
     assert.equal(formatPublishedResult(form, frame), frame);
+  } else if (presentationKind(form) === "display") {
+    assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.Preview.RenderedDisplaySession");
+    const control = { label: "Row", min: 0, value: 5, max: 10 };
+    const frame = { label: "Row 5", content: "<p>10</p>", error: { kind: "none" } };
+    const result = { control, frame, demand: "idle" };
+    assert.equal(formatPublishedResult(form, result), result);
+    assert.throws(() => formatPublishedResult(form, { ...result, demand: "error" }), /demand/);
+    assert.throws(() => formatPublishedResult(form, { ...result, demand: "invalid" }), /demand/);
+    for (const bad of [{ min: 10 }, { max: 4 }, { value: -1 }, { label: "" }, { value: 1.1 }]) {
+      assert.throws(() => formatPublishedResult(form, { ...result, control: { ...control, ...bad } }), /range/);
+    }
   } else if (presentationKind(form) === "sequence") {
     assert.equal(expectedExport.result.value.tag, "record");
     assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.Sequence");

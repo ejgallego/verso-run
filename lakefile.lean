@@ -27,7 +27,8 @@ lean_lib VersoLeanRunViews where
   leanOptions := #[⟨`doc.verso.module, true⟩]
   roots := #[]
   globs := #[.one `VersoLeanRun.Views, .one `VersoLeanRun.Frame,
-    .one `VersoLeanRun.Sequence, .one `VersoLeanRun.Display, .one `VersoLeanRun.Automaton,
+    .one `VersoLeanRun.Sequence, .one `VersoLeanRun.Display,
+    .one `VersoLeanRun.DisplaySession, .one `VersoLeanRun.Automaton,
     .one `VersoLeanRun.Canvas, .one `VersoLeanRun.Scene3D,
     .one `VersoLeanRun.Result]
 

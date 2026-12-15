@@ -1,6 +1,7 @@
 """Real native/browser acceptance; run from the repository root with uv/Playwright."""
 from harness import chromium_executable, run_command, inventory, serve_directory
 from signatures import type_name
+from display_session import check_display
 import argparse, copy, functools, json, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -105,6 +106,7 @@ record('missing program registration reports declaration and source provenance')
 command(['lake', 'env', 'lean', 'tests/HtmlAdapter.lean'], 'html-adapter')
 command(['lake', 'env', 'lean', 'tests/EntryRegistration.lean'], 'entry-registration')
 command(['lake', 'env', 'lean', 'tests/EventDisplay.lean'], 'event-display')
+command(['lake', 'env', 'lean', 'tests/DisplaySession.lean'], 'display-session')
 record('event-driven displays bound work, preserve observations on retargeting and stop on completion or error')
 command(['lake', 'env', 'lean', 'tests/AutomatonAdapter.lean'], 'automaton-adapter')
 command(['lake', 'env', 'lean', 'tests/DefaultDisplay.lean'], 'default-display')
@@ -139,6 +141,8 @@ with serve_directory(server_root) as base:
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, executable_path=chromium_executable(p))
+        check_display(browser, base + 'root/Pascal___s-triangle/', OUTPUT)
+        record('retained display reuses rows, coalesces targets, suppresses stale frames and restarts cleanly')
         page = browser.new_page(viewport={'width':1280,'height':1100})
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))

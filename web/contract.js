@@ -32,7 +32,7 @@ export function parseForm(form) {
   }
   const presentationKeys = Object.keys(presentation);
   let parsedPresentation;
-  if (["text", "html", "sequence", "automaton", "canvas", "scene3d"].includes(presentation.kind)) {
+  if (["text", "html", "sequence", "automaton", "display", "canvas", "scene3d"].includes(presentation.kind)) {
     if (presentationKeys.length !== 1) throw new Error("Unsupported Lean Run form");
     parsedPresentation = { kind: presentation.kind, resultType: null };
   } else if (presentation.kind === "custom") {
@@ -48,6 +48,10 @@ export function parseForm(form) {
 }
 export function scalarKind(form) { return parseForm(form).input.kind; }
 export function presentationKind(form) { return parseForm(form).presentation.kind; }
+export function hasSession(form) {
+  const kind = presentationKind(form);
+  return kind === "automaton" || kind === "display";
+}
 export function presenterKey(form) { return parseForm(form).presentation.resultType; }
 export function sameForm(a, b) {
   const left = parseForm(a), right = parseForm(b);
@@ -121,6 +125,18 @@ export function formatPublishedResult(form, result) {
     if (typeof result.srcdoc !== "string") throw new Error("Lean returned an invalid HTML preview");
   } else if (presentation.kind === "automaton") {
     frameErrorText(result);
+  } else if (presentation.kind === "display") {
+    const { frame, demand, control } = result;
+    frameErrorText(frame);
+    if (!["idle", "step", "refine", "done", "error"].includes(demand) ||
+        (frame.error.kind === "some") !== (demand === "error")) {
+      throw new Error("Lean returned an invalid display demand");
+    }
+    if (!control || typeof control.label !== "string" || !control.label.trim() ||
+        ![control.min, control.value, control.max].every(n => Number.isInteger(n) && n >= 0 && n <= 0xffffffff) ||
+        control.min >= control.max || control.value < control.min || control.value > control.max) {
+      throw new Error("Lean returned an invalid slider range");
+    }
   }
   return result;
 }

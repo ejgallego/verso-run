@@ -1,4 +1,4 @@
-import { validateInput, scalarKind, presentationKind } from "./contract.js";
+import { validateInput, scalarKind, presentationKind, hasSession } from "./contract.js";
 import { Scope, formatError, waitForSignal } from "./lifetime.js";
 import { siteBackend } from "./backend.js";
 
@@ -20,7 +20,7 @@ export class ExperimentHost {
     this.pending = null;
     this.opening = null;
     this.progress = null;
-    // An automaton worker that has started a session cannot start another.
+    // A new session needs a fresh worker to release the previous callbacks.
     this.session = false;
     // Whether a call has used the open program; release() keeps such a worker.
     this.used = false;
@@ -40,12 +40,19 @@ export class ExperimentHost {
   }
   async invoke(input) {
     validateInput(scalarKind(this.description.form), input);
-    if (presentationKind(this.description.form) === "automaton" && this.session && !this.pending) this.stop("idle");
+    if (hasSession(this.description.form) && this.session && !this.pending) this.stop("idle");
     return this.requestOperation("invoke", input);
   }
+  async dispatch(input) {
+    if (presentationKind(this.description.form) !== "display" || !this.session) {
+      throw new Error("No display session for this event");
+    }
+    validateInput("nat", input);
+    return this.requestOperation("dispatch", input);
+  }
   advance() {
-    if (presentationKind(this.description.form) !== "automaton" || !this.session) {
-      return Promise.reject(new Error("No automaton session to advance"));
+    if (!hasSession(this.description.form) || !this.session) {
+      return Promise.reject(new Error("No live session to advance"));
     }
     return this.requestOperation("advance");
   }
@@ -115,7 +122,7 @@ export class ExperimentHost {
       return;
     }
     if (data.requestId !== this.pending?.requestId) return;
-    if (data.state === "running") { this.onState(this.pending.operation === "advance" ? "advancing" : "running"); return; }
+    if (data.state === "running") { this.onState(this.pending.operation !== "invoke" ? "advancing" : "running"); return; }
     const pending = this.pending;
     this.pending = null;
     pending.scope.close();
@@ -140,7 +147,7 @@ export class ExperimentHost {
     const scope = new Scope();
     this.pending = { requestId, operation, resolve, reject, scope };
     this.failed = false;
-    this.onState(operation === "advance" ? "advancing" : "loading");
+    this.onState(operation !== "invoke" ? "advancing" : "loading");
     void (async () => {
       try {
         if (generation !== this.generation || this.pending?.requestId !== requestId || scope.signal.aborted) return;
@@ -152,7 +159,7 @@ export class ExperimentHost {
           if (generation !== this.generation || this.pending?.requestId !== requestId || scope.signal.aborted) return;
         }
         this.used = true;
-        if (operation === "invoke" && presentationKind(this.description.form) === "automaton") this.session = true;
+        if (operation === "invoke" && hasSession(this.description.form)) this.session = true;
         this.worker.postMessage({ operation, requestId, description: this.description, input });
       } catch (error) {
         if (generation === this.generation && this.pending?.requestId === requestId) this.fail(error);
@@ -208,9 +215,9 @@ export class ExperimentHost {
     this.onState(state);
     pending?.reject(reason);
   }
-  // Return to idle without discarding an open program that no call is using.
+  // Retire live callbacks on reset. An idle program without a session can be reused.
   reset() {
-    if (this.pending) this.stop("idle");
+    if (this.pending || this.session) this.stop("idle");
     else this.onState("idle");
   }
   dispose() { this.disposed = true; this.stop("stopped"); }

@@ -10,7 +10,7 @@ module.
 
 | Library | Source directory | Owned modules |
 | --- | --- | --- |
-| `VersoLeanRunViews` | `src/views/` | `Views`, `Frame`, `Sequence`, `Automaton`, `Canvas`, `Scene3D`, `Result` |
+| `VersoLeanRunViews` | `src/views/` | `Views`, `Frame`, `Sequence`, `Display`, `DisplaySession`, `Automaton`, `Canvas`, `Scene3D`, `Result` |
 | `VersoLeanRunAuthoring` | `src/authoring/` | `Model`, `Callable`, `Anchored`, `Inline`, `Render`, `Collect`, `Contract`, `Preview` |
 | `VersoLeanRun` | `src/manual/` | Manual facade and `Manual` |
 | `VersoLeanRunPublish` | `src/publication/` | `Publish`, `Publication`, `ResultPresenter` |
@@ -31,7 +31,7 @@ Authoring depends on views, preview, and the native compiler APIs.
 
 View models and `Preview` use stdlib `Lean.Html` and import no Verso modules.
 HTML syntax and rendering come from `Lean.Data.Html`. Built-in views (`text`,
-`html`, `sequence`, `automaton`, `canvas`, `scene3d`) do not ship a separate main-thread
+`html`, `sequence`, `automaton`, `display`, `canvas`, `scene3d`) do not ship a separate main-thread
 Wasm presenter; `web/ui.js` defines the shared React component tree
 (`createRunUi(React)`) backed by vendored `preact/compat` (`web/vendor/preact.js`)
 on published sites and VS Code's React in the Lean infoview, while `web/presenter.js`
@@ -177,12 +177,12 @@ there is no embedded-interface parser or reopening of producer files here.
 VIR's `analyzeExportInterface` independently classifies the callable. Plain-text
 calls use pure, homogeneous String/Nat/Bool/UInt64 signatures. Any of these
 inputs may instead return `Html`, `Sequence α`, `Automaton α`, or their rendered
-views. Model functions are pure; automaton start adapters use the runtime
+views or a `DisplayView`. Model functions are pure. Live sessions use the runtime
 effect. `Experiment.form : FormKind`
 contains an `InputKind` and `PresentationKind`; multiline mode exists only inside
 `InputKind.string`. Wire metadata uses the uniform structured shape
 `{"input": ..., "presentation": ...}` (`{"kind": "string", "multiline": bool}` or
-`{"kind": "nat"|"bool"|"uint64"}` paired with `{"kind": "text"|"html"|"sequence"|"automaton"|"canvas"|"scene3d"}`
+`{"kind": "nat"|"bool"|"uint64"}` paired with `{"kind": "text"|"html"|"sequence"|"automaton"|"display"|"canvas"|"scene3d"}`
 or `{"kind": "custom", "resultType": "<Type>"}`). Legacy flat string tags, missing
 fields, and unknown keys fail both native metadata decoding and the shared browser codec.
 
@@ -196,7 +196,7 @@ HTML returns `Preview.RenderedHtml`; sequences return `Sequence String`
 (`Preview.RenderedSequence`); automata return `RuntimeM (AutomatonSession String)`
 (`Preview.RenderedAutomatonView`); canvases return `CanvasView`; 3D scenes return
 `Scene3DView`. Local scalar, `CanvasView`, `Scene3DView`, and custom-result entries
-are exported directly; imported entries and HTML/sequence/automaton entries get a
+are exported directly; imported entries and HTML/sequence/automaton/display entries get a
 document-owned adapter. Adapter names are checked for collisions, and repeated
 placements reuse the same export. VIR transfers structured values through its
 compiler-derived codec. Sequences cross the worker message boundary as recorded
@@ -394,6 +394,20 @@ from retired controls cannot act on a replacement session. Error observations
 disable Play/Step, while Stop can still release their worker.
 There is no growing frame history. A cycling trace retains its fixed recorded
 states; an ordinary live model keeps only its current state.
+
+### Live displays
+
+A `DisplayView` starts a model with one integer slider. The document adapter
+`Preview.renderDisplay` returns a `RuntimeM Preview.RenderedDisplaySession`.
+The worker retains its `dispatch` and `advance` callbacks. The browser receives
+the slider bounds, a sandboxed frame and the model's next action. Dispatch
+changes the target. Advance applies one proposed event. An idle model waits
+for input, a step uses the playback clock, and a refinement runs automatically
+after presentation. Completion and frame errors freeze the model.
+
+The host keeps only the newest waiting target. A superseded frame can update
+the worker's cache while the previous image stays visible. Stop terminates
+the worker and Restart allocates a fresh session. Moving the slider pauses Play.
 
 ### Rendering and transport
 

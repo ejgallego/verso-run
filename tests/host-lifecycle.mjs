@@ -332,6 +332,127 @@ await test("Custom result registration supplies renderer and optional worker mod
     hostBad.dispose();
   }
 });
+const displayForm = { input: { kind: "nat" }, presentation: { kind: "display" } };
+const displayFixture = options => fixture({ ...options, experiment: { ...description, form: displayForm } });
+const lastRequest = worker => worker.messages.at(-1).requestId;
+const operations = worker => worker.messages.map(m => m.operation);
+const openedFor = worker => worker.onmessage({ data: { requestId: lastRequest(worker), state: "opened" } });
+const replyTo = (worker, result, requestId = lastRequest(worker)) =>
+  worker.onmessage({ data: { requestId, state: "success", result } });
+// Held fixtures only: fetch the plan, open the worker, and seed the first session.
+async function seedDisplay({ requests, workers }, h, seed = "7") {
+  const initial = h.invoke(seed); requests[0].reply(); await tick();
+  const worker = workers.at(-1);
+  openedFor(worker); await tick();
+  replyTo(worker, `seeded ${seed}`);
+  assert.equal(await promptly(initial), `seeded ${seed}`);
+  return worker;
+}
+await test("A display session runs one operation at a time; a rejected overlap leaves it intact", async () => {
+  const fx = await displayFixture({ holdWorker: true });
+  const h = fx.host(), worker = await seedDisplay(fx, h);
+  const held = h.dispatch("10"); await tick();
+  const posted = worker.messages.length;
+  await assert.rejects(h.dispatch("11"), /already running/);
+  await assert.rejects(h.advance(), /already running/);
+  await assert.rejects(h.invoke("8"), /already running/);
+  assert.equal(worker.messages.length, posted, "overlaps post nothing");
+  assert.equal(worker.terminated, undefined, "an overlap does not retire the session");
+  replyTo(worker, "after 10"); assert.equal(await promptly(held), "after 10");
+  const next = h.advance(); await tick();
+  assert.equal(worker.messages.at(-1).operation, "advance");
+  replyTo(worker, "advanced"); assert.equal(await promptly(next), "advanced");
+  assert.equal(fx.workers.length, 1);
+  h.dispose();
+});
+
+await test("Stop retires a display session synchronously; its late frames change nothing", async () => {
+  const fx = await displayFixture({ holdWorker: true });
+  const states = [], h = fx.host((state, value) => states.push([state, value]));
+  const worker = await seedDisplay(fx, h);
+  const held = outcome(h.dispatch("10")); await tick();
+  const call = worker.messages.at(-1);
+  assert.equal(call.operation, "dispatch");
+  h.stop();
+  // Checked before any await: Stop does not wait for the worker.
+  assert.equal(worker.terminated, true);
+  assert.equal(states.at(-1)[0], "stopped");
+  assert.equal((await promptly(held)).error.name, "AbortError");
+  const seen = states.length, posted = worker.messages.length;
+  for (const state of ["running", "success", "failed"]) {
+    worker.onmessage({ data: { requestId: call.requestId, state, result: "late", error: "late" } });
+  }
+  await tick();
+  assert.equal(states.length, seen, "late frames reach no state");
+  await assert.rejects(h.dispatch("11"), /session/);
+  await assert.rejects(h.advance(), /session/);
+  assert.equal(worker.messages.length, posted, "nothing is posted to a retired worker");
+  assert.equal(fx.workers.length, 1);
+  h.dispose();
+});
+
+await test("Display hosts share a plan but not a session; stopping one leaves the other running", async () => {
+  const { requests, workers, host } = await displayFixture();
+  const a = host(), b = host();
+  const first = a.invoke("1"), second = b.invoke("2");
+  assert.equal(requests.length, 1); requests[0].reply();
+  assert.equal(await promptly(first), "1");
+  assert.equal(await promptly(second), "2");
+  assert.equal(workers.length, 2);
+  const owner = seed => workers.find(w => w.messages.some(m => m.operation === "invoke" && m.input === seed));
+  const wa = owner("1"), wb = owner("2");
+  assert.notEqual(wa, wb);
+  assert.equal(await promptly(a.dispatch("10")), "10");
+  assert.equal(operations(wb).includes("dispatch"), false);
+  a.stop();
+  assert.equal(wa.terminated, true);
+  assert.equal(wb.terminated, undefined);
+  assert.equal(await promptly(b.dispatch("20")), "20");
+  await promptly(b.advance());
+  assert.deepEqual(operations(wb), ["open", "invoke", "dispatch", "advance"]);
+  await assert.rejects(a.dispatch("11"), /session/);
+  a.dispose(); b.dispose();
+});
+
+await test("Reset after an invalid restart retires the idle display worker", async () => {
+  const fx = await displayFixture({ holdWorker: true });
+  const h = fx.host(), worker = await seedDisplay(fx, h);
+  h.reset();
+  assert.equal(worker.terminated, true);
+  assert.equal(h.session, false);
+  h.dispose();
+});
+
+await test("Display frames identify the accepted target and reject out-of-range events before dispatch", async () => {
+  const { workerHandler } = await import("../web/worker-core.js");
+  const frame = { label: "Row", content: "", error: { kind: "none" } };
+  const initial = { frame, demand: "idle" };
+  const calls = [], posted = [];
+  globalThis.postMessage = message => posted.push(structuredClone(message));
+  try {
+    const handler = workerHandler(async () => ({
+      call: () => ({
+        control: { label: "Row", min: 2, max: 10, value: 6 }, initial,
+        dispatch(value) { calls.push(value); return { frame, demand: "refine" }; },
+        advance: () => ({ frame, demand: "done" }),
+      }),
+      dispose() {},
+    }));
+    const send = async (operation, input) => {
+      await handler({ data: { requestId: posted.length, operation, input, programRequest: {},
+        description: { ...description, form: displayForm } } });
+      return posted.at(-1);
+    };
+    assert.equal((await send("invoke", "6")).result.control.value, 6);
+    assert.equal((await send("dispatch", "9")).result.control.value, 9);
+    const final = (await send("advance")).result;
+    assert.equal(final.demand, "done");
+    assert.equal(final.control.value, 9);
+    assert.match((await send("dispatch", "11")).error, /outside range/);
+    assert.deepEqual(calls, ["9"]);
+  } finally { delete globalThis.postMessage; }
+});
+
 await test("The worker opens its program on `open`, reports progress, and serves calls without another request", async () => {
   const posted = [];
   globalThis.postMessage = message => posted.push(message);

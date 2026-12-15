@@ -478,3 +478,13 @@
 /* Without a hardware keyboard the shortcut does not apply. */
 @media (hover: none) and (pointer: coarse) { .lean-run-input-hint { display: none; } }
 .lean-run-input-error { margin: .6rem 0 0; color: var(--lean-run-error); font-size: .9rem; white-space: pre-wrap; }
+
+.lean-run .lean-run-target {
+  display: grid;
+  grid-template-columns: auto minmax(4rem, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.lean-run .lean-run-target input { width: 100%; }

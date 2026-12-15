@@ -48,7 +48,7 @@ def renderControls (experiment : Experiment) : Html := Id.run do
   let resultName := s!"Result of {entry}"
   let preview := if experiment.form.isHtml then
     html%{<iframe class="lean-run-preview" title={resultName} sandbox="" referrerpolicy="no-referrer" hidden="hidden"></iframe>}
-    else if experiment.form.isAutomaton then
+    else if experiment.form.isLive then
       html%{<div class="lean-run-automaton" role="group" aria-label={resultName} hidden="hidden"/>}
     else if experiment.form.isSequence then
       html%{<div class="lean-run-sequence" role="group" aria-label={resultName} hidden="hidden"/>}
@@ -59,7 +59,7 @@ def renderControls (experiment : Experiment) : Html := Id.run do
     else if experiment.form.customResult?.isSome then
       html%{<div class="lean-run-result" hidden="hidden"/>}
     else .empty
-  let inputNote := if experiment.form.isAutomaton then
+  let inputNote := if experiment.form.isLive then
     html%{<p class="lean-run-input-note" role="status"></p>} else .empty
   let console := html%{<div class="lean-run-console">
       <form>

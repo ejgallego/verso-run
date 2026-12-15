@@ -449,3 +449,45 @@ def renderState (state : State) : Html :=
     </svg>
   </div>}
 ```
+
+# Pascal's triangle
+
+Run once, then drag the row slider. Each bar represents a coefficient in the
+expansion of `(1 + x)ⁿ`. Lean builds one row at a time and remembers the rows
+it has already computed. Move back to a smaller row and then forward again
+to see when the cache grows. Restart clears the cache.
+
+```leanRun (entry := LeanRunGate.pascal) (input := "6") (label := "Starting row") (height := 155) +collapsed
+public inductive PascalEvent where
+  | choose : Nat → PascalEvent
+  | extend
+
+public def LeanRunGate.pascal (seed : Nat) : DisplayView :=
+  let model : Display (Nat × Array (Array Nat)) PascalEvent Lean.Html := {
+    initial := (0, #[#[1]])
+    update := fun (target, rows) event => match event with
+      | .choose n => (n, rows)
+      | .extend =>
+        let last := rows.back!
+        let row := (Array.range (last.size + 1)).map fun i =>
+          (if i == 0 then 0 else last[i - 1]!) + last[i]?.getD 0
+        (target, rows.push row)
+    next := fun (target, rows) =>
+      if rows.size <= target then .refine .extend else .idle
+    observe := fun (target, rows) =>
+      let n := min target (rows.size - 1)
+      let row := rows[n]!
+      let peak := row.foldl max 1
+      let bars := row.map fun value =>
+        let height := 4 + 88 * value / peak
+        html%{<div title={toString value}
+          style={s!"flex:1;background:#0d9488;border-radius:4px 4px 0 0;height:{height}px"}></div>}
+      { label := s!"Row {n} · cached through {rows.size - 1}"
+        content := html%{<div>
+          <div role="img" aria-label={s!"Coefficients: {row.toList}"}
+               style="display:flex;align-items:end;gap:3px;height:96px">{Lean.Html.ofArray bars}</div>
+          <p style="font:13px system-ui;color:#334155;text-align:center;margin:8px 0">
+            {s!"Sum {row.foldl (· + ·) 0} · peak {peak}"}</p>
+        </div>} } }
+  model.slider { label := "Row", max := 24, value := (min seed 24).toUInt32 } .choose
+```
