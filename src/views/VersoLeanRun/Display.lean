@@ -64,10 +64,10 @@ structure Display.Recording (State View : Type) where
   /-- The reason this run stopped. -/
   reason : Display.StopReason
 
-/-- Record the supplied state and at most `limit` transitions. Both steps and
-refinements contribute one frame each. An error ends the run immediately.
-At the limit, inspect the next action without applying it so a model that
-just finished reports completion. -/
+/-- Record the supplied state and at most `limit` transitions. Recording treats
+steps and refinements alike: each applies its event and adds one frame. An error
+ends the run immediately. At the limit, inspect the next action without applying
+it so a model that just finished reports completion. -/
 def Display.runFrom (display : Display σ ε α) (start : σ) (limit : Nat) :
     Display.Recording σ α := Id.run do
   let initial := display.observe start
