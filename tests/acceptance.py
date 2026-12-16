@@ -35,7 +35,7 @@ record('Verso user guide: checked authoring, cross-chapter links, compiled examp
 command([sys.executable, 'tests/client.py', '--output', str(OUTPUT/'client')], 'client-library')
 record('view/client/authoring library ownership, import phases, standalone native publication and direct worker agreement')
 command([sys.executable, 'tests/check-viewport.py', '--output', str(OUTPUT/'viewport')], 'viewport')
-record('direct VIR viewport client coalesces typed targets, preserves pixels and stops during refinement')
+record('VIR display clients coalesce complete targets, preserve pixels and count playback steps')
 command([sys.executable, 'tests/api-reference.py', '--output', str(OUTPUT/'api-reference')]
         + (['--mutations'] if args.mutations else []), 'api-reference')
 record('generated view API reference: checked examples, declaration links, search and root/nested layouts')

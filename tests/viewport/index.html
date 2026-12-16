@@ -9,11 +9,17 @@
   main { max-width: 860px; padding: 5vh 20px; margin: auto }
   header, footer, label, nav { display: flex; align-items: center; justify-content: space-between; gap: .6rem }
   header, footer, nav { flex-wrap: wrap }
+  [hidden] { display: none }
+  header a { color: #76e3ca; text-underline-offset: .3em }
+  #play { color: #0c101c; background: #76e3ca; font-weight: 600 }
+  button:disabled { opacity: .5; cursor: default }
+  nav + nav { margin-top: .6rem }
+  canvas[tabindex] { cursor: grab; touch-action: none }
+  canvas[tabindex]:active { cursor: grabbing }
   h1 { font-size: clamp(1.5rem, 4vw, 2rem); margin: 0; letter-spacing: -.035em }
-  small, output { color: #76e3ca; font: 600 .85rem ui-monospace, monospace }
+  output { color: #76e3ca; font: 600 .85rem ui-monospace, monospace }
   section { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 1.5rem; margin: 1.25rem 0 }
-  canvas { width: 100%; aspect-ratio: 4 / 3; border-radius: 12px; cursor: grab; touch-action: none; background: #0c101c }
-  canvas:active { cursor: grabbing }
+  canvas { width: 100%; aspect-ratio: 4 / 3; border-radius: 12px; background: #0c101c }
   aside { align-self: center }
   input { width: 100%; accent-color: #76e3ca; margin: .5rem 0 1.4rem }
   button { font: inherit; background: #232e43; border: 1px solid #405068; border-radius: 8px; color: inherit; padding: .5em .9em; cursor: pointer }
@@ -25,15 +31,15 @@
   @media (max-width: 680px) { section { grid-template-columns: 1fr } }
 </style>
 <main>
-  <header><h1>Mandelbrot explorer</h1><small>LEAN RUN / PROTOTYPE</small></header>
+  <header><h1>Mandelbrot explorer</h1><a href="?curve">Lissajous curve →</a></header>
   <section>
     <canvas width="256" height="192" tabindex="0" aria-label="Mandelbrot set" aria-describedby="hint"></canvas>
     <aside>
-      <label for="zoom">Zoom <output aria-hidden="true" id="scale" for="zoom"></output></label>
-      <input type="range" min="0" max="8" value="0" id="zoom">
-      <label for="limit">Iterations <output aria-hidden="true" id="depth" for="limit"></output></label>
-      <input type="range" min="8" max="128" value="16" id="limit">
-      <nav><button id="reset">Reset</button><button id="toggle">Stop</button></nav>
+      <div id="sliders"></div>
+      <nav id="playback" aria-label="Playback" hidden>
+        <button id="play" disabled>Play</button><button id="step" disabled>Step</button>
+      </nav>
+      <nav><button id="reset">Reset</button><button id="toggle" disabled>Stop</button></nav>
       <p id="hint">Drag the image or focus it and use the arrow keys to pan. Lower the iteration limit to reuse cached work.</p>
     </aside>
   </section>
