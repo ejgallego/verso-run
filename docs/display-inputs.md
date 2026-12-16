@@ -101,7 +101,8 @@ steps. A Step between edits uses the target in force at the time of the click.
 A reset that only selects the default target can coalesce. A reset that
 clears model history needs an explicit command or a fresh run.
 
-Playback speed schedules `.step`. Simulation time belongs to the model.
+Playback speed sets the interval for automatic steps. Pause leaves explicit
+steps and edits in order. Simulation time belongs to the model.
 A `.refine` computes a better observation of the same target and does not
 advance simulation time. Recorded sequences can seek without running Lean.
 Live and recorded views can share controls without sharing a clock or a

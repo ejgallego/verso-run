@@ -10,14 +10,17 @@ export class Playback {
     this.timer = null;
     this.generation = 0;
   }
+  // A null delay parks the timer. Zero drains work after the current task.
+  get nextDelay() { return this.playing ? this.delay : null; }
   schedule() {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.step(), this.delay);
+    const delay = this.pending ? null : this.nextDelay;
+    this.timer = delay === null ? null : setTimeout(() => this.step(), delay);
   }
   setDelay(ms) {
     if (!Number.isFinite(ms) || ms <= 0) throw new RangeError("Expected a positive playback delay");
     this.delay = ms;
-    if (this.timer !== null) this.schedule();
+    if (this.timer !== null && this.nextDelay !== 0) this.schedule();
   }
   play() {
     if (this.playing) return;
@@ -28,8 +31,7 @@ export class Playback {
   // Pause lets an in-flight transition finish. Reset retires its completion too.
   pause() {
     this.playing = false;
-    clearTimeout(this.timer);
-    this.timer = null;
+    this.schedule();
     this.changed();
   }
   reset() {
@@ -54,24 +56,34 @@ export class Playback {
     this.pending = false;
     if (!more) this.playing = false;
     this.changed();
-    if (this.playing) this.schedule();
+    if (succeeded) this.schedule();
     return succeeded;
   }
 }
 
-// Queue complete targets and explicit Step requests (null). Only adjacent
+// Queue complete targets and explicit Step requests. Only adjacent
 // targets can replace one another. Each Step observes the preceding target.
 // A step or refinement already running owns its worker until its reply and
 // staged frame settle. Playback owns the timer and generation across resets.
+const STEP = Symbol("step");
+
 export class DisplayPlayback extends Playback {
   constructor(send, changed) {
     super(async () => {
-      await send(this.waiting.shift() ?? null);
+      const request = this.waiting.shift() ?? STEP;
+      await send(request === STEP ? null : request);
       return this.demand === "step";
     }, changed);
     this.demand = null;
     this.waiting = [];
     this.suspended = false;
+  }
+  // Pause affects only the automatic clock. Explicit work and refinements
+  // drain at the next opportunity, even if Play was toggled mid-request.
+  get nextDelay() {
+    if (this.suspended || this.finished || !this.demand) return null;
+    if (this.waiting.length || this.demand === "refine") return 0;
+    return this.demand === "step" ? super.nextDelay : null;
   }
   reset() {
     this.waiting.length = 0;
@@ -84,7 +96,7 @@ export class DisplayPlayback extends Playback {
   suspend(hidden) {
     this.suspended = hidden;
     if (hidden) this.pause();
-    else this.pump();
+    else this.schedule();
   }
   commit(demand) {
     this.demand = demand;
@@ -92,34 +104,26 @@ export class DisplayPlayback extends Playback {
     if (demand !== "step") {
       // No proposed step remains for this target. Never turn a click into
       // an automatic refinement or move it past the next target change.
-      while (this.waiting[0] === null) this.waiting.shift();
+      while (this.waiting[0] === STEP) this.waiting.shift();
       this.pause();
     }
-    this.pump();
   }
   get finished() { return this.demand === "done" || this.demand === "error"; }
-  get nextTarget() { return this.waiting[0] ?? null; }
+  get hasNextTarget() { return this.waiting.length > 0 && this.waiting[0] !== STEP; }
   requestStep() {
     if (this.demand !== "step" || this.playing || this.suspended) return;
-    this.waiting.push(null);
-    this.pump();
+    this.waiting.push(STEP);
+    if (this.timer === null) this.schedule();
   }
   retarget(value) {
     if (!this.demand || this.finished) return;
-    this.pause();
-    if (this.waiting.at(-1) != null) this.waiting.pop();
+    if (this.waiting.length && this.waiting.at(-1) !== STEP) this.waiting.pop();
     this.waiting.push(value);
-    this.pump();
-  }
-  pump() {
-    if (this.pending || this.suspended || this.timer !== null) return;
-    if (this.waiting.length || this.demand === "refine") {
-      this.timer = setTimeout(() => this.step(), 0);
-    }
+    this.pause();
   }
   async step() {
-    if (this.pending || this.suspended || this.finished || !this.demand) return;
+    if (this.suspended || this.finished || !this.demand) return;
     if (!this.waiting.length && this.demand === "idle") return;
-    if (await super.step()) this.pump();
+    return super.step();
   }
 }

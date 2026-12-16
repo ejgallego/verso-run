@@ -94,22 +94,62 @@ try {
   assert.equal(live.pending, false);
   assert.equal(timers.size, 0);
   live.suspend(false);
-  // A Step is an ordering boundary. Adjacent edits can still coalesce.
+
+  // The host waits for a new frame after each command.
+  const drain = async expected => {
+    for (const command of expected) {
+      const next = runNext();
+      assert.deepEqual(sent.shift(), command);
+      live.commit("step");
+      finish();
+      await next;
+    }
+    assert.equal(timers.size, 0);
+  };
+  // Delay and Pause govern automatic ticks, even when Play starts while
+  // a manually requested transition is still being presented.
   sent.length = 0;
+  live.requestStep();
+  live.requestStep();
+  live.requestStep();
+  live.setDelay(2000);
+  const one = runNext();
+  live.play();
+  live.commit("step");
+  finish();
+  await one;
+  assert.deepEqual(sent.shift(), null);
+  assert.deepEqual([...timers.values()], [0]);
+  live.pause();
+  await drain([null, null]);
+
+  live.retarget([7, 2]);
+  live.requestStep();
+  live.retarget([7, 6]);
+  const edit = runNext();
+  live.play();
+  live.commit("step");
+  finish();
+  await edit;
+  assert.deepEqual(sent.shift(), [7, 2]);
+  live.pause();
+  live.suspend(true);
+  assert.equal(timers.size, 0);
+  live.suspend(false);
+  await drain([null, [7, 6]]);
+  live.requestStep();
+  live.reset();
+  assert.equal(timers.size, 0);
+  live.commit("step");
+
+  // A Step is an ordering boundary. Adjacent edits can still coalesce.
   live.retarget([1, 2]);
   live.retarget([3, 2]);
   live.requestStep();
   live.requestStep();
   live.retarget([4, 2]);
   live.retarget([4, 5]);
-  for (const expected of [[3, 2], null, null, [4, 5]]) {
-    const next = runNext();
-    assert.deepEqual(sent.shift(), expected);
-    live.commit("step");
-    finish();
-    await next;
-  }
-  assert.equal(timers.size, 0);
+  await drain([[3, 2], null, null, [4, 5]]);
   live.requestStep();
   live.requestStep();
   const last = runNext();
