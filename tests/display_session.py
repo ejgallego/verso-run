@@ -181,3 +181,62 @@ def check_canvas_display(browser, url, output):
     assert len(workers) > count
     assert not errors, errors
     page.close()
+
+
+def check_curve(browser, url, output):
+    page = browser.new_page(viewport={'width': 960, 'height': 980})
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.goto(url)
+    block = page.locator('.lean-run[data-experiment*="lissajous"]')
+    run = block.locator('[type="submit"]')
+    x = block.get_by_role('slider', name='Horizontal cycles')
+    y = block.get_by_role('slider', name='Vertical cycles')
+    play = block.locator('.lean-run-play')
+    step = block.locator('.lean-run-step')
+
+    def check(horizontal, vertical, tick):
+        expect(block.locator('.lean-run-sequence-position')).to_have_text(f'Step {tick}', timeout=20000)
+        expect(block.locator('canvas[data-preview=current]')).to_have_accessible_name(
+            f'Frequency ratio {horizontal} ∶ {vertical}')
+        expect(x).to_have_value(str(horizontal))
+        expect(y).to_have_value(str(vertical))
+
+    run.click()
+    check(3, 2, 0)
+    # These Steps must not disappear behind the first outstanding request.
+    step.evaluate('e => { for (let i = 0; i < 9; ++i) e.click(); }')
+    check(3, 2, 9)
+    # Edit both fields during a real playback tick, before React can render.
+    page.evaluate("""() => {
+      const post = Worker.prototype.postMessage;
+      window.sent = [];
+      Worker.prototype.postMessage = function(data, ...args) {
+        post.call(this, data, ...args);
+        if (data.description?.declaration !== "LeanRunGate.lissajous") return;
+        sent.push(data.operation === "dispatch" ? data.input : data.operation);
+        if (sent.length !== 1) return;
+        const inputs = document.querySelectorAll(".lean-run-target input");
+        for (const [i, value] of [[0, 6], [1, 4], [0, 5]]) {
+          inputs[i].value = value;
+          inputs[i].dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      };
+    }""")
+    play.click()
+    check(5, 4, 10)
+    expect(play).to_have_text('Play')
+    assert page.evaluate('sent') == ['advance', [5, 4]]
+    block.screenshot(path=output/'lissajous.png')
+    y.press('ArrowRight')
+    check(5, 5, 10)
+    expect(y).to_be_focused()
+    page.set_viewport_size({'width': 380, 'height': 800})
+    for slider in [x, y]:
+        assert slider.evaluate('e => e.parentNode.scrollWidth <= e.parentNode.clientWidth')
+    block.locator('.lean-run-stop').click()
+    expect(block.get_by_role('slider')).to_have_count(0)
+    run.click()
+    check(3, 2, 0)
+    assert not errors, errors
+    page.close()

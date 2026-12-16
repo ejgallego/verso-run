@@ -1,4 +1,4 @@
-import { validateInput, scalarKind, presentationKind, hasSession } from "./contract.js";
+import { validateInput, validateTarget, scalarKind, presentationKind, hasSession } from "./contract.js";
 import { Scope, formatError, waitForSignal } from "./lifetime.js";
 import { siteBackend } from "./backend.js";
 
@@ -47,7 +47,7 @@ export class ExperimentHost {
     if (presentationKind(this.description.form) !== "display" || !this.session) {
       throw new Error("No display session for this event");
     }
-    validateInput("nat", input);
+    validateTarget(input);
     return this.requestOperation("dispatch", input);
   }
   advance() {

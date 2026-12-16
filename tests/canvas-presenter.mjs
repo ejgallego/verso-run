@@ -187,7 +187,7 @@ try {
     commands: [], caption: "Retained" });
   const frame = { content: cached, label: "Frame", error: { kind: "none" } };
   const display = workerHandler(async () => ({
-    call: () => ({ control: { label: "Target", min: 0, value: 0, max: 9 },
+    call: () => ({ controls: [{ label: "Target", min: 0, value: 0, max: 9 }],
       initial: { frame, demand: "idle" },
       dispatch: () => ({ frame, demand: "refine" }),
       advance: () => ({ frame, demand: "idle" }) }),
@@ -200,7 +200,7 @@ try {
     replies.push(structuredClone(message, { transfer }));
   };
   for (const operation of ["invoke", "dispatch", "advance"]) {
-    await display({ data: { requestId: replies.length, operation, input: "4", description: live, programRequest: {} } });
+    await display({ data: { requestId: replies.length, operation, input: operation === "dispatch" ? [4] : "4", description: live, programRequest: {} } });
     assert.equal(replies.at(-1).state, "success");
     assert.equal(source.byteLength, 16);
     assert.deepEqual(replies.at(-1).result.frame.content.pixels.value, source);
@@ -214,12 +214,12 @@ try {
     return { frame: { ...frame, content }, demand: "idle" };
   };
   const owned = workerHandler(async () => ({
-    call: () => ({ control: { label: "Target", min: 0, value: 0, max: 9 },
+    call: () => ({ controls: [{ label: "Target", min: 0, value: 0, max: 9 }],
       initial: observe(), dispatch: observe, advance: observe }),
     dispose() {},
   }), { ownsCanvasPixels: true });
   for (const operation of ["invoke", "dispatch", "advance"]) {
-    await owned({ data: { requestId: replies.length, operation, input: "4", description: live, programRequest: {} } });
+    await owned({ data: { requestId: replies.length, operation, input: operation === "dispatch" ? [4] : "4", description: live, programRequest: {} } });
     assert.equal(replies.at(-1).state, "success");
     assert.equal(lifted.byteLength, 0, "transfer the lifted bytes without another copy");
     assert.deepEqual(replies.at(-1).result.frame.content.pixels.value, source);

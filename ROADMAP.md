@@ -65,9 +65,9 @@ should join this pipeline rather than add a separate presenter bundle.
 
 A live `Display` can observe HTML or a canvas. Lean keeps the model in a
 worker and requests a playback step, an automatic refinement, a wait for
-input or successful completion. The document form currently exposes one
-integer slider. The [structured target experiment](docs/display-inputs.md)
-explores combining pan, zoom and an iteration limit in one session.
+input or successful completion. The document form accepts a flat record
+of bounded integer sliders. The [structured target experiment](docs/display-inputs.md)
+explores gestures such as panning a viewport alongside sliders in one session.
 
 A static canvas or 3D scene is computed once per Run. Readers can orbit and
 zoom a 3D scene locally. Lean-driven 3D frames and further integration with

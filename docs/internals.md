@@ -398,9 +398,17 @@ states; an ordinary live model keeps only its current state.
 
 ### Live displays
 
-A `RuntimeM (DisplayView α)` action starts a model with one integer slider.
-`Display.slider` applies the clamped initial event once before observing the
-model. The first observation can already be terminal. The document adapter
+A `RuntimeM (DisplayView α)` action starts a model with one or more integer
+sliders. `Display.controls` takes a record `F Display.Slider` and an event
+constructor accepting `F UInt32`. Lean derives both the projections and
+constructor in field declaration order. The layout uses a fixed-size vector
+and finite indices internally. Only the worker boundary uses an array, so all
+records share the same compiler-checked callback type. The worker checks
+length, integer representation and bounds before dispatch. Lean independently
+checks length and clamps each field. `Display.slider` uses a one-field record.
+
+The model receives the complete initial target exactly once before observation.
+The first observation can already be terminal. The document adapter
 selects `Preview.renderDisplay` for HTML and `Preview.renderCanvasDisplay` for
 a canvas. The resulting `Preview.RenderedDisplaySession` carries a frame of
 type `String` or `CanvasView` respectively. The worker retains its `dispatch`
@@ -422,9 +430,11 @@ The host draws into the inactive canvas and swaps only after checking the
 stage token and any pending target. Both canvases stay allocated across frame
 changes. Removing the board releases both drawing buffers.
 
-The host keeps only the newest waiting target. A superseded frame can update
-the worker's cache while the previous image stays visible. Stop terminates
-the worker and Restart allocates a fresh session. Moving the slider pauses Play.
+The host replaces consecutive waiting targets with the newest complete one.
+An explicit Step separates edits and runs against the preceding target if
+the model still proposes a step. A superseded frame can update the worker's
+cache while the previous image stays visible. Moving any slider pauses Play.
+Stop terminates the worker and Restart allocates a fresh session.
 
 ### Rendering and transport
 

@@ -49,9 +49,9 @@ structure DisplayFrame (α : Type) where
   demand : String
 
 structure RenderedDisplaySession (α : Type) where
-  control : Display.Slider
+  controls : Array Display.Slider
   initial : DisplayFrame α
-  dispatch : Nat → Lean.Vir.RuntimeM (DisplayFrame α)
+  dispatch : Array UInt32 → Lean.Vir.RuntimeM (DisplayFrame α)
   advance : Lean.Vir.RuntimeM (DisplayFrame α)
 
 private def renderOutput (render : α → β) (output : Display.Output α) : DisplayFrame β :=
@@ -65,9 +65,9 @@ private def renderOutput (render : α → β) (output : Display.Output α) : Dis
 
 private def mapDisplay (render : α → β) (view : Lean.Vir.RuntimeM (DisplayView α)) :
     Lean.Vir.RuntimeM (RenderedDisplaySession β) := do
-  let { control, session } ← view
+  let { controls, session } ← view
   return {
-    control
+    controls
     initial := renderOutput render session.initial
     dispatch := fun value => do return renderOutput render (← session.dispatch value)
     advance := do return renderOutput render (← session.advance) }

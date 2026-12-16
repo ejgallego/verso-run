@@ -59,23 +59,23 @@ export class Playback {
   }
 }
 
-// Slider changes describe a target, so only the newest waiting value matters.
+// Queue complete targets and explicit Step requests (null). Only adjacent
+// targets can replace one another. Each Step observes the preceding target.
 // A step or refinement already running owns its worker until its reply and
 // staged frame settle. Playback owns the timer and generation across resets.
 export class DisplayPlayback extends Playback {
   constructor(send, changed) {
     super(async () => {
-      const target = this.target;
-      this.target = null;
-      await send(target);
+      await send(this.waiting.shift() ?? null);
       return this.demand === "step";
     }, changed);
     this.demand = null;
-    this.target = null;
+    this.waiting = [];
     this.suspended = false;
   }
   reset() {
-    this.target = this.demand = null;
+    this.waiting.length = 0;
+    this.demand = null;
     super.reset();
   }
   play() {
@@ -88,26 +88,38 @@ export class DisplayPlayback extends Playback {
   }
   commit(demand) {
     this.demand = demand;
-    if (this.finished) this.target = null;
-    if (demand !== "step") this.pause();
+    if (this.finished) this.waiting.length = 0;
+    if (demand !== "step") {
+      // No proposed step remains for this target. Never turn a click into
+      // an automatic refinement or move it past the next target change.
+      while (this.waiting[0] === null) this.waiting.shift();
+      this.pause();
+    }
     this.pump();
   }
   get finished() { return this.demand === "done" || this.demand === "error"; }
+  get nextTarget() { return this.waiting[0] ?? null; }
+  requestStep() {
+    if (this.demand !== "step" || this.playing || this.suspended) return;
+    this.waiting.push(null);
+    this.pump();
+  }
   retarget(value) {
     if (!this.demand || this.finished) return;
     this.pause();
-    this.target = value;
+    if (this.waiting.at(-1) != null) this.waiting.pop();
+    this.waiting.push(value);
     this.pump();
   }
   pump() {
     if (this.pending || this.suspended || this.timer !== null) return;
-    if (this.target !== null || this.demand === "refine") {
+    if (this.waiting.length || this.demand === "refine") {
       this.timer = setTimeout(() => this.step(), 0);
     }
   }
   async step() {
     if (this.pending || this.suspended || this.finished || !this.demand) return;
-    if (this.target === null && this.demand === "idle") return;
+    if (!this.waiting.length && this.demand === "idle") return;
     if (await super.step()) this.pump();
   }
 }

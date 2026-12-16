@@ -1,5 +1,5 @@
 // One worker owns one VIR program. Terminating this worker cancels synchronous calls.
-import { decodeInput, formatPublishedResult, scalarKind, presentationKind, sameForm, hasSession } from "./contract.js";
+import { decodeInput, validateTarget, formatPublishedResult, scalarKind, presentationKind, sameForm, hasSession } from "./contract.js";
 import { formatError } from "./lifetime.js";
 import { normalizeResult, defaultNormalizeResult } from "./result.js";
 
@@ -20,7 +20,7 @@ export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
   let description = null;
   let creating = false;
   let session = null;
-  let control = null;
+  let controls = null;
   let normalizing = false;
   let resultModule = null;
   // Opening reports its progress to the host, which shows it and restarts its
@@ -66,13 +66,10 @@ export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
       let result;
       if (data.operation === "dispatch") {
         if (!display || !session) throw new Error("No display session for this event");
-        const value = decodeInput("nat", data.input);
-        const { min, max } = control;
-        if (BigInt(value) < min || BigInt(value) > max) throw new Error("Slider value outside range");
-        result = session.dispatch(value);
-        // Keep the accepted target with its frames. Only the bounded UInt32
-        // slider value is numeric here. Lean receives the exact Nat string.
-        control = { ...control, value: Number(value) };
+        validateTarget(data.input, controls);
+        result = session.dispatch(data.input);
+        // Keep the accepted snapshot with its frames, including later advances.
+        controls = controls.map((control, i) => ({ ...control, value: data.input[i] }));
       } else if (data.operation === "advance") {
         if (!session || typeof session.advance !== "function") throw new Error("No live session to advance");
         result = session.advance();
@@ -84,12 +81,12 @@ export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
           if (!result || typeof result.advance !== "function" ||
               (display && typeof result.dispatch !== "function")) throw new Error("Lean returned an invalid live session");
           session = result;
-          if (display) control = session.control;
+          if (display) controls = session.controls;
           result = session.initial;
         }
       }
       // Only observations and control data leave the worker. Never clone the callbacks.
-      if (display) result = { frame: result.frame, demand: result.demand, control };
+      if (display) result = { frame: result.frame, demand: result.demand, controls };
       if (kind === "custom") {
         normalizing = true;
         const packet = resultModule
@@ -161,7 +158,7 @@ export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
       try { program?.dispose(); } catch (cleanup) { cleanupError = cleanup; }
       program = null;
       session = null;
-      control = null;
+      controls = null;
       postMessage({
         requestId,
         state: "failed",

@@ -233,23 +233,29 @@ export function createTemporalViews(React, useInert, loadCanvas) {
     }) : null);
   }
 
-  function TargetSlider({ control, player, disabled, finished }) {
-    const [draft, setValue] = useState(String(control.value));
-    // A terminal frame retires any newer draft that never reached Lean.
-    const value = finished ? String(control.value) : draft;
-    return h("label", { className: "lean-run-target" },
-      h("span", null, control.label),
-      h("input", {
-        type: "range", className: "lean-run-scrubber",
-        "aria-label": control.label, min: control.min, max: control.max, step: 1,
-        value, disabled,
-        onInput: event => {
-          const next = event.currentTarget.value;
-          setValue(next);
-          player.retarget(next);
-        },
-      }),
-      h("span", { "aria-hidden": "true" }, value));
+  function TargetSliders({ controls, player, disabled, finished }) {
+    const [draft, setDraft] = useState(() => controls.map(c => c.value));
+    // Multiple inputs can fire before React commits the previous edit.
+    const latest = useRef(draft);
+    return controls.map((control, i) => {
+      // A terminal frame retires edits that never reached Lean.
+      const value = finished ? control.value : draft[i];
+      return h("label", { key: i, className: "lean-run-target" },
+        h("span", null, control.label),
+        h("input", {
+          type: "range", className: "lean-run-scrubber",
+          "aria-label": control.label, min: control.min, max: control.max, step: 1,
+          value, disabled,
+          onInput: event => {
+            const next = latest.current.slice();
+            next[i] = event.currentTarget.valueAsNumber;
+            latest.current = next;
+            setDraft(next);
+            player.retarget(next);
+          },
+        }),
+        h("span", { "aria-hidden": "true" }, value));
+    });
   }
 
   function AutomatonView({
@@ -265,7 +271,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
 
     const visible = Boolean(hasBoard ?? stage);
     // A display shows Play and Step only while its model proposes steps.
-    const showToolbar = !(shownFrame?.control && shownFrame.demand !== "step");
+    const showToolbar = !(shownFrame?.controls && shownFrame.demand !== "step");
     // Removing the toolbar drops keyboard focus. Read focus before the commit,
     // while the old buttons are still in the document.
     const toolbarFocused = useRef(false);
@@ -333,7 +339,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
           setShownFrame(previous => ({
             label: stage.data.label, errorText: frameError,
             caption: content === "canvas" ? stage.data.content.caption : "",
-            demand: stage.demand, control: stage.control,
+            demand: stage.demand, controls: stage.controls,
             run: stage.isInitial ? stage.token : previous?.run,
           }));
           onCommit(stage.token);
@@ -371,8 +377,8 @@ export function createTemporalViews(React, useInert, loadCanvas) {
       hidden: !(visible && shownFrame),
       "aria-busy": retained ? "true" : undefined,
     }, visible ? h("div", { className: "lean-run-automaton-controls" },
-      shownFrame?.control && h(TargetSlider, {
-        key: shownFrame.run, control: shownFrame.control, player,
+      shownFrame?.controls && h(TargetSliders, {
+        key: shownFrame.run, controls: shownFrame.controls, player,
         finished: shownFrame.demand === "done" || shownFrame.demand === "error",
         disabled: !ready || retained || shownFrame.demand === "done",
       }),

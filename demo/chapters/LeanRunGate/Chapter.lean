@@ -4,6 +4,7 @@ import LeanRunGate.Helper
 import LeanRunTyped.Examples
 import LeanRunGate.Stack
 import LeanRunGate.Mandelbrot
+import LeanRunGate.Curve
 import LeanRunSequence.Examples
 import LeanRunRendered.Examples
 import LeanRunSequence.Life
@@ -539,4 +540,16 @@ public def LeanRunGate.explore (seed : Nat) : Lean.Vir.RuntimeM (DisplayView Can
   LeanRunGate.Mandelbrot.model.slider
     { label := "Iterations", min := 8, max := 128, value := (min seed 128).toUInt32 }
     .choose
+```
+
+# Lissajous curves
+
+Choose Run, then Play. The gold point moves along the curve as two
+oscillations carry it horizontally and vertically. Try three horizontal
+cycles and two vertical cycles, then change either frequency. The motion
+pauses at the current step. Choose Step to follow the new path one tick at a time.
+
+```leanRun (entry := LeanRunGate.lissajous) (input := "0") (label := "Starting step") +collapsed
+public def LeanRunGate.lissajous (step : Nat) : Lean.Vir.RuntimeM (DisplayView CanvasView) :=
+  (LeanRunGate.Curve.model step).controls LeanRunGate.Curve.controls .tune
 ```

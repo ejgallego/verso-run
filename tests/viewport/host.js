@@ -67,9 +67,6 @@ function stop(reason) {
 function start() {
   const worker = new Worker("./worker.js", { type: "module" });
   let first = true;
-  let steps = 0;
-  // Manual ticks are counted. The curve's ticks commute with frequency edits.
-  // Never apply this policy to commands that depend on the previous target.
   function sync() {
     if (run?.worker !== worker) return;
     const ready = player.demand === "step" && !player.suspended;
@@ -79,11 +76,7 @@ function start() {
       status.setAttribute("aria-live", player.playing ? "off" : "polite");
     }
     step.disabled = !ready || player.playing;
-    play.disabled = !ready || steps > 0;
-    if (ready && steps && !player.pending && player.target === null) {
-      --steps;
-      void player.step();
-    }
+    play.disabled = !ready;
   }
   const player = new DisplayPlayback(target => new Promise(resolve => {
     run.settle = resolve;
@@ -92,14 +85,14 @@ function start() {
   }), () => queueMicrotask(sync));
   player.setDelay(50);
   run = { player, worker, sync };
-  step.onclick = () => { ++steps; sync(); };
+  step.onclick = () => player.requestStep();
   play.onclick = () => player.playing ? player.pause() : player.play();
   worker.onerror = event => { if (run?.worker === worker) stop(event.message); };
   worker.onmessage = ({ data }) => {
     if (run?.worker !== worker) return;
     if (data.error) return stop(data.error);
     try {
-      if (!player.target) {
+      if (!player.nextTarget) {
         drawCanvas(canvas, data.frame.content);
         status.textContent = data.frame.label;
         byId("work").textContent = data.frame.content.caption;

@@ -32,8 +32,9 @@ already in flight. Reset restores the two frequencies while keeping the step.
 Stop retires the worker. Run creates a new session at step zero.
 
 The [two examples](../tests/viewport/) share a standalone VIR client, canvas
-renderer and playback scheduler. The published `leanRun` form, Cast preview
-and their compiler contracts still use one slider.
+renderer and playback scheduler. The published Lissajous curves chapter
+uses the same model through `leanRun`. The direct client additionally tests
+gestures and the original structured VIR callback.
 
 ## Where the state lives
 
@@ -59,7 +60,7 @@ orbit from zero.
 
 ## Two sliders and a clock
 
-The [curve model](../tests/viewport/Curve.lean) uses one record shape twice.
+The [curve model](../demo/chapters/LeanRunGate/Curve.lean) uses one record shape twice.
 
 ```lean
 structure Frequencies (α : Type) where
@@ -67,36 +68,36 @@ structure Frequencies (α : Type) where
   vertical : α
 
 def controls : Frequencies Display.Slider :=
-  { horizontal := Controls.slider "Horizontal cycles" 1 3 8
-    vertical := Controls.slider "Vertical cycles" 1 2 8 }
+  { horizontal := .range "Horizontal cycles" 1 3 8
+    vertical := .range "Vertical cycles" 1 2 8 }
 ```
 
 The three numbers are the lower bound, initial value and upper bound.
 Lean checks these bounds and requires a nonempty label at declaration time.
-The publisher serializes the record and independently classifies the compiled
-entry. The browser builds a range input for each field. Every edit reads all
+In the standalone experiment the publisher serializes the record and
+independently classifies the compiled entry. The browser builds a range input for each field. Every edit reads all
 the controls and sends a `Frequencies UInt32` to the worker. The worker model
 clamps incoming values against the same declarations. No JavaScript code
 has to name either frequency.
 
 A tick increments the step number and reuses the sampled path. A tuning
 event replaces the frequencies and recomputes the path without advancing
-time. These operations commute on the model state, so this client can count
-manual steps while replacing the pending target. Each frame still sends all
+time. Each frame still sends all
 drawing commands, including the path. There is no bitmap to transfer.
 
-## What to generalize
+## Document controls and gestures
 
-A flat record of bounded values is enough for the curve. The viewport also
-needs a [gesture adapter](../tests/viewport/pan.js) to combine a pointer
-position with slider values. Start with flat records at the document
-boundary. Check that the input to the compiled session corresponds to the
-declared controls before exposing this through `leanRun`. The prototype
-pairs the controls and export explicitly in its test publisher.
+The [document example](../demo/chapters/LeanRunGate/Chapter.lean) connects
+this model to `leanRun` with `model.controls settings Event.tune`. Lean
+derives the mapping from the record once during elaboration. The worker
+receives bounded values in field order and the model receives a typed record.
+The [worker contract](internals.md) is the same for HTML and canvas frames.
 
-Keep ordered actions separate. Two clicks on “advance” mean two steps.
-Replacing one with the other is wrong. If stepping depends on the target,
-a step must also preserve the target in force when the reader clicked.
+The viewport also needs a [gesture adapter](../tests/viewport/pan.js) to combine
+a pointer position with slider values. This remains a separate experiment.
+
+The shared scheduler preserves every explicit Step while the model proposes
+steps. A Step between edits uses the target in force at the time of the click.
 A reset that only selects the default target can coalesce. A reset that
 clears model history needs an explicit command or a fresh run.
 

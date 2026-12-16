@@ -94,6 +94,30 @@ try {
   assert.equal(live.pending, false);
   assert.equal(timers.size, 0);
   live.suspend(false);
+  // A Step is an ordering boundary. Adjacent edits can still coalesce.
+  sent.length = 0;
+  live.retarget([1, 2]);
+  live.retarget([3, 2]);
+  live.requestStep();
+  live.requestStep();
+  live.retarget([4, 2]);
+  live.retarget([4, 5]);
+  for (const expected of [[3, 2], null, null, [4, 5]]) {
+    const next = runNext();
+    assert.deepEqual(sent.shift(), expected);
+    live.commit("step");
+    finish();
+    await next;
+  }
+  assert.equal(timers.size, 0);
+  live.requestStep();
+  live.requestStep();
+  const last = runNext();
+  live.commit("idle");
+  finish();
+  await last;
+  assert.equal(timers.size, 0);
+  live.commit("step");
   const manual = live.step();
   live.retarget("5");
   live.commit("done");

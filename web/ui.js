@@ -695,7 +695,7 @@ export function createRunUi(React) {
       const liveFrame = (value, token, isInitial) => ({
         kind, hasBoard: true,
         stage: isDisplay
-          ? { data: value.frame, control: value.control, demand: value.demand, token, isInitial }
+          ? { data: value.frame, controls: value.controls, demand: value.demand, token, isInitial }
           : { data: value, token, isInitial },
       });
       const host = new ExperimentHost(description, (nextState, value = "", meta = null) => {
@@ -1047,13 +1047,15 @@ export function createRunUi(React) {
           else playerRef.current?.play();
         },
         onStep: () => {
-          if (readyRef.current && !document.hidden) void playerRef.current?.step();
+          if (!readyRef.current || document.hidden) return;
+          if (isDisplay) playerRef.current?.requestStep();
+          else void playerRef.current?.step();
         },
         acceptStage: stage => {
           if (stage.token !== tokenRef.current) return false;
           // A newer target arrived before this frame painted. Keep the last
           // complete image while the next event uses the updated model.
-          if (isDisplay && playerRef.current?.target != null &&
+          if (isDisplay && playerRef.current?.nextTarget != null &&
               !["done", "error"].includes(stage.demand)) {
             settleCommit(true, stage.token);
             return false;

@@ -182,7 +182,7 @@ The supported function types are:
   * A live simulation with Step, Play, Pause, and Stop
 *
   * `String`, `Nat`, `Bool`, or `UInt64` → `Lean.Vir.RuntimeM (DisplayView α)` for `α` equal to `Lean.Html` or `CanvasView`
-  * An HTML, SVG or canvas display with a slider
+  * An HTML, SVG or canvas display with one or more sliders
 *
   * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.CanvasView`
   * A 2D canvas: a pixel buffer, vector drawing, or both
@@ -198,7 +198,10 @@ Functions must be public, executable, and monomorphic, with one explicit argumen
 Scalar, HTML, canvas, and 3D scene entries, as well as sequence and automaton
 model functions, must be pure. Live views return an `AutomatonView` or
 `Lean.Vir.RuntimeM (DisplayView α)` action. The [live display reference](../api/VersoLeanRun/DisplaySession/)
-shows how to let readers adjust a target while Lean keeps working.
+shows how to let readers adjust a target while Lean keeps working. Use
+`Display.slider` for one integer or `Display.controls` for a record of
+integers. Moving any slider pauses playback and sends the current values
+together. The model keeps its state until the reader stops or restarts it.
 
 The build registers
 the entry with VIR and checks the helper functions it calls. No export attribute

@@ -95,17 +95,34 @@ private def stepper : Display Int Int Int where
   unless canvas.session.initial.frame.label == "5" && canvas.session.initial.demand == .idle do
     throw <| IO.userError "the initial event must apply once before terminal detection"
   let high ← Lean.Vir.RuntimeM.run htmlSlider
-  unless high.control.value == 5 && high.session.initial.frame.label == "5" do
+  unless (high.controls[0]?.map (·.value)) == some 5 && high.session.initial.frame.label == "5" do
     throw <| IO.userError "starting value above the range was not clamped"
   let low ← Lean.Vir.RuntimeM.run (echo.slider { label := "N", min := 2, max := 5, value := 0 } id)
-  unless low.control.value == 2 && low.session.initial.frame.label == "2" do
+  unless (low.controls[0]?.map (·.value)) == some 2 && low.session.initial.frame.label == "2" do
     throw <| IO.userError "starting value below the range was not clamped"
-  let past ← Lean.Vir.RuntimeM.run (high.session.dispatch 40)
+  let past ← Lean.Vir.RuntimeM.run (high.session.dispatch #[40])
   unless past.frame.label == "5" do throw <| IO.userError "slider event was not clamped"
   let s ← Lean.Vir.RuntimeM.run (stepper.start id)
   check s.initial 0 .step
   check (← Lean.Vir.RuntimeM.run s.advance) 1 .step
   check (← Lean.Vir.RuntimeM.run (s.dispatch 5)) 6 .done
   check (← Lean.Vir.RuntimeM.run s.advance) 6 .done
+
+private structure Pair (α : Type) where
+  tens : α
+  ones : α
+
+private def digits : Pair Display.Slider :=
+  { ones := .range "Ones" 0 2 9, tens := .range "Tens" 1 4 5 }
+
+#eval show IO Unit from do
+  let view ← Lean.Vir.RuntimeM.run (echo.controls digits fun d => 10 * d.tens.toNat + d.ones.toNat)
+  unless view.controls.map (·.label) == #["Tens", "Ones"] && view.session.initial.frame.label == "42" do
+    throw <| IO.userError "the initial target must follow field declaration order"
+  for invalid in [#[1], #[1, 2, 3]] do
+    let result ← (Lean.Vir.RuntimeM.run (view.session.dispatch invalid)).toBaseIO
+    unless result matches .error _ do throw <| IO.userError "incomplete or excess target accepted"
+  let next ← Lean.Vir.RuntimeM.run (view.session.dispatch #[0, 100])
+  unless next.frame.label == "19" do throw <| IO.userError "expected independent field bounds"
 
 end VersoLeanRun.Test.DisplaySession
