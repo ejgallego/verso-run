@@ -198,6 +198,11 @@ lean_exe «lean-run-slides-demo» where
 
 -- Native references and qualification tools; oracles retain their default targets.
 
+-- Standalone typed-input experiment, outside the document's export set.
+lean_lib LeanRunViewportFixture where
+  srcDir := "tests/viewport"
+  roots := #[`Viewport]
+
 -- A plain Lean client, with no Verso document or authoring adapter.
 lean_lib LeanRunClientFixture where
   srcDir := "tests/client"

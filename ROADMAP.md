@@ -56,27 +56,28 @@ interaction, and lifecycle design.
 
 ## Views
 
-All built-in views (text, HTML, sequence, automaton, canvas and 3D scene) share
+All built-in views (text, HTML, sequence, automaton, live display, canvas and 3D scene) share
 one pipeline across the published genres and the infoview. The worker serializes
 HTML with `Preview.document` and transfers canvas and 3D buffers to the page;
 thin native browser modules (`web/presenter.js`, `web/canvas.js`,
 `web/scene3d.js`) draw them, with no main-thread Wasm presenter. A new view kind
 should join this pipeline rather than add a separate presenter bundle.
 
-A canvas or 3D result is computed once per Run; readers can orbit and zoom a 3D
-scene, but Lean does not compute new frames. Animated and interactive 2D and 3D
-views, where Lean computes each new frame, are a next step; the automaton
-lifecycle (Play, Step, Stop and a warm worker) is the existing model for that.
-Further animation integration should reuse Illuminate's APIs where they fit,
-after qualifying its diagram/hash provider path.
+A live `Display` can observe HTML or a canvas. Lean keeps the model in a
+worker and requests a playback step, an automatic refinement, a wait for
+input or successful completion. The document form currently exposes one
+integer slider. The [structured target experiment](docs/display-inputs.md)
+explores combining pan, zoom and an iteration limit in one session.
 
-Finite traces and live automata expose typed states and ordinary Html
-observations. The stack stepper shares the Lean parser and operational step
-function and has native-oracle coverage. Automata retain a warm worker between
-transitions; sequence selection retains its presenter without rerunning the
-evaluator. Finite on-demand computation with explicit successful completion would
-give the next API experiment a different lifecycle from endless automata and
-precomputed traces.
+A static canvas or 3D scene is computed once per Run. Readers can orbit and
+zoom a 3D scene locally. Lean-driven 3D frames and further integration with
+Illuminate remain open. Qualify the diagram and hash provider path before
+depending on it.
+
+Keep recorded playback independent of live computation. A sequence can seek
+without a worker, while a live automaton retains one between transitions.
+The next design question is which controls can share input and scheduling
+logic without changing those lifetimes.
 
 ## Lean infoview
 
