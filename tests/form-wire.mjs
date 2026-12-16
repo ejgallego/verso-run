@@ -45,7 +45,9 @@ for (const { form, expectedExport } of forms) {
     const result = { controls: [control], frame, demand: "idle" };
     const format = value => formatPublishedResult(form, value, validateCanvasView);
     assert.equal(format(result), result);
-    for (const controls of [undefined, [], control]) {
+    assert.throws(() => format({ frame, demand: "idle" }), /controls/);
+    assert.throws(() => format({ ...result, controls: undefined }), /structured value/);
+    for (const controls of [null, [], control]) {
       assert.throws(() => format({ ...result, controls }), /controls/);
     }
     assert.equal(sameForm(form, { ...form, presentation: { kind: "display", frame: pixels ? "html" : "canvas" } }), false);

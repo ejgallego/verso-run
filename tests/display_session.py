@@ -231,6 +231,20 @@ def check_curve(browser, url, output):
     y.press('ArrowRight')
     check(5, 5, 10)
     expect(y).to_be_focused()
+    # A target before a Step must reach the model even if another edit
+    # follows in the same task.
+    page.evaluate("""() => {
+      const [x, y] = document.querySelectorAll(".lean-run-target input");
+      const set = (input, value) => {
+        input.value = value;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      const tick = () => document.querySelector(".lean-run-step").click();
+      set(x, 7); set(y, 3); tick(); tick(); set(y, 5); set(x, 4); tick();
+    }""")
+    check(4, 5, 13)
+    assert page.evaluate('sent') == [
+        'advance', [5, 4], [5, 5], [7, 3], 'advance', 'advance', [4, 5], 'advance']
     page.set_viewport_size({'width': 380, 'height': 800})
     for slider in [x, y]:
         assert slider.evaluate('e => e.parentNode.scrollWidth <= e.parentNode.clientWidth')
