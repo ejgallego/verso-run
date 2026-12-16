@@ -55,7 +55,7 @@ for (const { form, expectedExport } of forms) {
     assert.throws(() => format({ ...result, frame: { ...frame, content: pixels ? "" : canvas } }));
     assert.throws(() => format({ ...result, demand: "error" }), /demand/);
     assert.throws(() => format({ ...result, demand: "invalid" }), /demand/);
-    for (const bad of [{ min: 10 }, { max: 4 }, { value: -1 }, { label: "" }, { value: 1.1 }]) {
+    for (const bad of [{ min: 10 }, { max: 4 }, { value: -1 }, { label: "" }, { label: " \t\n\u00a0\u3000" }, { value: 1.1 }]) {
       assert.throws(() => format({ ...result, controls: [control, { ...control, ...bad }] }), /range/);
     }
   } else if (presentationKind(form) === "sequence") {

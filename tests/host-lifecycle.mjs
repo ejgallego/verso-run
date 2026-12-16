@@ -426,7 +426,7 @@ await test("Reset after an invalid restart retires the idle display worker", asy
 await test("Display frames identify the accepted target and reject out-of-range events before dispatch", async () => {
   const { workerHandler } = await import("../web/worker-core.js");
   const frame = { label: "Row", content: "", error: { kind: "none" } };
-  const initial = { frame, demand: "idle" };
+  let initial = { frame, demand: "idle" };
   const calls = [], posted = [];
   globalThis.postMessage = message => posted.push(structuredClone(message));
   try {
@@ -451,9 +451,16 @@ await test("Display frames identify the accepted target and reject out-of-range 
     const final = (await send("advance")).result;
     assert.equal(final.demand, "done");
     assert.deepEqual(values(final), [9, 15]);
+    // A valid request after a terminal observation must not change its
+    // accepted target or call the model again.
+    assert.match((await send("dispatch", [8, 3])).error, /finished/);
+    initial = { frame: { ...frame, error: { kind: "some", value: "invalid" } }, demand: "error" };
+    await start();
+    assert.match((await send("advance")).error, /finished/);
+    initial = { frame, demand: "idle" };
     for (const bad of [[1, 15], [2, 21], [4, 1.5], [2, "3"], [3, ,], [3], [3, 5, 6], "3"]) {
       // Each rejected packet retires its session.
-      if (posted.at(-1).state === "failed") await start();
+      await start();
       assert.match((await send("dispatch", bad)).error, /outside range|one value per slider/);
     }
     assert.deepEqual(calls, [[9, 15]]);

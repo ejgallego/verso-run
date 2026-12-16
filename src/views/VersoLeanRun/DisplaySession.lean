@@ -63,7 +63,7 @@ def Display.start (display : Display σ ε α) (input : ι → ε) :
     return updated
   return { initial := first, dispatch := fun value => send (some value), advance := send none }
 
-/-- Integer range offered to the reader. The label must not be empty and
+/-- Integer range offered to the reader. The label must contain non-whitespace text and
 `min` must be below `max`. Starting values are clamped to the range. -/
 structure Display.Slider where
   label : String
@@ -71,9 +71,18 @@ structure Display.Slider where
   max : UInt32
   value : UInt32
 
+/-- A control needs a label that readers can distinguish from whitespace.
+Check the same whitespace characters that the browser trims. -/
+@[expose] def Display.Slider.hasLabel (label : String) : Bool :=
+  label.toList.any fun c =>
+    let n := c.toNat
+    !(9 ≤ n && n ≤ 13 || n == 32 || n == 0xa0 || n == 0x1680 ||
+      0x2000 ≤ n && n ≤ 0x200a || n == 0x2028 || n == 0x2029 ||
+      n == 0x202f || n == 0x205f || n == 0x3000 || n == 0xfeff)
+
 /-- Declare a slider with literal bounds checked during elaboration. -/
 def Display.Slider.range (label : String) (lo value hi : UInt32)
-    (_valid : label ≠ "" ∧ lo < hi ∧ lo ≤ value ∧ value ≤ hi := by decide) : Display.Slider :=
+    (_valid : hasLabel label ∧ lo < hi ∧ lo ≤ value ∧ value ≤ hi := by decide) : Display.Slider :=
   { label, min := lo, max := hi, value }
 
 /-- Restrict a proposed value to this slider's range. -/
@@ -101,11 +110,17 @@ elab "derive_display_layout" : tactic => withMainContext do
     | throwError "expected a control record parameterized by the field type"
   let fields := getStructureFields (← getEnv) name
   if fields.isEmpty then throwError "expected a nonempty control record"
-  unless (← getConstInfoInduct name).numParams == 1 do
+  let info ← getConstInfoInduct name
+  unless info.numParams == 1 do
     throwError "expected a control record with one type parameter"
+  let [ctorName] := info.ctors | throwError "expected a control record"
+  Meta.forallTelescope (← getConstInfoCtor ctorName).type fun args _ => do
+    for field in fields, arg in args[1...*] do
+      unless ← Meta.isDefEq (← Meta.inferType arg) args[0]! do
+        throwError "control field '{field}' must have the record's type parameter as its type"
   let projections ← fields.mapM fun field => `(s.$(mkIdent field):ident)
   let args ← fields.mapIdxM fun i _ => `(read ⟨$(quote i), by decide⟩)
-  let ctor := mkIdent (← getConstInfoInduct name).ctors.head!
+  let ctor := mkIdent ctorName
   evalTactic (← `(tactic| exact {
     size := $(quote fields.size)
     sliders := fun s => #v[$projections,*]
@@ -118,6 +133,9 @@ def Display.controls {F : Type → Type} (display : Display σ ε α)
     (settings : F Display.Slider) (event : F UInt32 → ε)
     (layout : Display.Layout F := by derive_display_layout) : RuntimeM (DisplayView α) := do
   let sliders := (layout.sliders settings).map fun s => { s with value := s.clamp s.value }
+  for s in sliders.toArray, i in [:layout.size] do
+    if !Display.Slider.hasLabel s.label || s.min >= s.max then
+      throw <| IO.userError s!"Slider {i + 1} needs a nonblank label and increasing bounds"
   let first := layout.target fun i => (sliders.get i).value
   let initial := display.update display.initial (event first)
   let session ← { display with initial }.start event
@@ -203,11 +221,15 @@ is the event. The sliders appear in field declaration order. Use {lit}`.range`
 to check a literal minimum, initial value and maximum at elaboration time.
 Use a record literal for a value computed from the starting input.
 
-The worker processes one request at a time. Each edit supplies the whole
-target. While the worker is busy, the browser keeps the latest of consecutive
-edits. Step preserves their order. A click between edits uses the target at
-the time of the click, provided the model still proposes a step. Stop
-terminates the worker. Restart creates a fresh model from the input field.
+Each slider edit sets the whole target. While the worker is busy, the browser
+keeps only the latest of consecutive edits. Use the event to set the desired
+values. Counting edits or adding a delta on every edit would lose updates.
+
+Use Step for actions that must happen in order. A click between edits uses
+the target at the time of the click, provided the model still proposes a
+step. Pause stops automatic ticks. Steps and edits already requested still
+run in order. Stop terminates the worker and discards queued work. Restart
+creates a fresh model from the input field.
 
 ## Choosing the frame type
 

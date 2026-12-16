@@ -434,7 +434,14 @@ The host replaces consecutive waiting targets with the newest complete one.
 An explicit Step separates edits and runs against the preceding target if
 the model still proposes a step. A superseded frame can update the worker's
 cache while the previous image stays visible. Moving any slider pauses Play.
-Stop terminates the worker and Restart allocates a fresh session.
+
+Each placement uses one timer. While the worker or presenter is busy, the
+host waits. It schedules queued input and refinements for the next turn of
+the event loop. Only an automatic step uses the playback delay. Pause stops
+automatic steps. Hiding the placement also suspends queued work until it is
+visible again. Stop discards the queue and terminates the worker. Restart
+allocates a fresh session. The worker rejects requests after a terminal
+observation so a late edit cannot relabel a frozen frame.
 
 ### Rendering and transport
 

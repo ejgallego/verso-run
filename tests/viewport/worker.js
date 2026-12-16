@@ -1,4 +1,4 @@
-// The experiment talks directly to VIR. The document form still takes one slider.
+// The experiment sends named records directly to VIR, including the nested viewport.
 let session;
 onmessage = async ({ data }) => {
   try {

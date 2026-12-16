@@ -21,6 +21,7 @@ export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
   let creating = false;
   let session = null;
   let controls = null;
+  let displayFinished = false;
   let normalizing = false;
   let resultModule = null;
   // Opening reports its progress to the host, which shows it and restarts its
@@ -64,6 +65,9 @@ export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
       const kind = presentationKind(description.form);
       const display = kind === "display";
       let result;
+      // Lean freezes terminal frames. A late request cannot supply a new
+      // accepted target for a frame that the model will never update.
+      if (displayFinished) throw new Error("Display session finished. Restart requires a fresh worker");
       if (data.operation === "dispatch") {
         if (!display || !session) throw new Error("No display session for this event");
         validateTarget(data.input, controls);
@@ -86,7 +90,10 @@ export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
         }
       }
       // Only observations and control data leave the worker. Never clone the callbacks.
-      if (display) result = { frame: result.frame, demand: result.demand, controls };
+      if (display) {
+        displayFinished = result.demand === "done" || result.demand === "error";
+        result = { frame: result.frame, demand: result.demand, controls };
+      }
       if (kind === "custom") {
         normalizing = true;
         const packet = resultModule
@@ -159,6 +166,7 @@ export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
       program = null;
       session = null;
       controls = null;
+      displayFinished = false;
       postMessage({
         requestId,
         state: "failed",

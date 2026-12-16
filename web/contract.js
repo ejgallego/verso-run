@@ -145,11 +145,11 @@ export function formatPublishedResult(form, result, validateCanvas) {
       throw new Error("Lean returned an invalid display demand");
     }
     if (!Array.isArray(controls) || !controls.length) throw new Error("Missing display controls");
-    for (const control of controls) {
+    for (const [i, control] of controls.entries()) {
       if (!control || typeof control.label !== "string" || !control.label.trim() ||
           ![control.min, control.value, control.max].every(isUInt32) ||
           control.min >= control.max || control.value < control.min || control.value > control.max) {
-        throw new Error("Lean returned an invalid slider range");
+        throw new Error(`Lean returned an invalid label or range for slider ${i + 1}`);
       }
     }
   }

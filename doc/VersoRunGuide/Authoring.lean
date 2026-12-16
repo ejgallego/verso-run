@@ -202,6 +202,8 @@ shows how to let readers adjust a target while Lean keeps working. Use
 `Display.slider` for one integer or `Display.controls` for a record of
 integers. Moving any slider pauses playback and sends the current values
 together. The model keeps its state until the reader stops or restarts it.
+Try changing both frequencies in [Lissajous curves](../Lissajous-curves/).
+Pause stops automatic playback. Steps requested before pausing still run.
 
 The build registers
 the entry with VIR and checks the helper functions it calls. No export attribute

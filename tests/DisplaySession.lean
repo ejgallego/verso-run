@@ -125,4 +125,36 @@ private def digits : Pair Display.Slider :=
   let next ← Lean.Vir.RuntimeM.run (view.session.dispatch #[0, 100])
   unless next.frame.label == "19" do throw <| IO.userError "expected independent field bounds"
 
+-- A bad declaration should name the field before generating any projections.
+private structure Mixed (α : Type) where
+  ok : α
+  other : UInt32
+
+private structure Nested (α : Type) where
+  inner : Pair α
+
+private structure EmptyControls (α : Type) where
+
+/-- error: control field 'other' must have the record's type parameter as its type -/
+#guard_msgs in
+example : Display.Layout Mixed := by derive_display_layout
+
+/-- error: control field 'inner' must have the record's type parameter as its type -/
+#guard_msgs in
+example : Display.Layout Nested := by derive_display_layout
+
+/-- error: expected a nonempty control record -/
+#guard_msgs in
+example : Display.Layout EmptyControls := by derive_display_layout
+
+example : Display.Slider.hasLabel "  μ " = true := by decide
+example : Display.Slider.hasLabel " \t\n\u00a0\u3000" = false := by decide
+
+#eval show IO Unit from do
+  for bad in [{ digits.ones with label := "   " }, { digits.ones with max := 0 }] do
+    let settings := { digits with ones := bad }
+    let result ← (Lean.Vir.RuntimeM.run (echo.controls settings fun d => d.ones.toNat)).toBaseIO
+    let .error e := result | throw <| IO.userError "invalid second control accepted"
+    unless e.toString.contains "Slider 2" do throw e
+
 end VersoLeanRun.Test.DisplaySession
