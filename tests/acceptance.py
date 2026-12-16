@@ -145,7 +145,7 @@ with serve_directory(server_root) as base:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, executable_path=chromium_executable(p))
         check_display(browser, base + 'root/Pascal___s-triangle/', OUTPUT)
-        record('retained display reuses rows, coalesces targets, suppresses stale frames and restarts cleanly')
+        record('HTML display reuses rows, coalesces two sliders during iframe load and restarts cleanly')
         check_canvas_display(browser, base + "root/Color-sampler/", OUTPUT)
         record("live canvas reuses pixels, draws overlays and releases the worker on Stop")
         check_curve(browser, base + "root/Lissajous-curves/", OUTPUT)
