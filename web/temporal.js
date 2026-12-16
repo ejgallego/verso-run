@@ -1,7 +1,7 @@
 import { MAX_FRAMES, frameErrorText } from "./contract.js";
 import { Playback } from "./playback.js";
 import { Scope, formatError, waitForSignal } from "./lifetime.js";
-import { PREVIEW_TIMEOUT_MS, waitForPreview } from "./presenter.js";
+import { PREVIEW_TIMEOUT_MS, releaseCanvas, waitForPreview } from "./presenter.js";
 
 let nextPanelId = 0;
 
@@ -289,6 +289,14 @@ export function createTemporalViews(React, useInert, loadCanvas) {
         setShownFrame(null);
       }
     }, [visible]);
+
+    // Both buffers belong to the board. A stage can be superseded while the
+    // previous frame stays visible. Capture the nodes before React clears refs.
+    useLayoutEffect(() => {
+      if (!visible || content !== "canvas") return;
+      const canvases = frameRefs.current.slice();
+      return () => canvases.forEach(releaseCanvas);
+    }, [visible, content]);
 
     useLayoutEffect(() => {
       if (!stage) return;

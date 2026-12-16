@@ -181,7 +181,7 @@ The supported function types are:
   * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.Automaton α` or `AutomatonView`
   * A live simulation with Step, Play, Pause, and Stop
 *
-  * `String`, `Nat`, `Bool`, or `UInt64` → `DisplayView Lean.Html` or `DisplayView CanvasView`
+  * `String`, `Nat`, `Bool`, or `UInt64` → `Lean.Vir.RuntimeM (DisplayView α)` for `α` equal to `Lean.Html` or `CanvasView`
   * An HTML, SVG or canvas display with a slider
 *
   * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.CanvasView`
@@ -197,7 +197,7 @@ references describe how to build these views.
 Functions must be public, executable, and monomorphic, with one explicit argument.
 Scalar, HTML, canvas, and 3D scene entries, as well as sequence and automaton
 model functions, must be pure. Live views return an `AutomatonView` or
-`DisplayView α` action. The [live display reference](../api/VersoLeanRun/DisplaySession/)
+`Lean.Vir.RuntimeM (DisplayView α)` action. The [live display reference](../api/VersoLeanRun/DisplaySession/)
 shows how to let readers adjust a target while Lean keeps working.
 
 The build registers

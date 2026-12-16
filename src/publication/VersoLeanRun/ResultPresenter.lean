@@ -31,7 +31,7 @@ elab "resultType%" type:ident : term => do
   let builtIn : Array Name := #[
     ``String, ``Nat, ``Bool, ``UInt64,
     ``Lean.Html, ``SequenceView, ``AutomatonView, ``AutomatonSession,
-    ``DisplayView, ``Preview.RenderedDisplayView, ``Preview.RenderedDisplaySession,
+    ``DisplayView, ``Preview.RenderedDisplaySession,
     ``CanvasView, ``Scene3DView, ``Preview.RenderedHtml, ``Preview.RenderedSequence,
     ``Preview.RenderedAutomatonSession, ``Preview.RenderedAutomatonView]
   let resolved ← resolveGlobalConstNoOverload type
@@ -85,7 +85,7 @@ private def reservedResultTypes : Array String := #[
   "text", "html", "sequence", "automaton", "display", "canvas", "scene3d",
   "String", "Nat", "Bool", "UInt64",
   "Lean.Html", "VersoLeanRun.SequenceView", "VersoLeanRun.AutomatonView",
-  "VersoLeanRun.DisplayView", "VersoLeanRun.Preview.RenderedDisplayView",
+  "VersoLeanRun.DisplayView",
   "VersoLeanRun.Preview.RenderedDisplaySession", "VersoLeanRun.AutomatonSession", "VersoLeanRun.CanvasView", "VersoLeanRun.Scene3DView",
   "VersoLeanRun.Preview.RenderedHtml", "VersoLeanRun.Preview.RenderedSequence",
   "VersoLeanRun.Preview.RenderedAutomatonSession", "VersoLeanRun.Preview.RenderedAutomatonView"]

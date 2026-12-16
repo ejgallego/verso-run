@@ -154,6 +154,8 @@ def check_canvas_display(browser, url, output):
 
     run.click()
     check_column(96)
+    slots = block.locator('canvas').element_handles()
+    assert len(slots) == 2
     count = len(workers)
     slider.press('ArrowRight')
     check_column(97)
@@ -164,12 +166,16 @@ def check_canvas_display(browser, url, output):
       }
     }""")
     check_column(210)
+    for slot in slots:
+        assert slot.evaluate('c => c.isConnected && c.width > 0 && c.height > 0')
     assert count > 0 and len(workers) == count
     block.screenshot(path=output/'color-sampler.png')
     page.set_viewport_size({'width': 380, 'height': 800})
     assert image.evaluate('e => e.offsetWidth <= e.closest(".lean-run").clientWidth')
     block.locator('.lean-run-stop').click()
     expect(block.locator('canvas')).to_have_count(0)
+    for slot in slots:
+        assert slot.evaluate('c => [c.isConnected, c.width, c.height]') == [False, 0, 0]
     run.click()
     check_column(96)
     assert len(workers) > count

@@ -83,16 +83,16 @@ def live (input : String) : Preview.RenderedAutomatonView :=
 def naturalLive (input : Nat) : Preview.RenderedAutomatonView := live (toString input)
 def booleanLive (input : Bool) : Preview.RenderedAutomatonView := live (toString input)
 def unsignedLive (input : UInt64) : Preview.RenderedAutomatonView := live (toString input)
-def display (input : String) : Preview.RenderedDisplayView String :=
+def display (input : String) : Lean.Vir.RuntimeM (Preview.RenderedDisplaySession String) :=
   let model : Display Nat Nat Lean.Html := {
     initial := 0, update := fun _ n => n, next := fun _ => .idle
     observe := fun n => { label := input, content := Lean.Html.text (toString n) } }
   Preview.renderDisplay (model.slider { label := input, max := 10, value := 5 } id)
-def naturalDisplay (input : Nat) : Preview.RenderedDisplayView String := display (toString input)
-def booleanDisplay (input : Bool) : Preview.RenderedDisplayView String := display (toString input)
-def unsignedDisplay (input : UInt64) : Preview.RenderedDisplayView String := display (toString input)
+def naturalDisplay (input : Nat) : Lean.Vir.RuntimeM (Preview.RenderedDisplaySession String) := display (toString input)
+def booleanDisplay (input : Bool) : Lean.Vir.RuntimeM (Preview.RenderedDisplaySession String) := display (toString input)
+def unsignedDisplay (input : UInt64) : Lean.Vir.RuntimeM (Preview.RenderedDisplaySession String) := display (toString input)
 def canvas (input : String) : CanvasView := CanvasView.ofCommands 64 64 #[.clear .white] input
-def canvasDisplay (input : String) : Preview.RenderedDisplayView CanvasView :=
+def canvasDisplay (input : String) : Lean.Vir.RuntimeM (Preview.RenderedDisplaySession CanvasView) :=
   let model : Display Nat Nat CanvasView := {
     initial := 0, update := fun _ n => n, next := fun _ => .idle
     observe := fun n => { label := toString n, content := canvas input } }

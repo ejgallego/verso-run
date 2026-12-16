@@ -70,25 +70,22 @@ structure Display.Slider where
   max : UInt32
   value : UInt32
 
-/-- A slider and its retained model. -/
-structure Display.SliderSession (View : Type) where
+/-- A slider and its retained model. A runnable entry returns this view
+in `RuntimeM` with either `Lean.Html` or `CanvasView` frames. -/
+structure DisplayView (View : Type) where
   control : Display.Slider
   session : Display.Session Nat View
 
-/-- A runnable display with one integer slider. The document can present
-`DisplayView Lean.Html` and `DisplayView CanvasView`. -/
-abbrev DisplayView (View : Type) := RuntimeM (Display.SliderSession View)
-
 /-- Turn slider values into events. Clamp the starting value to the range and
-apply it once before the first visible frame. Use a fresh run to reset a
-completed computation. -/
+apply it once before observing the model or asking for its next event.
+Use a fresh run to reset a completed computation. -/
 def Display.slider (display : Display σ ε α) (control : Display.Slider)
-    (event : Nat → ε) : RuntimeM (Display.SliderSession α) := do
+    (event : Nat → ε) : RuntimeM (DisplayView α) := do
   let clamp := fun n => min control.max.toNat (max control.min.toNat n)
   let control := { control with value := (clamp control.value.toNat).toUInt32 }
-  let session ← display.start (event ∘ clamp)
-  let initial ← session.dispatch control.value.toNat
-  return { control, session := { session with initial } }
+  let initial := display.update display.initial (event control.value.toNat)
+  let session ← { display with initial }.start (event ∘ clamp)
+  return { control, session }
 
 end VersoLeanRun
 
@@ -100,13 +97,13 @@ The model below counts towards that target. It keeps its current count when
 the reader moves the slider and changes direction if needed.
 
 ```lean
-open VersoLeanRun
+open VersoLeanRun Lean.Vir
 
 public inductive CountEvent where
   | choose : Nat → CountEvent
   | tick
 
-public def count (seed : Nat) : DisplayView Lean.Html :=
+public def count (seed : Nat) : RuntimeM (DisplayView Lean.Html) :=
   let model : Display (Nat × Nat) CountEvent Lean.Html := {
     initial := (0, 0)
     update := fun (n, goal) event => match event with
@@ -131,8 +128,8 @@ a fresh model from the input field.
 
 ## Choosing the frame type
 
-Use {lit}`DisplayView Lean.Html` for markup or SVG. For a bitmap or drawing
-commands, return {lit}`DisplayView CanvasView` and have the model observe
+Use {lit}`RuntimeM (DisplayView Lean.Html)` for markup or SVG. For a bitmap or
+drawing commands, return {lit}`RuntimeM (DisplayView CanvasView)` and observe
 a [2D canvas](VersoLeanRun/Canvas/). Both use the same {lit}`Display.slider`
 and playback controls. The canvas dimensions come from each frame.
 

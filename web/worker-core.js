@@ -13,7 +13,9 @@ function diagnostic(error, declaration, cleanupError) {
   return `Could not run ${declaration}. ${help}\nDetails: ${reason}`;
 }
 
-export function workerHandler(openProgram) {
+// Opt in only when each result gives the worker exclusive ownership of its
+// pixels. VIR's readWasmBytes copies out of Wasm on each lift, even on reuse.
+export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
   let program = null;
   let description = null;
   let creating = false;
@@ -106,10 +108,10 @@ export function workerHandler(openProgram) {
         const transfer = [];
         if (canvas.pixels.kind === "some") {
           let bytes = canvas.pixels.value;
-          // A live callback can return the same pixels again. Transfer a snapshot
-          // without detaching or replacing anything owned by the session.
-          if (display || bytes.byteOffset !== 0 || bytes.byteLength !== bytes.buffer.byteLength) {
-            bytes = bytes.slice();
+          // A borrowed view can be reused by its provider. Never transfer its
+          // backing store or unrelated bytes outside a subview.
+          if (!ownsCanvasPixels || bytes.byteOffset !== 0 || bytes.byteLength !== bytes.buffer.byteLength) {
+            bytes = new Uint8Array(bytes);
             const snapshot = { ...canvas, pixels: { kind: "some", value: bytes } };
             formatted = display
               ? { ...formatted, frame: { ...formatted.frame, content: snapshot } }

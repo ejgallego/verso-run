@@ -462,7 +462,7 @@ public inductive PascalEvent where
   | choose : Nat → PascalEvent
   | extend
 
-public def LeanRunGate.pascal (seed : Nat) : DisplayView Lean.Html :=
+public def LeanRunGate.pascal (seed : Nat) : Lean.Vir.RuntimeM (DisplayView Lean.Html) :=
   let model : Display (Nat × Array (Array Nat)) PascalEvent Lean.Html := {
     initial := (0, #[#[1]])
     update := fun (target, rows) event => match event with
@@ -499,7 +499,7 @@ the gradient once per run. Each slider event reuses those pixels and moves
 the ring to the selected color.
 
 ```leanRun (entry := LeanRunGate.sampleColor) (input := "96") (label := "Starting column") +collapsed
-public def LeanRunGate.sampleColor (seed : Nat) : DisplayView CanvasView :=
+public def LeanRunGate.sampleColor (seed : Nat) : Lean.Vir.RuntimeM (DisplayView CanvasView) :=
   let color := fun (x y : Nat) =>
     CanvasColor.rgb x.toUInt8 (64 + y).toUInt8 (255 - x).toUInt8
   let gradient := CanvasView.fromPixelFn 512 128 fun x y =>

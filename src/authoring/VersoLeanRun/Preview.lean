@@ -54,8 +54,6 @@ structure RenderedDisplaySession (α : Type) where
   dispatch : Nat → Lean.Vir.RuntimeM (DisplayFrame α)
   advance : Lean.Vir.RuntimeM (DisplayFrame α)
 
-abbrev RenderedDisplayView (α : Type) := Lean.Vir.RuntimeM (RenderedDisplaySession α)
-
 private def renderOutput (render : α → β) (output : Display.Output α) : DisplayFrame β :=
   let demand := match output.demand with
     | .idle => "idle"
@@ -65,7 +63,8 @@ private def renderOutput (render : α → β) (output : Display.Output α) : Dis
     | .error => "error"
   { frame := output.frame.map render, demand }
 
-private def mapDisplay (render : α → β) (view : DisplayView α) : Lean.Vir.RuntimeM (RenderedDisplaySession β) := do
+private def mapDisplay (render : α → β) (view : Lean.Vir.RuntimeM (DisplayView α)) :
+    Lean.Vir.RuntimeM (RenderedDisplaySession β) := do
   let { control, session } ← view
   return {
     control
@@ -73,10 +72,12 @@ private def mapDisplay (render : α → β) (view : DisplayView α) : Lean.Vir.R
     dispatch := fun value => do return renderOutput render (← session.dispatch value)
     advance := do return renderOutput render (← session.advance) }
 
-def renderDisplay : DisplayView Lean.Html → RenderedDisplayView String :=
+def renderDisplay : Lean.Vir.RuntimeM (DisplayView Lean.Html) →
+    Lean.Vir.RuntimeM (RenderedDisplaySession String) :=
   mapDisplay fun html => document html.render
 
-def renderCanvasDisplay : DisplayView CanvasView → RenderedDisplayView CanvasView :=
+def renderCanvasDisplay : Lean.Vir.RuntimeM (DisplayView CanvasView) →
+    Lean.Vir.RuntimeM (RenderedDisplaySession CanvasView) :=
   mapDisplay id
 
 end VersoLeanRun.Preview

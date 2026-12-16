@@ -12,8 +12,8 @@ A {lit}`CanvasView` renders a 2D bitmap,
 vector drawing commands, or both directly onto an HTML5 {lit}`<canvas>` element.
 The browser uses the transferred pixel buffer directly in {lit}`ImageData`
 and draws vector commands on top using the 2D canvas context. A
-[live display](VersoLeanRun/DisplaySession/) transfers a snapshot so that
-the model can use the same pixels again.
+[live display](VersoLeanRun/DisplaySession/) sends a complete frame on
+every update. The Lean model can reuse its bitmap across updates.
 -/
 public section
 
