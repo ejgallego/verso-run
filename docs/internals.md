@@ -177,12 +177,13 @@ there is no embedded-interface parser or reopening of producer files here.
 VIR's `analyzeExportInterface` independently classifies the callable. Plain-text
 calls use pure, homogeneous String/Nat/Bool/UInt64 signatures. Any of these
 inputs may instead return `Html`, `Sequence α`, `Automaton α`, or their rendered
-views or a `DisplayView`. Model functions are pure. Live sessions use the runtime
-effect. `Experiment.form : FormKind`
+views or a `RuntimeM (DisplayView α)`. Model functions are pure. Live sessions
+use the runtime effect. `Experiment.form : FormKind`
 contains an `InputKind` and `PresentationKind`; multiline mode exists only inside
 `InputKind.string`. Wire metadata uses the uniform structured shape
 `{"input": ..., "presentation": ...}` (`{"kind": "string", "multiline": bool}` or
-`{"kind": "nat"|"bool"|"uint64"}` paired with `{"kind": "text"|"html"|"sequence"|"automaton"|"display"|"canvas"|"scene3d"}`
+`{"kind": "nat"|"bool"|"uint64"}` paired with `{"kind": "text"|"html"|"sequence"|"automaton"|"canvas"|"scene3d"}`,
+`{"kind": "display", "frame": "html"|"canvas"}`
 or `{"kind": "custom", "resultType": "<Type>"}`). Legacy flat string tags, missing
 fields, and unknown keys fail both native metadata decoding and the shared browser codec.
 
@@ -201,8 +202,8 @@ document-owned adapter. Adapter names are checked for collisions, and repeated
 placements reuse the same export. VIR transfers structured values through its
 compiler-derived codec. Sequences cross the worker message boundary as recorded
 frame data; automata send one frame at a time while their live callbacks remain
-in the worker; `CanvasView` and `Scene3DView` transfer packed `ByteArray` buffers
-zero-copy (`Uint8Array`).
+in the worker. VIR copies packed `ByteArray` values from Wasm into JavaScript
+`Uint8Array` values. The worker transfers the owned buffers to the host.
 Publication derives the independent expected contract from those actual types.
 The JavaScript bridge validates result shapes and bounds the transferred value's
 string content, node count, and depth without interpreting HTML. Rendering,
@@ -322,8 +323,8 @@ the presentation and independently classifies its actual export signature.
 Document-owned adapters wrap `Lean.Html`, `SequenceView`, and `AutomatonView`
 entries with `VersoLeanRun.Preview.renderHtml`, `renderSequence`, and
 `renderAutomaton`. Lean owns HTML escaping (`Lean.Html.render`) and the sandbox
-CSP shell (`VersoLeanRun.Preview.document`) inside the dedicated worker; `CanvasView`
-and `Scene3DView` transfer packed `ByteArray` buffers zero-copy (`Uint8Array`).
+CSP shell (`VersoLeanRun.Preview.document`) inside the dedicated worker. Canvas
+and 3D presenters draw from the transferred buffers.
 
 On the browser side, `web/ui.js` defines a single declarative React component
 tree (`createRunUi(React)`) shared between published sites (mounted via
@@ -397,13 +398,29 @@ states; an ordinary live model keeps only its current state.
 
 ### Live displays
 
-A `DisplayView` starts a model with one integer slider. The document adapter
-`Preview.renderDisplay` returns a `RuntimeM Preview.RenderedDisplaySession`.
-The worker retains its `dispatch` and `advance` callbacks. The browser receives
-the slider bounds, a sandboxed frame and the model's next action. Dispatch
+A `RuntimeM (DisplayView α)` action starts a model with one integer slider.
+`Display.slider` applies the clamped initial event once before observing the
+model. The first observation can already be terminal. The document adapter
+selects `Preview.renderDisplay` for HTML and `Preview.renderCanvasDisplay` for
+a canvas. The resulting `Preview.RenderedDisplaySession` carries a frame of
+type `String` or `CanvasView` respectively. The worker retains its `dispatch`
+and `advance` callbacks. The browser receives the slider bounds, a rendered
+frame and the model's next action. Dispatch
 changes the target. Advance applies one proposed event. An idle model waits
 for input, a step uses the playback clock, and a refinement runs automatically
 after presentation. Completion and frame errors freeze the model.
+
+The frame type participates in both the compiled contract and the worker's
+experiment identity. HTML uses the sandboxed preview. A live canvas uses the
+same dimension and command limits as a static canvas. Each observation sends
+a complete frame. In the pinned VIR runtime, `readWasmBytes` copies the pixels
+out of Wasm for each observation, even if Lean reuses its bitmap. The site and
+Cast workers set `ownsCanvasPixels` so they can transfer that array directly.
+The worker copies borrowed arrays and subviews before transfer.
+
+The host draws into the inactive canvas and swaps only after checking the
+stage token and any pending target. Both canvases stay allocated across frame
+changes. Removing the board releases both drawing buffers.
 
 The host keeps only the newest waiting target. A superseded frame can update
 the worker's cache while the previous image stays visible. Stop terminates

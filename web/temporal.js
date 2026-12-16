@@ -1,7 +1,7 @@
 import { MAX_FRAMES, frameErrorText } from "./contract.js";
 import { Playback } from "./playback.js";
-import { Scope, formatError } from "./lifetime.js";
-import { PREVIEW_TIMEOUT_MS, waitForPreview } from "./presenter.js";
+import { Scope, formatError, waitForSignal } from "./lifetime.js";
+import { PREVIEW_TIMEOUT_MS, releaseCanvas, waitForPreview } from "./presenter.js";
 
 let nextPanelId = 0;
 
@@ -28,7 +28,7 @@ function validateSequenceData(data) {
   }
 }
 
-export function createTemporalViews(React, useInert) {
+export function createTemporalViews(React, useInert, loadCanvas) {
   const { createElement: h, useLayoutEffect, useRef, useState } = React;
 
   function PlaybackControls({
@@ -253,7 +253,7 @@ export function createTemporalViews(React, useInert) {
   }
 
   function AutomatonView({
-    hasBoard, stage, title, retained, ready, playing, playLeads, player,
+    hasBoard, stage, content = "html", title, retained, ready, playing, playLeads, player,
     playRef, stepRef, onPlayToggle, onStep, acceptStage, onCommit, onError,
   }) {
     const rootRef = useRef(null);
@@ -290,11 +290,19 @@ export function createTemporalViews(React, useInert) {
       }
     }, [visible]);
 
+    // Both buffers belong to the board. A stage can be superseded while the
+    // previous frame stays visible. Capture the nodes before React clears refs.
+    useLayoutEffect(() => {
+      if (!visible || content !== "canvas") return;
+      const canvases = frameRefs.current.slice();
+      return () => canvases.forEach(releaseCanvas);
+    }, [visible, content]);
+
     useLayoutEffect(() => {
       if (!stage) return;
       let frameError = "";
       try {
-        frameError = frameErrorText(stage.data);
+        frameError = frameErrorText(stage.data, content);
       } catch (error) {
         onError(stage.token, error);
         return;
@@ -306,15 +314,25 @@ export function createTemporalViews(React, useInert) {
         return;
       }
       const scope = previewScope(stage.isInitial);
-      nextFrame.setAttribute("srcdoc", stage.data.content);
-      waitForPreview(nextFrame, scope.signal).then(
+      const paint = async () => {
+        if (content === "canvas") {
+          const { drawCanvas } = await waitForSignal(loadCanvas(), scope.signal);
+          if (!scope.signal.aborted) drawCanvas(nextFrame, stage.data.content);
+        } else {
+          nextFrame.setAttribute("srcdoc", stage.data.content);
+          await waitForPreview(nextFrame, scope.signal);
+        }
+      };
+      paint().then(
         () => {
           if (scope.signal.aborted) return;
+          scope.close();
           if (acceptStage && !acceptStage(stage)) return;
           activeSlotRef.current = nextSlot;
           setActiveSlot(nextSlot);
           setShownFrame(previous => ({
             label: stage.data.label, errorText: frameError,
+            caption: content === "canvas" ? stage.data.content.caption : "",
             demand: stage.demand, control: stage.control,
             run: stage.isInitial ? stage.token : previous?.run,
           }));
@@ -322,8 +340,8 @@ export function createTemporalViews(React, useInert) {
         },
         error => {
           if (scope.signal.aborted && scope.signal.reason?.name !== "TimeoutError") return;
-          const failure = scope.signal.aborted ? scope.signal.reason : error;
-          onError(stage.token, new Error(formatError(failure)));
+          scope.close();
+          onError(stage.token, new Error(formatError(error)));
         },
       );
       return () => scope.close();
@@ -331,15 +349,17 @@ export function createTemporalViews(React, useInert) {
 
     const slotProps = slot => {
       const current = slot === activeSlot;
-      return {
+      const props = {
         ref: el => { frameRefs.current[slot] = el; },
-        className: "lean-run-automaton-frame",
-        title: current ? "Current state" : "Next state",
-        sandbox: "",
-        referrerPolicy: "no-referrer",
         "data-preview": current ? "current" : "next",
         "aria-hidden": current ? "false" : "true",
       };
+      if (content === "canvas") {
+        return { ...props, className: "lean-run-canvas-surface", role: "img", hidden: !current,
+          "aria-label": shownFrame?.caption || shownFrame?.label || "Canvas result" };
+      }
+      return { ...props, className: "lean-run-automaton-frame",
+        title: current ? "Current state" : "Next state", sandbox: "", referrerPolicy: "no-referrer" };
     };
 
     return h("div", {
@@ -371,7 +391,11 @@ export function createTemporalViews(React, useInert) {
         }, "Step"),
       ),
       h("p", { className: "lean-run-sequence-error", role: "alert" }, shownFrame?.errorText ?? ""),
-      h("div", { className: "lean-run-automaton-preview" },
+      content === "canvas" ? h("figure", { className: "lean-run-canvas-figure" },
+        h("canvas", slotProps(0)),
+        h("canvas", slotProps(1)),
+        shownFrame?.caption && h("figcaption", { className: "lean-run-canvas-caption" }, shownFrame.caption),
+      ) : h("div", { className: "lean-run-automaton-preview" },
         h("iframe", slotProps(0)),
         h("iframe", slotProps(1)),
       ),

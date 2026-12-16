@@ -37,14 +37,21 @@ for (const { form, expectedExport } of forms) {
     assert.equal(formatPublishedResult(form, frame), frame);
   } else if (presentationKind(form) === "display") {
     assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.Preview.RenderedDisplaySession");
+    const pixels = form.presentation.frame === "canvas";
     const control = { label: "Row", min: 0, value: 5, max: 10 };
-    const frame = { label: "Row 5", content: "<p>10</p>", error: { kind: "none" } };
+    const canvas = { width: 128, height: 128, pixels: { kind: "some", value: new Uint8Array(65536) },
+      commands: [], caption: "Sample" };
+    const frame = { label: "Row 5", content: pixels ? canvas : "<p>10</p>", error: { kind: "none" } };
     const result = { control, frame, demand: "idle" };
-    assert.equal(formatPublishedResult(form, result), result);
-    assert.throws(() => formatPublishedResult(form, { ...result, demand: "error" }), /demand/);
-    assert.throws(() => formatPublishedResult(form, { ...result, demand: "invalid" }), /demand/);
+    const format = value => formatPublishedResult(form, value, validateCanvasView);
+    assert.equal(format(result), result);
+    assert.equal(sameForm(form, { ...form, presentation: { kind: "display", frame: pixels ? "html" : "canvas" } }), false);
+    if (pixels) assert.throws(() => formatPublishedResult(form, result), /view module/);
+    assert.throws(() => format({ ...result, frame: { ...frame, content: pixels ? "" : canvas } }));
+    assert.throws(() => format({ ...result, demand: "error" }), /demand/);
+    assert.throws(() => format({ ...result, demand: "invalid" }), /demand/);
     for (const bad of [{ min: 10 }, { max: 4 }, { value: -1 }, { label: "" }, { value: 1.1 }]) {
-      assert.throws(() => formatPublishedResult(form, { ...result, control: { ...control, ...bad } }), /range/);
+      assert.throws(() => format({ ...result, control: { ...control, ...bad } }), /range/);
     }
   } else if (presentationKind(form) === "sequence") {
     assert.equal(expectedExport.result.value.tag, "record");
@@ -89,6 +96,8 @@ for (const { form, expectedExport } of forms) {
 }
 assert.deepEqual(covered, new Set(Object.keys(scalars)));
 for (const unsupported of [
+  { input: { kind: "nat" }, presentation: { kind: "display" } },
+  { input: { kind: "nat" }, presentation: { kind: "display", frame: "scene3d" } },
   undefined, null, {}, "string", "natHtml", "multilineString", "natSvg", "multilineBool", "String",
   { input: "nat", presenter: "Fixture.Packet" },
   { input: { kind: "nat", multiline: true }, presentation: { kind: "text" } },

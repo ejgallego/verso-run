@@ -15,4 +15,4 @@ onmessage = workerHandler(async (request, description, signal) => {
     expectedExports: { [description.callable]: request.expectedExport },
     signal,
   });
-});
+}, { ownsCanvasPixels: true });

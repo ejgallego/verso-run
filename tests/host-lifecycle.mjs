@@ -332,7 +332,7 @@ await test("Custom result registration supplies renderer and optional worker mod
     hostBad.dispose();
   }
 });
-const displayForm = { input: { kind: "nat" }, presentation: { kind: "display" } };
+const displayForm = { input: { kind: "nat" }, presentation: { kind: "display", frame: "html" } };
 const displayFixture = options => fixture({ ...options, experiment: { ...description, form: displayForm } });
 const lastRequest = worker => worker.messages.at(-1).requestId;
 const operations = worker => worker.messages.map(m => m.operation);

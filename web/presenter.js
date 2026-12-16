@@ -1,3 +1,10 @@
+// Release the drawing buffer even when a detached element is still reachable.
+export function releaseCanvas(canvas) {
+  if (!canvas) return;
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
 // Sandboxed iframe load and double-RAF paint backpressure shared by the
 // declarative HTML and automaton preview components.
 export const PREVIEW_TIMEOUT_MS = 15000;

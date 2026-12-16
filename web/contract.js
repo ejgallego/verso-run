@@ -32,9 +32,13 @@ export function parseForm(form) {
   }
   const presentationKeys = Object.keys(presentation);
   let parsedPresentation;
-  if (["text", "html", "sequence", "automaton", "display", "canvas", "scene3d"].includes(presentation.kind)) {
+  if (["text", "html", "sequence", "automaton", "canvas", "scene3d"].includes(presentation.kind)) {
     if (presentationKeys.length !== 1) throw new Error("Unsupported Lean Run form");
     parsedPresentation = { kind: presentation.kind, resultType: null };
+  } else if (presentation.kind === "display") {
+    if (presentationKeys.length !== 2 || !Object.hasOwn(presentation, "frame") ||
+        !["html", "canvas"].includes(presentation.frame)) throw new Error("Unsupported Lean Run form");
+    parsedPresentation = { kind: "display", frame: presentation.frame, resultType: null };
   } else if (presentation.kind === "custom") {
     if (presentationKeys.length !== 2 || !Object.hasOwn(presentation, "resultType") ||
         typeof presentation.resultType !== "string" || !presentation.resultType.length) {
@@ -58,6 +62,7 @@ export function sameForm(a, b) {
   return left.input.kind === right.input.kind &&
     left.input.multiline === right.input.multiline &&
     left.presentation.kind === right.presentation.kind &&
+    left.presentation.frame === right.presentation.frame &&
     left.presentation.resultType === right.presentation.resultType;
 }
 // Concrete scalar form policy, shared by the host and its worker.
@@ -74,9 +79,9 @@ export const PREVIEW_SHELL_BUDGET = 287;
 // structured value it transfers; it does not decode or render HTML itself.
 export const MAX_VALUE_NODES = 16384;
 export const MAX_VALUE_DEPTH = 128;
-export function frameErrorText(frame) {
+export function frameErrorText(frame, content = "html") {
   if (!frame || typeof frame !== "object" || typeof frame.label !== "string" ||
-      typeof frame.content !== "string" || !frame.error || typeof frame.error !== "object") {
+      (content === "html" && typeof frame.content !== "string") || !frame.error || typeof frame.error !== "object") {
     throw new Error("Lean returned an invalid rendered frame");
   }
   if (frame.error.kind === "none") return "";
@@ -102,7 +107,7 @@ export function validateValueBudget(value, maxChars = MAX_OUTPUT) {
     if (size > maxChars) throw new Error(`Result exceeds ${maxChars} UTF-16 code units`);
   }
 }
-export function formatPublishedResult(form, result) {
+export function formatPublishedResult(form, result, validateCanvas) {
   const { input, presentation } = parseForm(form);
   if (presentation.kind === "text") return formatResult(input.kind, result);
   if (presentation.kind === "custom") throw new Error("Custom results must be normalized by their presenter");
@@ -120,14 +125,21 @@ export function formatPublishedResult(form, result) {
     for (const step of result.steps) frameErrorText(step);
     return result;
   }
-  validateValueBudget(result, MAX_OUTPUT + PREVIEW_SHELL_BUDGET);
+  if (presentation.frame === "canvas") {
+    if (!validateCanvas) throw new Error("Canvas frames must be validated by their view module");
+    validateCanvas(result.frame?.content);
+    // The canvas contract bounds pixels and drawing commands independently.
+    validateValueBudget({ ...result, frame: { ...result.frame, content: null } });
+  } else {
+    validateValueBudget(result, MAX_OUTPUT + PREVIEW_SHELL_BUDGET);
+  }
   if (presentation.kind === "html") {
     if (typeof result.srcdoc !== "string") throw new Error("Lean returned an invalid HTML preview");
   } else if (presentation.kind === "automaton") {
     frameErrorText(result);
   } else if (presentation.kind === "display") {
     const { frame, demand, control } = result;
-    frameErrorText(frame);
+    frameErrorText(frame, presentation.frame);
     if (!["idle", "step", "refine", "done", "error"].includes(demand) ||
         (frame.error.kind === "some") !== (demand === "error")) {
       throw new Error("Lean returned an invalid display demand");

@@ -25,7 +25,7 @@
   "InvalidOutput": "Unexpected argument (output :=",
   "BoolPreset": "Boolean preset must be 'true' or 'false'",
   "MultilineNat": "multiline input requires a String argument",
-  "HeightText": "height applies only to HTML, sequence, automaton and display results",
+  "HeightText": "height applies only to HTML previews, sequences, automata and HTML displays",
   "HeightRange": "height must be between 80 and 1200 pixels",
   "PrivateHtml": "private",
   "ImportedCollision": "already in use",

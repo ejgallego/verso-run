@@ -3,7 +3,7 @@ import { ExperimentHost } from "./host.js";
 import { Playback, DisplayPlayback } from "./playback.js";
 import { validateInput, scalarKind, presentationKind } from "./contract.js";
 import { Scope, formatError } from "./lifetime.js";
-import { PREVIEW_TIMEOUT_MS, waitForPreview } from "./presenter.js";
+import { PREVIEW_TIMEOUT_MS, releaseCanvas, waitForPreview } from "./presenter.js";
 
 // States in which a placement is working and Run must not start another call.
 export const busyStates = new Set(["loading", "running", "loading view", "advancing"]);
@@ -142,7 +142,7 @@ export function createRunUi(React) {
     }, [inert]);
   }
 
-  const { SequenceView, AutomatonView } = createTemporalViews(React, useInert);
+  const { SequenceView, AutomatonView } = createTemporalViews(React, useInert, loadCanvas);
 
   function HtmlPreview({ payload, title, retained, onReady, onError }) {
     const frameRef = useRef(null);
@@ -198,7 +198,7 @@ export function createRunUi(React) {
     useLayoutEffect(() => {
       const canvas = canvasRef.current;
       if (!payload) {
-        if (canvas) { canvas.width = 0; canvas.height = 0; }
+        releaseCanvas(canvas);
         return;
       }
       let cancelled = false;
@@ -218,7 +218,7 @@ export function createRunUi(React) {
       );
       return () => {
         cancelled = true;
-        if (canvas) { canvas.width = 0; canvas.height = 0; }
+        releaseCanvas(canvas);
       };
     }, [payload?.token]);
 
@@ -1030,6 +1030,7 @@ export function createRunUi(React) {
     } else if (isLive) {
       viewNode = h(AutomatonView, {
         hasBoard: Boolean(viewPayload?.hasBoard),
+        content: description.form.presentation.frame,
         stage: viewPayload?.stage ?? null,
         title: resultName,
         retained,

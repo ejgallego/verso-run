@@ -67,6 +67,22 @@ private def echo : Display Nat Nat Lean.Html where
   observe n := { label := toString n, content := .text (toString n) }
   next _ := .idle
 
+-- Both author-facing types must support do notation, including bind and return.
+private def htmlSlider : Lean.Vir.RuntimeM (DisplayView Lean.Html) := do
+  let view ← echo.slider { label := "N", min := 2, max := 5, value := 9 } id
+  return view
+
+-- The raw state is terminal. Applying the initial event twice would also
+-- change the observed sum, so this checks both order and multiplicity.
+private def canvasSlider : Lean.Vir.RuntimeM (DisplayView CanvasView) := do
+  let model : Display Nat Nat CanvasView := {
+    initial := 0
+    update := Nat.add
+    observe := fun n => { label := toString n, content := CanvasView.ofCommands 1 1 #[] }
+    next := fun n => if n == 0 then .done else .idle }
+  let view ← model.slider { label := "N", max := 5, value := 9 } id
+  return view
+
 -- A proposed step waits for an explicit advance; an input replaces it.
 private def stepper : Display Int Int Int where
   initial := 0
@@ -75,7 +91,10 @@ private def stepper : Display Int Int Int where
   next n := if n < 2 then .step 1 else .done
 
 #eval show IO Unit from do
-  let high ← Lean.Vir.RuntimeM.run (echo.slider { label := "N", min := 2, max := 5, value := 9 } id)
+  let canvas ← Lean.Vir.RuntimeM.run canvasSlider
+  unless canvas.session.initial.frame.label == "5" && canvas.session.initial.demand == .idle do
+    throw <| IO.userError "the initial event must apply once before terminal detection"
+  let high ← Lean.Vir.RuntimeM.run htmlSlider
   unless high.control.value == 5 && high.session.initial.frame.label == "5" do
     throw <| IO.userError "starting value above the range was not clamped"
   let low ← Lean.Vir.RuntimeM.run (echo.slider { label := "N", min := 2, max := 5, value := 0 } id)

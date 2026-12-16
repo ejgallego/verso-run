@@ -13,7 +13,9 @@ function diagnostic(error, declaration, cleanupError) {
   return `Could not run ${declaration}. ${help}\nDetails: ${reason}`;
 }
 
-export function workerHandler(openProgram) {
+// Opt in only when each result gives the worker exclusive ownership of its
+// pixels. VIR's readWasmBytes copies out of Wasm on each lift, even on reuse.
+export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
   let program = null;
   let description = null;
   let creating = false;
@@ -59,7 +61,8 @@ export function workerHandler(openProgram) {
         throw new Error("Worker experiment identity changed");
       }
       postMessage({ requestId, state: "running" });
-      const display = presentationKind(description.form) === "display";
+      const kind = presentationKind(description.form);
+      const display = kind === "display";
       let result;
       if (data.operation === "dispatch") {
         if (!display || !session) throw new Error("No display session for this event");
@@ -87,30 +90,37 @@ export function workerHandler(openProgram) {
       }
       // Only observations and control data leave the worker. Never clone the callbacks.
       if (display) result = { frame: result.frame, demand: result.demand, control };
-      if (presentationKind(description.form) === "custom") {
+      if (kind === "custom") {
         normalizing = true;
         const packet = resultModule
           ? await normalizeResult(resultModule, result, description)
           : defaultNormalizeResult(result);
         normalizing = false;
         postMessage({ requestId, state: "success", result: packet.result }, packet.transfer);
-      } else if (presentationKind(description.form) === "canvas") {
+      } else if (kind === "canvas" || (display && description.form.presentation.frame === "canvas")) {
         normalizing = true;
         const { validateCanvasView } = await import("./canvas-contract.js");
-        const formatted = validateCanvasView(result);
+        let formatted = display
+          ? formatPublishedResult(description.form, result, validateCanvasView)
+          : validateCanvasView(result);
+        const canvas = display ? formatted.frame.content : formatted;
         normalizing = false;
         const transfer = [];
-        if (formatted.pixels.kind === "some") {
-          let bytes = formatted.pixels.value;
-          // Transfer only an owned standalone backing store; slice if it is a subview.
-          if (bytes.byteOffset !== 0 || bytes.byteLength !== bytes.buffer.byteLength) {
-            bytes = bytes.slice();
-            formatted.pixels = { kind: "some", value: bytes };
+        if (canvas.pixels.kind === "some") {
+          let bytes = canvas.pixels.value;
+          // A borrowed view can be reused by its provider. Never transfer its
+          // backing store or unrelated bytes outside a subview.
+          if (!ownsCanvasPixels || bytes.byteOffset !== 0 || bytes.byteLength !== bytes.buffer.byteLength) {
+            bytes = new Uint8Array(bytes);
+            const snapshot = { ...canvas, pixels: { kind: "some", value: bytes } };
+            formatted = display
+              ? { ...formatted, frame: { ...formatted.frame, content: snapshot } }
+              : snapshot;
           }
           transfer.push(bytes.buffer);
         }
         postMessage({ requestId, state: "success", result: formatted }, transfer);
-      } else if (presentationKind(description.form) === "scene3d") {
+      } else if (kind === "scene3d") {
         normalizing = true;
         const { validateScene3DView } = await import("./scene3d-contract.js");
         const formatted = validateScene3DView(result);

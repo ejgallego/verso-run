@@ -26,10 +26,15 @@ inductive InputKind where
   | nat | bool | uint64
   deriving BEq, Repr
 
+inductive DisplayContent where
+  | html | canvas
+  deriving BEq, Repr
+
 /-- Presentation is independent of the concrete input control. Plain text retains
 the input's scalar type; rendered results use their own transport contract. -/
 inductive PresentationKind where
-  | text | html | sequence | automaton | display | canvas | scene3d
+  | text | html | sequence | automaton | canvas | scene3d
+  | display (frame : DisplayContent)
   | custom (resultType : String)
   deriving BEq, Repr
 
@@ -81,7 +86,8 @@ instance : ToJson PresentationKind where
     | .html => .mkObj [("kind", .str "html")]
     | .sequence => .mkObj [("kind", .str "sequence")]
     | .automaton => .mkObj [("kind", .str "automaton")]
-    | .display => .mkObj [("kind", .str "display")]
+    | .display frame => .mkObj [("kind", .str "display"),
+      ("frame", .str (match frame with | .html => "html" | .canvas => "canvas"))]
     | .canvas => .mkObj [("kind", .str "canvas")]
     | .scene3d => .mkObj [("kind", .str "scene3d")]
     | .custom resultType => .mkObj [("kind", .str "custom"), ("resultType", .str resultType)]
@@ -103,8 +109,11 @@ instance : FromJson PresentationKind where
       unless fields.size == 1 do throw "Invalid Lean Run automaton presentation kind"
       return .automaton
     | "display" =>
-      unless fields.size == 1 do throw "Invalid Lean Run display presentation kind"
-      return .display
+      unless fields.size == 2 do throw "Invalid Lean Run display presentation kind"
+      match ← json.getObjValAs? String "frame" with
+      | "html" => return .display .html
+      | "canvas" => return .display .canvas
+      | _ => throw "Invalid Lean Run display frame"
     | "canvas" =>
       unless fields.size == 1 do throw "Invalid Lean Run canvas presentation kind"
       return .canvas
@@ -148,8 +157,11 @@ def FormKind.isHtml (form : FormKind) : Bool := form.presentation == .html
 
 def FormKind.isSequence (form : FormKind) : Bool := form.presentation == .sequence
 
-def FormKind.isLive (form : FormKind) : Bool :=
-  form.presentation == .automaton || form.presentation == .display
+def PresentationKind.isLive : PresentationKind → Bool
+  | .automaton | .display _ => true
+  | _ => false
+
+def FormKind.isLive (form : FormKind) : Bool := form.presentation.isLive
 
 def FormKind.isCanvas (form : FormKind) : Bool := form.presentation == .canvas
 
@@ -178,7 +190,7 @@ structure Experiment where
   label : Option String := none
   /-- The entry's parameter name, when its source gives one. -/
   parameter : Option String := none
-  /-- The initial height of an HTML, sequence, automaton or display frame, in CSS pixels. -/
+  /-- The initial height of an HTML preview or HTML frame, in CSS pixels. -/
   height : Option Nat := none
   deriving ToJson, FromJson
 

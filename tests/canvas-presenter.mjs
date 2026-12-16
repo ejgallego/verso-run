@@ -164,7 +164,7 @@ try {
       };
     },
     dispose() {},
-  }));
+  }), { ownsCanvasPixels: true });
   const description = {
     declaration: "Test.canvas",
     callable: "Test.canvas",
@@ -172,13 +172,58 @@ try {
   };
   await handler({ data: { requestId: 1, operation: "invoke", input: "1", description, programRequest: {} } });
   const success1 = posted.find(p => p.message.requestId === 1 && p.message.state === "success");
-  assert.deepEqual(success1.transfer, [fullBytes.buffer], "standalone Uint8Array transferred zero-copy");
+  assert.equal(success1.transfer[0], fullBytes.buffer, "standalone Uint8Array transferred directly");
 
   await handler({ data: { requestId: 2, operation: "invoke", input: "2", description, programRequest: {} } });
   const success2 = posted.find(p => p.message.requestId === 2 && p.message.state === "success");
   assert.equal(success2.transfer.length, 1);
   assert.notEqual(success2.transfer[0], subParent, "subview sliced so parent buffer is never detached");
   assert.equal(success2.transfer[0], success2.message.result.pixels.value.buffer);
+
+  // Reuse the identical backing store for every observation. An actual
+  // transfer detaches the sender's buffer, unlike the stub above.
+  const source = new Uint8Array(16).fill(200);
+  const cached = Object.freeze({ width: 2, height: 2, pixels: { kind: "some", value: source },
+    commands: [], caption: "Retained" });
+  const frame = { content: cached, label: "Frame", error: { kind: "none" } };
+  const display = workerHandler(async () => ({
+    call: () => ({ control: { label: "Target", min: 0, value: 0, max: 9 },
+      initial: { frame, demand: "idle" },
+      dispatch: () => ({ frame, demand: "refine" }),
+      advance: () => ({ frame, demand: "idle" }) }),
+    dispose() {},
+  }));
+  const live = { ...description, form: { ...description.form, presentation: { kind: "display", frame: "canvas" } } };
+  const replies = [];
+  globalThis.postMessage = (message, transfer) => {
+    if (message.state === "success") assert.equal(transfer[0], message.result.frame.content.pixels.value.buffer);
+    replies.push(structuredClone(message, { transfer }));
+  };
+  for (const operation of ["invoke", "dispatch", "advance"]) {
+    await display({ data: { requestId: replies.length, operation, input: "4", description: live, programRequest: {} } });
+    assert.equal(replies.at(-1).state, "success");
+    assert.equal(source.byteLength, 16);
+    assert.deepEqual(replies.at(-1).result.frame.content.pixels.value, source);
+  }
+
+  // VIR lifts a fresh array on each call, even for the same Lean ByteArray.
+  let lifted;
+  const observe = () => {
+    lifted = source.slice();
+    const content = { ...cached, pixels: { kind: "some", value: lifted } };
+    return { frame: { ...frame, content }, demand: "idle" };
+  };
+  const owned = workerHandler(async () => ({
+    call: () => ({ control: { label: "Target", min: 0, value: 0, max: 9 },
+      initial: observe(), dispatch: observe, advance: observe }),
+    dispose() {},
+  }), { ownsCanvasPixels: true });
+  for (const operation of ["invoke", "dispatch", "advance"]) {
+    await owned({ data: { requestId: replies.length, operation, input: "4", description: live, programRequest: {} } });
+    assert.equal(replies.at(-1).state, "success");
+    assert.equal(lifted.byteLength, 0, "transfer the lifted bytes without another copy");
+    assert.deepEqual(replies.at(-1).result.frame.content.pixels.value, source);
+  }
 } finally {
   globalThis.postMessage = origPostMessage;
 }

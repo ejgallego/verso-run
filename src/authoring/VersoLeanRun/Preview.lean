@@ -44,33 +44,40 @@ def renderAutomaton (view : AutomatonView) : RenderedAutomatonView := do
   return (← view).map fun html => document html.render
 
 /-- The worker transmits only a rendered observation and its scheduling tag. -/
-structure DisplayFrame where
-  frame : Frame String
+structure DisplayFrame (α : Type) where
+  frame : Frame α
   demand : String
 
-structure RenderedDisplaySession where
+structure RenderedDisplaySession (α : Type) where
   control : Display.Slider
-  initial : DisplayFrame
-  dispatch : Nat → Lean.Vir.RuntimeM DisplayFrame
-  advance : Lean.Vir.RuntimeM DisplayFrame
+  initial : DisplayFrame α
+  dispatch : Nat → Lean.Vir.RuntimeM (DisplayFrame α)
+  advance : Lean.Vir.RuntimeM (DisplayFrame α)
 
-abbrev RenderedDisplayView := Lean.Vir.RuntimeM RenderedDisplaySession
-
-private def renderOutput (output : Display.Output Lean.Html) : DisplayFrame :=
+private def renderOutput (render : α → β) (output : Display.Output α) : DisplayFrame β :=
   let demand := match output.demand with
     | .idle => "idle"
     | .step => "step"
     | .refine => "refine"
     | .done => "done"
     | .error => "error"
-  { frame := output.frame.map fun html => document html.render, demand }
+  { frame := output.frame.map render, demand }
 
-def renderDisplay (view : DisplayView) : RenderedDisplayView := do
+private def mapDisplay (render : α → β) (view : Lean.Vir.RuntimeM (DisplayView α)) :
+    Lean.Vir.RuntimeM (RenderedDisplaySession β) := do
   let { control, session } ← view
   return {
     control
-    initial := renderOutput session.initial
-    dispatch := fun value => do return renderOutput (← session.dispatch value)
-    advance := do return renderOutput (← session.advance) }
+    initial := renderOutput render session.initial
+    dispatch := fun value => do return renderOutput render (← session.dispatch value)
+    advance := do return renderOutput render (← session.advance) }
+
+def renderDisplay : Lean.Vir.RuntimeM (DisplayView Lean.Html) →
+    Lean.Vir.RuntimeM (RenderedDisplaySession String) :=
+  mapDisplay fun html => document html.render
+
+def renderCanvasDisplay : Lean.Vir.RuntimeM (DisplayView CanvasView) →
+    Lean.Vir.RuntimeM (RenderedDisplaySession CanvasView) :=
+  mapDisplay id
 
 end VersoLeanRun.Preview
