@@ -3,6 +3,7 @@ public import VersoLeanRun
 import LeanRunGate.Helper
 import LeanRunTyped.Examples
 import LeanRunGate.Stack
+import LeanRunGate.Mandelbrot
 import LeanRunSequence.Examples
 import LeanRunRendered.Examples
 import LeanRunSequence.Life
@@ -518,4 +519,24 @@ public def LeanRunGate.sampleColor (seed : Nat) : Lean.Vir.RuntimeM (DisplayView
           commands
           caption := s!"Blue to red gradient with column {column} selected" } } }
   model.slider { label := "Column", max := 255, value := (min seed 255).toUInt32 } id
+```
+
+# Mandelbrot explorer
+
+Move the slider from 16 to 64 iterations, back to 32, then up to 128.
+Watch the fine detail along the boundary of the dark region.
+
+Each pixel represents an orbit. Lean skips two regions known to lie inside
+the set. Elsewhere, it records the iteration when an orbit escapes or saves
+its last position if it stays inside the escape radius.
+
+Lower the limit to recolor the image from the cache. The orbit update count
+stays the same. Raise the limit above the cached depth to continue unfinished
+orbits in batches of up to 16 iterations.
+
+```leanRun (entry := LeanRunGate.explore) (input := "16") (label := "Starting limit") +collapsed
+public def LeanRunGate.explore (seed : Nat) : Lean.Vir.RuntimeM (DisplayView CanvasView) :=
+  LeanRunGate.Mandelbrot.model.slider
+    { label := "Iterations", min := 8, max := 128, value := (min seed 128).toUInt32 }
+    .choose
 ```

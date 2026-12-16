@@ -2,6 +2,7 @@
 from harness import chromium_executable, run_command, inventory, serve_directory
 from signatures import type_name
 from display_session import check_display, check_canvas_display
+from mandelbrot import check_mandelbrot
 import argparse, copy, functools, json, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -145,6 +146,8 @@ with serve_directory(server_root) as base:
         record('retained display reuses rows, coalesces targets, suppresses stale frames and restarts cleanly')
         check_canvas_display(browser, base + "root/Color-sampler/", OUTPUT)
         record("live canvas reuses pixels, draws overlays and releases the worker on Stop")
+        check_mandelbrot(browser, base + "root/Mandelbrot-explorer/", OUTPUT)
+        record("Mandelbrot pixels match fresh orbits and retargeting reuses all completed work")
         page = browser.new_page(viewport={'width':1280,'height':1100})
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
