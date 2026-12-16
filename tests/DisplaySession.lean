@@ -133,6 +133,10 @@ private structure Mixed (α : Type) where
 private structure Nested (α : Type) where
   inner : Pair α
 
+/-- error: expected a control record parameterized by the field type -/
+#guard_msgs in
+example : Display.Layout Option := by derive_display_layout
+
 private structure EmptyControls (α : Type) where
 
 /-- error: control field 'other' must have the record's type parameter as its type -/
@@ -158,3 +162,19 @@ example : Display.Slider.hasLabel " \t\n\u00a0\u3000" = false := by decide
     unless e.toString.contains "Slider 2" do throw e
 
 end VersoLeanRun.Test.DisplaySession
+
+-- The constructor must still resolve to the original record inside another namespace.
+namespace LayoutTest
+structure Axes (α : Type) where x : α
+abbrev Alias := Axes
+example : Display.Layout Alias := by derive_display_layout
+example : Display.Layout (fun α => Axes α) := by derive_display_layout
+
+namespace Inner
+structure LayoutTest.Axes (α : Type) where y : α
+example : Display.Layout _root_.LayoutTest.Axes := by derive_display_layout
+end Inner
+end LayoutTest
+
+example {F : Type → Type} (layout : Display.Layout F) : 0 < layout.size :=
+  layout.nonempty

@@ -229,8 +229,17 @@ def check_curve(browser, url, output):
     # These Steps must not disappear behind the first outstanding request.
     step.evaluate('e => { for (let i = 0; i < 9; ++i) e.click(); }')
     check(3, 2, 9)
-    # Edit both fields during a real playback tick, before React can render.
-    page.evaluate("""() => {
+    # Supersede a real tick and let its canvas paint finish before the host
+    # promise resolves. A skipped paint must still release the next target.
+    page.evaluate("""async () => {
+      const { ExperimentHost } = await import(new URL("../lean-run/host.js", location.href));
+      const advance = ExperimentHost.prototype.advance;
+      ExperimentHost.prototype.advance = async function() {
+        ExperimentHost.prototype.advance = advance;
+        const result = await advance.call(this);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return result;
+      };
       const post = Worker.prototype.postMessage;
       window.sent = [];
       Worker.prototype.postMessage = function(data, ...args) {

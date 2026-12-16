@@ -99,6 +99,7 @@ structure DisplayView (View : Type) where
 `Display.controls` derives these together at the call site. -/
 structure Display.Layout (F : Type → Type) where
   size : Nat
+  nonempty : 0 < size
   sliders : F Display.Slider → Vector Display.Slider size
   target : (Fin size → UInt32) → F UInt32
 
@@ -106,9 +107,11 @@ open Lean Elab Tactic in
 elab "derive_display_layout" : tactic => withMainContext do
   let goal ← instantiateMVars (← getMainTarget)
   let_expr Display.Layout shape := goal | throwError "expected a Display.Layout goal"
-  let some name := shape.constName?
+  let env ← getEnv
+  let some record := (← Meta.whnfR shape).eta.constName?.bind (getStructureInfo? env)
     | throwError "expected a control record parameterized by the field type"
-  let fields := getStructureFields (← getEnv) name
+  let name := record.structName
+  let fields := record.fieldNames
   if fields.isEmpty then throwError "expected a nonempty control record"
   let info ← getConstInfoInduct name
   unless info.numParams == 1 do
@@ -120,9 +123,10 @@ elab "derive_display_layout" : tactic => withMainContext do
         throwError "control field '{field}' must have the record's type parameter as its type"
   let projections ← fields.mapM fun field => `(s.$(mkIdent field):ident)
   let args ← fields.mapIdxM fun i _ => `(read ⟨$(quote i), by decide⟩)
-  let ctor := mkIdent ctorName
+  let ctor := mkCIdent ctorName
   evalTactic (← `(tactic| exact {
     size := $(quote fields.size)
+    nonempty := by decide
     sliders := fun s => #v[$projections,*]
     target := fun read => $ctor $args* }))
 
