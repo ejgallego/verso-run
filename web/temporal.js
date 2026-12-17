@@ -62,7 +62,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
   }
 
   // A new Run mounts a new cursor. Only its selected frame goes into the DOM.
-  function SequenceInner({ frames, suspended, playLeads, playing, onPlayingChange, onError }) {
+  function SequenceInner({ frames, suspended, playLeads, playing, onPlayingChange, onReady, onError }) {
     const panelIdRef = useRef(null);
     if (!panelIdRef.current) panelIdRef.current = `lean-run-frame-${++nextPanelId}`;
     const panelId = panelIdRef.current;
@@ -98,9 +98,19 @@ export function createTemporalViews(React, useInert, loadCanvas) {
       }
     }, () => onPlayingChange?.(player.playing), 1000));
 
-    useLayoutEffect(() => () => {
-      player.reset();
-      loading.current?.close();
+    // A keyed cursor owns its first paint. Later selections never publish
+    // another result, even when the reader returns to the first frame.
+    useLayoutEffect(() => {
+      const scope = previewScope(true);
+      waitForPreview(frameRef.current, scope.signal).then(
+        () => { if (!scope.signal.aborted) onReady(); },
+        error => { if (error?.name !== "AbortError") onError(error); },
+      ).finally(() => scope.close());
+      return () => {
+        scope.close();
+        player.reset();
+        loading.current?.close();
+      };
     }, [player]);
     useLayoutEffect(() => {
       if (suspended) {
@@ -214,9 +224,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
     const validated = payload ? validateSequenceData(payload.data) : { frames: null, error: null };
 
     useLayoutEffect(() => {
-      if (!payload) return;
       if (validated.error) onError(payload.token, validated.error);
-      else onReady(payload.token);
     }, [payload?.token]);
 
     return h("div", {
@@ -229,6 +237,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
     }, payload && validated.frames ? h(SequenceInner, {
       key: payload.token,
       frames: validated.frames, suspended: paused || retained, playLeads, playing, onPlayingChange,
+      onReady: () => onReady(payload.token),
       onError: error => onError(payload.token, error),
     }) : null);
   }

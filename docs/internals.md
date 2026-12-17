@@ -349,6 +349,11 @@ Play advances immediately. The next delay starts after the current advance
 finishes, including the preview load and paint wait. Changing the delay replaces
 a pending timer. It cannot start a second advance while the first is running.
 
+A recording enables its controls and emits `lean-run-result` once the first
+preview loads and the browser has had a chance to paint. A hidden tab waits
+only for load. A single initial error frame reports `invalid input` with a
+null result. Errors in later steps stay in the trace for inspection.
+
 A recording owns its cursor and its frames. It can seek directly and replay
 without asking the worker for another result. Selecting a step cancels the
 timer and any pending paint wait. Consecutive steps with the same HTML reuse
