@@ -122,7 +122,7 @@ private meta def describePresentation (entry : Ident) (name : Name) (info : Cons
       if ← Lean.Meta.isDefEq result (displayType ``Lean.Html) then
         return (.display .html, ← wrapUnary argument (← Lean.Meta.mkAppM ``Preview.renderDisplay #[mkApp original argument]))
       if ← Lean.Meta.isDefEq result (displayType ``CanvasView) then
-        return (.display .canvas, ← wrapUnary argument (← Lean.Meta.mkAppM ``Preview.renderCanvasDisplay #[mkApp original argument]))
+        return (.display .canvas, original)
       if ← Lean.Meta.isDefEq result (mkConst ``CanvasView) then return (.canvas, original)
       if ← Lean.Meta.isDefEq result (mkConst ``Scene3DView) then return (.scene3d, original)
       let sequence := result.isAppOfArity ``Sequence 1
@@ -185,7 +185,7 @@ meta def describeEntry (config : Config) (name : Name) (source : Syntax) : DocEl
       let admitted := match mode, callSignature.result with
         | .sequence, .structure result .. => result == ``Sequence
         | .automaton, .structure result .. => result == ``AutomatonSession
-        | .display _, .structure result .. => result == ``Preview.RenderedDisplaySession
+        | .display _, .structure result .. => result == ``DisplayView
         | .canvas, .structure result .. => result == ``CanvasView
         | .scene3d, .structure result .. => result == ``Scene3DView
         | .html, .structure result .. => result == ``Preview.RenderedHtml

@@ -415,13 +415,14 @@ length, integer representation and bounds before dispatch. Lean independently
 checks length and clamps each field. `Display.slider` uses a one-field record.
 
 The model receives the complete initial target exactly once before observation.
-The first observation can already be terminal. The document adapter
-selects `Preview.renderDisplay` for HTML and `Preview.renderCanvasDisplay` for
-a canvas. The resulting `Preview.RenderedDisplaySession` carries a frame of
-type `String` or `CanvasView` respectively. The worker retains its `dispatch`
-and `advance` callbacks. The browser receives the slider bounds, a rendered
-frame and the model's next action. Dispatch
-changes the target. Advance applies one proposed event. An idle model waits
+The first observation can already be terminal. For HTML, `Preview.renderDisplay`
+wraps each frame in a sandboxed document, producing a `DisplayView String`.
+A canvas entry exports its `DisplayView CanvasView` directly. VIR derives the
+same `Display.Demand` enumeration for the initial observation and both
+callback results from the Lean types.
+
+The worker keeps the session and sends the browser the slider bounds,
+rendered frame and scheduling decision. Dispatch changes the target. Advance applies one proposed event. An idle model waits
 for input, a step uses the playback clock, and a refinement runs automatically
 after presentation. Completion and frame errors freeze the model.
 

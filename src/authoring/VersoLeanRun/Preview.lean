@@ -43,41 +43,16 @@ def renderSequence (view : SequenceView) : RenderedSequence :=
 def renderAutomaton (view : AutomatonView) : RenderedAutomatonView := do
   return (← view).map fun html => document html.render
 
-/-- The worker transmits only a rendered observation and its scheduling tag. -/
-structure DisplayFrame (α : Type) where
-  frame : Frame α
-  demand : String
-
-structure RenderedDisplaySession (α : Type) where
-  controls : Array Display.Slider
-  initial : DisplayFrame α
-  dispatch : Array UInt32 → Lean.Vir.RuntimeM (DisplayFrame α)
-  advance : Lean.Vir.RuntimeM (DisplayFrame α)
-
-private def renderOutput (render : α → β) (output : Display.Output α) : DisplayFrame β :=
-  let demand := match output.demand with
-    | .idle => "idle"
-    | .step => "step"
-    | .refine => "refine"
-    | .done => "done"
-    | .error => "error"
-  { frame := output.frame.map render, demand }
-
-private def mapDisplay (render : α → β) (view : Lean.Vir.RuntimeM (DisplayView α)) :
-    Lean.Vir.RuntimeM (RenderedDisplaySession β) := do
+/-- Serialize the initial HTML and each subsequent observation in the worker.
+The controls and scheduling decisions come from the original session. -/
+def renderDisplay (view : Lean.Vir.RuntimeM (DisplayView Lean.Html)) :
+    Lean.Vir.RuntimeM (DisplayView String) := do
   let { controls, session } ← view
-  return {
-    controls
-    initial := renderOutput render session.initial
-    dispatch := fun value => do return renderOutput render (← session.dispatch value)
-    advance := do return renderOutput render (← session.advance) }
-
-def renderDisplay : Lean.Vir.RuntimeM (DisplayView Lean.Html) →
-    Lean.Vir.RuntimeM (RenderedDisplaySession String) :=
-  mapDisplay fun html => document html.render
-
-def renderCanvasDisplay : Lean.Vir.RuntimeM (DisplayView CanvasView) →
-    Lean.Vir.RuntimeM (RenderedDisplaySession CanvasView) :=
-  mapDisplay id
+  let render := fun (output : Display.Output Lean.Html) =>
+    { output with frame := output.frame.map fun html => document html.render : Display.Output String }
+  return { controls, session := {
+    initial := render session.initial
+    dispatch := fun value => do return render (← session.dispatch value)
+    advance := do return render (← session.advance) } }
 
 end VersoLeanRun.Preview
