@@ -1,19 +1,9 @@
 import { MAX_FRAMES, frameErrorText } from "./contract.js";
 import { Playback } from "./playback.js";
-import { Scope, formatError, waitForSignal } from "./lifetime.js";
-import { PREVIEW_TIMEOUT_MS, releaseCanvas, waitForPreview } from "./presenter.js";
+import { formatError } from "./lifetime.js";
+import { LiveFrames, previewScope, waitForPreview } from "./presenter.js";
 
 let nextPanelId = 0;
-
-function previewScope(initial = false) {
-  const scope = new Scope();
-  const message = initial
-    ? "View loading timed out. Try Run again."
-    : "Frame loading timed out. Try Run again.";
-  const timer = setTimeout(() => scope.close(new DOMException(message, "TimeoutError")), PREVIEW_TIMEOUT_MS);
-  scope.add(() => clearTimeout(timer));
-  return scope;
-}
 
 function validateSequenceData(data) {
   if (!data || typeof data !== "object" || !Array.isArray(data.steps) || data.steps.length >= MAX_FRAMES) {
@@ -272,8 +262,9 @@ export function createTemporalViews(React, useInert, loadCanvas) {
     playRef, stepRef, onPlayToggle, onStep, acceptStage, onCommit, onError,
   }) {
     const rootRef = useRef(null);
-    const frameRefs = useRef([null, null]);
-    const activeSlotRef = useRef(0);
+    const framesRef = useRef(null);
+    if (!framesRef.current) framesRef.current = new LiveFrames(loadCanvas);
+    const frames = framesRef.current;
     const [activeSlot, setActiveSlot] = useState(0);
     const [shownFrame, setShownFrame] = useState(null);
     useInert(rootRef, retained);
@@ -299,18 +290,17 @@ export function createTemporalViews(React, useInert, loadCanvas) {
 
     useLayoutEffect(() => {
       if (!visible) {
-        activeSlotRef.current = 0;
+        frames.reset();
         setActiveSlot(0);
         setShownFrame(null);
       }
     }, [visible]);
 
     // Both buffers belong to the board. A stage can be superseded while the
-    // previous frame stays visible. Capture the nodes before React clears refs.
+    // previous frame stays visible.
     useLayoutEffect(() => {
       if (!visible || content !== "canvas") return;
-      const canvases = frameRefs.current.slice();
-      return () => canvases.forEach(releaseCanvas);
+      return frames.releaser();
     }, [visible, content]);
 
     useLayoutEffect(() => {
@@ -322,29 +312,13 @@ export function createTemporalViews(React, useInert, loadCanvas) {
         onError(stage.token, error);
         return;
       }
-      const nextSlot = 1 - activeSlotRef.current;
-      const nextFrame = frameRefs.current[nextSlot];
-      if (!nextFrame) {
-        onError(stage.token, new Error("Missing staged automaton preview"));
-        return;
-      }
-      const scope = previewScope(stage.isInitial);
-      const paint = async () => {
-        if (content === "canvas") {
-          const { drawCanvas } = await waitForSignal(loadCanvas(), scope.signal);
-          if (!scope.signal.aborted) drawCanvas(nextFrame, stage.data.content);
-        } else {
-          nextFrame.setAttribute("srcdoc", stage.data.content);
-          await waitForPreview(nextFrame, scope.signal);
-        }
-      };
-      paint().then(
-        () => {
-          if (scope.signal.aborted) return;
-          scope.close();
+      const { done, cancel } = frames.stage(content, stage.data.content, stage.isInitial);
+      done.then(
+        slot => {
+          if (slot === null) return;
           if (acceptStage && !acceptStage(stage)) return;
-          activeSlotRef.current = nextSlot;
-          setActiveSlot(nextSlot);
+          frames.show(slot);
+          setActiveSlot(slot);
           setShownFrame(previous => ({
             label: stage.data.label, errorText: frameError,
             caption: content === "canvas" ? stage.data.content.caption : "",
@@ -353,19 +327,15 @@ export function createTemporalViews(React, useInert, loadCanvas) {
           }));
           onCommit(stage.token);
         },
-        error => {
-          if (scope.signal.aborted && scope.signal.reason?.name !== "TimeoutError") return;
-          scope.close();
-          onError(stage.token, new Error(formatError(error)));
-        },
+        error => onError(stage.token, new Error(formatError(error))),
       );
-      return () => scope.close();
+      return cancel;
     }, [stage?.token]);
 
     const slotProps = slot => {
       const current = slot === activeSlot;
       const props = {
-        ref: el => { frameRefs.current[slot] = el; },
+        ref: frames.refs[slot],
         "data-preview": current ? "current" : "next",
         "aria-hidden": current ? "false" : "true",
       };
