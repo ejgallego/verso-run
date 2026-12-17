@@ -456,6 +456,7 @@ for (const name of [
   assert.equal(readyToken, 1);
   const canvas = mount.querySelector("canvas");
   assert.equal(canvas.getAttribute("role"), "img");
+  assert.equal(canvas.getAttribute("aria-label"), "Mini");
   assert.equal(canvas.width, 8);
   assert.equal(canvas.height, 6);
 

@@ -1,4 +1,3 @@
-import { formatError } from "./lifetime.js";
 import { validateCanvasView } from "./canvas-contract.js";
 export {
   MAX_CANVAS_DIMENSION,
@@ -115,56 +114,4 @@ export function drawCanvas(canvas, raw) {
     ctx.restore();
   }
   return data;
-}
-
-export class CanvasHost {
-  constructor(element, onError) {
-    this.element = element;
-    this.onError = onError;
-    this.canvas = null;
-    this.active = false;
-  }
-  get hasValue() { return this.active; }
-  get shown() { return this.active && !this.element.hidden; }
-  dispose() { this.clear(); }
-  clear() {
-    this.active = false;
-    if (this.canvas) {
-      // Zero canvas dimensions to release its GPU backing store immediately.
-      this.canvas.width = 0;
-      this.canvas.height = 0;
-      this.canvas = null;
-    }
-    this.element.replaceChildren();
-    this.element.hidden = true;
-  }
-  async show(data) {
-    this.clear();
-    try {
-      const doc = this.element.ownerDocument;
-      const figure = doc.createElement("figure");
-      figure.className = "lean-run-canvas-figure";
-      const canvas = doc.createElement("canvas");
-      canvas.className = "lean-run-canvas-surface";
-      canvas.setAttribute("role", "img");
-      const validated = drawCanvas(canvas, data);
-      canvas.setAttribute("aria-label", validated.caption || "Canvas result");
-      figure.appendChild(canvas);
-      if (validated.caption) {
-        const caption = doc.createElement("figcaption");
-        caption.className = "lean-run-canvas-caption";
-        caption.textContent = validated.caption;
-        figure.appendChild(caption);
-      }
-      this.canvas = canvas;
-      this.element.appendChild(figure);
-      this.element.hidden = false;
-      this.active = true;
-      return true;
-    } catch (error) {
-      this.clear();
-      this.onError(new Error(formatError(error)));
-      return false;
-    }
-  }
 }

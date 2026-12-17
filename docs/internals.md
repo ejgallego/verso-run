@@ -332,7 +332,8 @@ On the browser side, `web/ui.js` defines a single declarative React component
 tree (`createRunUi(React)`) shared between published sites (mounted via
 `web/renderer.js` and vendored `preact/compat` in `web/vendor/preact.js`) and
 the Cast infoview (rendered directly on VS Code's React in `web/cast/widget.js`).
-`web/presenter.js` owns the sandboxed iframe load/paint wait; validator-only
+`web/presenter.js` owns the sandboxed iframe load/paint wait and `LiveFrames`,
+which stages live HTML and canvas frames; validator-only
 `web/canvas-contract.js` and `web/scene3d-contract.js` check 2D/3D payloads in
 the worker on demand, while `web/canvas.js` and `web/scene3d.js` are dynamically
 imported on the main thread for 2D/WebGL2 rendering, orbit controls, and WebGL2
@@ -385,9 +386,10 @@ reconstruction of a transition function.
 The worker retains the callback and current model. Advance messages call it and
 transfer one rendered `Frame String`; neither the callback nor a DOM handle
 crosses `postMessage`. Reinitialisation creates a fresh worker so old session
-handles cannot accumulate. `AutomatonView` stages the next sandbox document in a
-second iframe, then commits the frame and its label together after loading. The
-visible iframe is never navigated during a transition. If the tab becomes hidden
+handles cannot accumulate. `AutomatonView` uses `LiveFrames` to stage the next
+sandbox document in a second iframe, then commits the frame and its label
+together after loading. The visible iframe stays on its document during a
+transition. If the tab becomes hidden
 after the document has loaded, the pending paint wait settles; an unloaded
 document must still load or be cancelled. Abort, visibility and load listeners
 belong to that one wait and are removed on settlement.
