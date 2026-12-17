@@ -1,10 +1,10 @@
 // The experiment talks directly to VIR. The document form still takes one slider.
 let session;
-onmessage = async ({ data: target }) => {
+onmessage = async ({ data }) => {
   try {
     let output;
     if (!session) {
-      const plan = await (await fetch("./plan.json")).json();
+      const { plan, target } = data;
       const url = path => new URL(path, import.meta.url);
       const { createProgram } = await import(url(plan.runtimeModule));
       const program = await createProgram({
@@ -12,13 +12,13 @@ onmessage = async ({ data: target }) => {
         programPackUrl: url(plan.programPack),
         expectedExports: plan.expectedExports,
       });
-      session = program.call("Viewport.start", target);
+      session = program.call(plan.entry, target);
       output = session.initial;
     } else {
-      output = target === null ? session.advance() : session.dispatch(target);
+      output = data === null ? session.advance() : session.dispatch(data);
     }
-    const pixels = output.frame.content.pixels.value;
-    postMessage(output, [pixels.buffer]);
+    const pixels = output.frame.content.pixels;
+    postMessage(output, pixels.kind === "some" ? [pixels.value.buffer] : []);
   } catch (error) {
     postMessage({ error: String(error) });
   }

@@ -16,26 +16,31 @@ From the repository root, with Chromium available, run
 
 ```sh
 uv run --with playwright python tests/check-viewport.py
-python3 -m http.server 8830 --bind 127.0.0.1 --directory _out/viewport
+python3 -m http.server 8831 --bind 127.0.0.1 --directory _out/viewport
 ```
 
-Open [the local explorer](http://127.0.0.1:8830/). Raise the iteration limit
+Open [the local explorer](http://127.0.0.1:8831/). Raise the iteration limit
 from 16 to 64 and lower it to 32. The colors change while the count of orbit
 updates stays fixed. Drag the canvas or focus it and press an arrow key.
-Changing the sampled coordinates starts a new field. Stop retires the worker.
-Run starts a fresh session with the current controls. Reset selects the
-original target.
+Changing the sampled coordinates starts a new field.
 
-The [fixture](../tests/viewport/) is a standalone VIR client. It reuses the
-Mandelbrot computation, canvas renderer and playback scheduler. The published
-`leanRun` form, Cast preview and their compiler contracts still use one slider.
+Open the [Lissajous curve](http://127.0.0.1:8831/?curve). Press Step several
+times and then Play. The gold point follows two oscillations, one horizontal
+and one vertical. Move either slider during playback. Play pauses, the curve
+changes and the point stays at the same simulation step, including any tick
+already in flight. Reset restores the two frequencies while keeping the step.
+Stop retires the worker. Run creates a new session at step zero.
+
+The [two examples](../tests/viewport/) share a standalone VIR client, canvas
+renderer and playback scheduler. The published `leanRun` form, Cast preview
+and their compiler contracts still use one slider.
 
 ## Where the state lives
 
 | Owner | State and responsibility |
 | --- | --- |
 | Browser | Accumulate pointer and keyboard movement, convert CSS coordinates to image pixels, and retain the newest desired target. |
-| Lean | Bound the target, decide when the field is reusable, advance unfinished orbits, and choose the next action. |
+| Lean | Bound the target, reuse the field or path when possible, and choose the next action. |
 | Worker | Own one VIR program and session per run. Transfer complete observations. |
 | Presenter | Keep the last accepted image visible while work is pending. Skip superseded observations. |
 
@@ -52,18 +57,48 @@ contains all four changes. The accepted depths are 16, 32, 48 and 50. The
 test compares complete RGBA images with a calculation that starts every
 orbit from zero.
 
+## Two sliders and a clock
+
+The [curve model](../tests/viewport/Curve.lean) uses one record shape twice.
+
+```lean
+structure Frequencies (α : Type) where
+  horizontal : α
+  vertical : α
+
+def controls : Frequencies Display.Slider :=
+  { horizontal := Controls.slider "Horizontal cycles" 1 3 8
+    vertical := Controls.slider "Vertical cycles" 1 2 8 }
+```
+
+The three numbers are the lower bound, initial value and upper bound.
+Lean checks these bounds and requires a nonempty label at declaration time.
+The publisher serializes the record and independently classifies the compiled
+entry. The browser builds a range input for each field. Every edit reads all
+the controls and sends a `Frequencies UInt32` to the worker. The worker model
+clamps incoming values against the same declarations. No JavaScript code
+has to name either frequency.
+
+A tick increments the step number and reuses the sampled path. A tuning
+event replaces the frequencies and recomputes the path without advancing
+time. These operations commute on the model state, so this client can count
+manual steps while replacing the pending target. Each frame still sends all
+drawing commands, including the path. There is no bitmap to transfer.
+
 ## What to generalize
 
-Keep the pure `Display` and the typed session. At the document boundary,
-try a small set of bounded controls that produce a single typed value.
-Derive the expected callback signature from that type and validate the
-control bindings during elaboration. A second example with two independent
-parameters should test whether the design can express more than a viewport.
+A flat record of bounded values is enough for the curve. The viewport also
+needs a [gesture adapter](../tests/viewport/pan.js) to combine a pointer
+position with slider values. Start with flat records at the document
+boundary. Check that the input to the compiled session corresponds to the
+declared controls before exposing this through `leanRun`. The prototype
+pairs the controls and export explicitly in its test publisher.
 
 Keep ordered actions separate. Two clicks on “advance” mean two steps.
-Replacing one with the other is wrong. A reset that only selects the default
-target can coalesce. A reset that clears model history needs an explicit
-command or a fresh run.
+Replacing one with the other is wrong. If stepping depends on the target,
+a step must also preserve the target in force when the reader clicked.
+A reset that only selects the default target can coalesce. A reset that
+clears model history needs an explicit command or a fresh run.
 
 Playback speed schedules `.step`. Simulation time belongs to the model.
 A `.refine` computes a better observation of the same target and does not

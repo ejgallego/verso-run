@@ -1,5 +1,6 @@
 """Build and exercise an isolated, direct VIR client for structured Display targets."""
 import argparse
+from math import cos, sin, tau
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,9 +15,9 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--output', type=Path, default=root / '_out/viewport')
 args = parser.parse_args()
 site = args.output.resolve()
-subprocess.run(['lake', 'build', '+Viewport:virResourcePack'], cwd=root, check=True)
+subprocess.run(['lake', 'build', '+Viewport:virResourcePack', '+Curve:virResourcePack'], cwd=root, check=True)
 subprocess.run(['lake', 'env', 'lean', '--run', str(fixture / 'Publish.lean'), str(site)], cwd=root, check=True)
-for name in ['host.js', 'worker.js', 'index.html']:
+for name in ['host.js', 'pan.js', 'worker.js', 'index.html']:
     shutil.copy2(fixture / name, site / name)
 for name in ['playback.js', 'canvas.js', 'canvas-contract.js', 'lifetime.js', 'presenter.js']:
     shutil.copy2(root / 'web' / name, site / name)
@@ -110,5 +111,63 @@ with serve_directory(site) as url, sync_playwright() as p:
     assert len(workers) == 2 and not errors, errors
     page.set_viewport_size({'width': 380, 'height': 780})
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+
+    # The second session uses the same worker and host code but no bitmap or pan adapter.
+    page.goto(url + '?curve')
+    horizontal = page.get_by_role('slider', name='Horizontal cycles')
+    vertical = page.get_by_role('slider', name='Vertical cycles')
+    play = page.locator('#play')
+    step = page.locator('#step')
+
+    def check_curve(x, y, tick):
+        expect(horizontal).to_have_value(str(x))
+        expect(vertical).to_have_value(str(y))
+        expect(page.locator('#work')).to_have_text(f'Frequency ratio {x} ∶ {y}', timeout=15000)
+        expect(status).to_have_text(f'Step {tick}', timeout=15000)
+        phase = tau * tick / 180
+        marker = [round(360 + 295*cos(x*phase)), round(270 - 215*sin(y*phase))]
+        color = canvas.evaluate("""(c, [x, y]) =>
+          [...c.getContext("2d").getImageData(x, y, 1, 1).data]""", marker)
+        assert color == [255, 191, 105, 255], (marker, color)
+
+    check_curve(3, 2, 0)
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    step.evaluate('button => { for (let i = 0; i < 9; i++) button.click(); }')
+    check_curve(3, 2, 9)
+    # While the first playback tick is in flight, replace two edits with
+    # their complete target. The tick counts once and playback pauses.
+    page.evaluate("""() => {
+      const post = Worker.prototype.postMessage;
+      window.sent = [];
+      Worker.prototype.postMessage = function(target) {
+        post.call(this, target);
+        sent.push(target);
+        if (sent.length !== 1) return;
+        for (const [key, n] of [['horizontal', 5], ['vertical', 4]]) {
+          const input = document.getElementById(key);
+          input.value = n;
+          input.dispatchEvent(new Event('input'));
+        }
+      };
+    }""")
+    play.click()
+    check_curve(5, 4, 10)
+    expect(play).to_have_text('Play')
+    assert page.evaluate('sent') == [None, {'horizontal': 5, 'vertical': 4}]
+    page.get_by_role('button', name='Reset').click()
+    check_curve(3, 2, 10)
+    vertical.press('ArrowRight')
+    check_curve(3, 3, 10)
+    play.click()
+    page.wait_for_function('Number(document.querySelector("footer [role=status]").textContent.split(" ")[1]) >= 13')
+    play.click()
+    expect(play).to_have_text('Play')
+    page.get_by_role('button', name='Stop').click()
+    expect(status).to_have_text('Stopped')
+    assert canvas.evaluate('c => c.width === 0 && c.height === 0')
+    page.get_by_role('button', name='Run').click()
+    check_curve(3, 3, 0)
+    assert len(workers) == 4 and not errors, errors
     browser.close()
+print('PASS typed curve controls, ordered ticks, phase preservation and vector-only frames')
 print('PASS viewport pixels, reuse, coalesced pan and zoom, scaled drag, Stop and fresh Run')

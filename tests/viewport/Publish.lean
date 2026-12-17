@@ -1,21 +1,25 @@
 import Viewport
+import Curve
 import Vir.Resources.Assets
 import Vir.Resources.Site
 import Vir.Compiler.Interface.Classify.Signature
 import Vir.Compiler.Interface.Encode
 import Lean.Elab.Term
 
-open Lean
+open Lean VersoLeanRun
 
 -- Classify the expected callable independently of the generated pack.
 open Lean.Elab.Term in
-elab "viewportSignature%" : term => do
-  let info ← getConstInfo ``Viewport.start
+elab "sessionSignature%" declaration:ident : term => do
+  let info ← getConstInfo declaration.getId
   let .ok signature ← Vir.Interface.analyzeExportInterface info.type
-    | throwError "Cannot classify Viewport.start"
-  return mkStrLit signature.toExpectedSignatureJson
+    | throwError "Cannot classify {declaration}"
+  return toExpr (info.name.toString, signature.toExpectedSignatureJson)
 
-def assets : Vir.Resources.ResourceSet := include_vir_assets (modules := #[Viewport])
+local instance : ToJson UInt32 := ⟨fun n => toJson n.toNat⟩
+deriving instance ToJson for Display.Slider, Curve.Frequencies, Viewport.Sliders
+
+def assets : Vir.Resources.ResourceSet := include_vir_assets (modules := #[Viewport, Curve])
 
 def main (args : List String) : IO Unit := do
   let [dir] := args | throw <| IO.userError "expected one output directory"
@@ -25,10 +29,17 @@ def main (args : List String) : IO Unit := do
     let path := root / file.path
     IO.FS.createDirAll path.parent.get!
     IO.FS.writeBinFile path file.bytes
-  let signature ← IO.ofExcept <| Json.parse viewportSignature%
-  let plan := Json.mkObj [
-    ("runtimeModule", toJson site.runtimeModule),
-    ("runtimeManifest", toJson site.runtimeManifest),
-    ("programPack", toJson site.programPacks[0]!),
-    ("expectedExports", Json.mkObj [("Viewport.start", signature)])]
-  IO.FS.writeFile (root / "plan.json") plan.compress
+  let writePlan := fun (name pack : String) (exportInfo : String × String) (controls : Json) => do
+    let (entry, signature) := exportInfo
+    let plan := Json.mkObj [
+      ("runtimeModule", toJson site.runtimeModule),
+      ("runtimeManifest", toJson site.runtimeManifest),
+      ("programPack", toJson pack),
+      ("entry", toJson entry),
+      ("controls", controls),
+      ("expectedExports", Json.mkObj [(entry, ← IO.ofExcept <| Json.parse signature)])]
+    IO.FS.writeFile (root / s!"{name}.json") plan.compress
+  writePlan "viewport" site.programPacks[0]! (sessionSignature% Viewport.start)
+    (toJson Viewport.controls)
+  writePlan "curve" site.programPacks[1]! (sessionSignature% Curve.start)
+    (toJson Curve.controls)

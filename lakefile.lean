@@ -201,7 +201,7 @@ lean_exe «lean-run-slides-demo» where
 -- Standalone typed-input experiment, outside the document's export set.
 lean_lib LeanRunViewportFixture where
   srcDir := "tests/viewport"
-  roots := #[`Viewport]
+  roots := #[`Viewport, `Curve, `Controls]
 
 -- A plain Lean client, with no Verso document or authoring adapter.
 lean_lib LeanRunClientFixture where
