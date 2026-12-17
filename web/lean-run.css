@@ -479,12 +479,25 @@
 @media (hover: none) and (pointer: coarse) { .lean-run-input-hint { display: none; } }
 .lean-run-input-error { margin: .6rem 0 0; color: var(--lean-run-error); font-size: .9rem; white-space: pre-wrap; }
 
+.lean-run-targets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .55rem 1.4rem;
+}
+
 .lean-run .lean-run-target {
   display: grid;
-  grid-template-columns: auto minmax(4rem, 1fr) auto;
-  align-items: center;
-  gap: .75rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: .35rem .6rem;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.lean-run .lean-run-target input { width: 100%; }
+.lean-run-target-value { color: var(--lean-run-ink); }
+.lean-run-target-value > span { color: var(--lean-run-muted); }
+.lean-run .lean-run-target input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  margin-block-start: 0;
+}

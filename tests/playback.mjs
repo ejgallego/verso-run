@@ -51,6 +51,32 @@ try {
   assert.equal(timers.size, 0);
   assert.throws(() => recording.setDelay(0), RangeError);
 
+  // Only an adjacent target can supersede a frame. A Step queued
+  // before the next target and terminal replies must always be shown.
+  const drag = new DisplayPlayback(() => {});
+  drag.commit("step");
+  drag.retarget([1]);
+  assert.equal(drag.acceptFrame("step"), false);
+  assert.equal(drag.acceptFrame("step"), true);
+  drag.reset();
+  drag.commit("step");
+  drag.retarget([2]);
+  assert.equal(drag.acceptFrame("refine"), false);
+  drag.reset();
+  drag.commit("step");
+  drag.requestStep();
+  drag.retarget([3]);
+  assert.equal(drag.acceptFrame("step"), true);
+  drag.reset();
+  for (const end of ["done", "error"]) {
+    drag.commit("idle");
+    drag.retarget([4]);
+    assert.equal(drag.acceptFrame(end), true);
+    drag.commit(end);
+    assert.equal(timers.size, 0);
+    drag.reset();
+  }
+
   const sent = [];
   let finish, fail;
   const live = new DisplayPlayback(value => new Promise((resolve, reject) => {

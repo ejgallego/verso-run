@@ -76,8 +76,14 @@ def check_display(browser, url, output):
     page.evaluate('() => { choose(4); adjust(1, 3); choose(3); }')
     expect(label).to_have_text('Row 9 · cached through 9')
     assert page.evaluate('requests.at(-1)') == [2, 1]
+    expect(slider).to_have_attribute('aria-valuetext', '3 requested, current frame targets 9')
+    expect(factor).to_have_attribute('aria-valuetext', '3 requested, current frame targets 1')
+    expect(block.locator('.lean-run-target-value')).to_have_text(['9 → 3', '1 → 3'])
+    block.screenshot(path=output/'display-pending.png')
     held.dispatch_event('load')
     check_row(3, 9, 3)
+    expect(block.locator('.lean-run-target-value')).to_have_text(['3', '3'])
+    expect(block.locator('[aria-valuetext]')).to_have_count(0)
     expect(block.frame_locator('iframe[data-preview=current]').get_by_role('img')).to_have_accessible_name(
         'Terms for x = 3: [1, 9, 27, 27]')
     assert page.evaluate('requests.slice(-2)') == [[2, 1], [3, 3]]
@@ -85,9 +91,32 @@ def check_display(browser, url, output):
     factor.press('Home')
     check_row(3, 9)
     assert page.evaluate('requests.at(-1)') == [3, 1]
+    # Keep exactly one newer edit waiting for each real reply. There is no
+    # pause in which the worker can catch up until the last dispatch.
+    page.evaluate("""() => {
+      painted.length = 0;
+      let row = 4;
+      window.afterPost = () => {
+        if (row === 8) { window.afterPost = null; return; }
+        choose(++row);
+      };
+      choose(row);
+    }""")
+    check_row(8, 9)
+    assert page.evaluate('requests.slice(-5)') == [[n, 1] for n in range(4, 9)]
+    assert page.evaluate('painted') == [f'Row {n} · cached through 9' for n in range(5, 9)]
+    # A new, isolated supersession should again skip the obsolete frame.
+    page.evaluate("""() => {
+      painted.length = 0;
+      window.afterPost = () => { window.afterPost = null; choose(3); };
+      choose(1);
+    }""")
+    check_row(3, 9)
+    assert page.evaluate('painted') == ['Row 3 · cached through 9']
     page.set_viewport_size({'width': 380, 'height': 800})
     for control in [slider, factor]:
         assert control.evaluate("e => e.parentNode.scrollWidth <= e.parentNode.clientWidth")
+    block.screenshot(path=output/'display-narrow.png')
     # Fill nine missing rows in batches of four, four and one. A row within
     # the second batch must also be available without another refinement.
     page.evaluate('() => { painted.length = 0; choose(18); }')

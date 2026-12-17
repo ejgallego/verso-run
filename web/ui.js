@@ -1054,10 +1054,7 @@ export function createRunUi(React) {
         },
         acceptStage: stage => {
           if (stage.token !== tokenRef.current) return false;
-          // A newer target arrived before this frame painted. Keep the last
-          // complete image while the next event uses the updated model.
-          if (isDisplay && playerRef.current?.hasNextTarget &&
-              !["done", "error"].includes(stage.demand)) {
+          if (isDisplay && !playerRef.current.acceptFrame(stage.demand)) {
             settleCommit(stage.token);
             return false;
           }
