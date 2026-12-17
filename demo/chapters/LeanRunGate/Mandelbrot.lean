@@ -31,15 +31,19 @@ private def interior (x y : Float) : Bool :=
   q * (q + x - 0.25) < 0.25 * y * y - 1e-12 ||
     (x + 1) * (x + 1) + y * y < 0.0625 - 1e-12
 
-def initial : Field := Id.run do
+def sample (real imag : Nat → Float) : Field := Id.run do
   let mut active := #[]
   for row in [:height] do
-    let cy := -1.2 + 2.4 * (row.toFloat / height.toFloat)
+    let cy := imag row
     for col in [:width] do
-      let cx := -2.2 + 3.2 * (col.toFloat / width.toFloat)
+      let cx := real col
       unless interior cx cy do
         active := active.push { index := row * width + col, cx, cy : Orbit }
   return { active, escaped := ⟨Array.replicate (width * height) 0⟩ }
+
+def initial : Field :=
+  sample (fun col => -2.2 + 3.2 * (col.toFloat / width.toFloat))
+    (fun row => -1.2 + 2.4 * (row.toFloat / height.toFloat))
 
 /-- Continue each remaining orbit for at most 16 iterations. Record the
 first escape even if it happens on the last iteration of this batch. -/

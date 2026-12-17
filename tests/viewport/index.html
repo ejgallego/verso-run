@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mandelbrot explorer · Lean Run</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #101523; color: #f5f7fb; font: 16px/1.5 system-ui, sans-serif }
+  main { max-width: 860px; padding: 5vh 20px; margin: auto }
+  header, footer, label, nav { display: flex; align-items: center; justify-content: space-between; gap: .6rem }
+  header, footer, nav { flex-wrap: wrap }
+  h1 { font-size: clamp(1.5rem, 4vw, 2rem); margin: 0; letter-spacing: -.035em }
+  small, output { color: #76e3ca; font: 600 .85rem ui-monospace, monospace }
+  section { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 1.5rem; margin: 1.25rem 0 }
+  canvas { width: 100%; aspect-ratio: 4 / 3; border-radius: 12px; cursor: grab; touch-action: none; background: #0c101c }
+  canvas:active { cursor: grabbing }
+  aside { align-self: center }
+  input { width: 100%; accent-color: #76e3ca; margin: .5rem 0 1.4rem }
+  button { font: inherit; background: #232e43; border: 1px solid #405068; border-radius: 8px; color: inherit; padding: .5em .9em; cursor: pointer }
+  button:hover { background: #36445e }
+  button:focus-visible, canvas:focus-visible, input:focus-visible { outline: 3px solid #76e3ca; outline-offset: 3px }
+  nav button { flex: 1 }
+  p, footer { font-size: .9rem; color: #bac6db }
+  footer { border-top: 1px solid #36445e; padding-top: 1rem; font-variant-numeric: tabular-nums }
+  @media (max-width: 680px) { section { grid-template-columns: 1fr } }
+</style>
+<main>
+  <header><h1>Mandelbrot explorer</h1><small>LEAN RUN / PROTOTYPE</small></header>
+  <section>
+    <canvas width="256" height="192" tabindex="0" aria-label="Mandelbrot set" aria-describedby="hint"></canvas>
+    <aside>
+      <label for="zoom">Zoom <output aria-hidden="true" id="scale" for="zoom"></output></label>
+      <input type="range" min="0" max="8" value="0" id="zoom">
+      <label for="limit">Iterations <output aria-hidden="true" id="depth" for="limit"></output></label>
+      <input type="range" min="8" max="128" value="16" id="limit">
+      <nav><button id="reset">Reset</button><button id="toggle">Stop</button></nav>
+      <p id="hint">Drag the image or focus it and use the arrow keys to pan. Lower the iteration limit to reuse cached work.</p>
+    </aside>
+  </section>
+  <footer><span role="status">Starting Lean…</span><span id="work"></span></footer>
+</main>
+<script type="module" src="host.js"></script>
+</html>

@@ -1,0 +1,114 @@
+"""Build and exercise an isolated, direct VIR client for structured Display targets."""
+import argparse
+from pathlib import Path
+import shutil
+import subprocess
+
+from playwright.sync_api import expect, sync_playwright
+from harness import chromium_executable, serve_directory
+from mandelbrot import canvas_digest, digest, escape_counts
+
+root = Path(__file__).resolve().parents[1]
+fixture = root / 'tests/viewport'
+parser = argparse.ArgumentParser()
+parser.add_argument('--output', type=Path, default=root / '_out/viewport')
+args = parser.parse_args()
+site = args.output.resolve()
+subprocess.run(['lake', 'build', '+Viewport:virResourcePack'], cwd=root, check=True)
+subprocess.run(['lake', 'env', 'lean', '--run', str(fixture / 'Publish.lean'), str(site)], cwd=root, check=True)
+for name in ['host.js', 'worker.js', 'index.html']:
+    shutil.copy2(fixture / name, site / name)
+for name in ['playback.js', 'canvas.js', 'canvas-contract.js', 'lifetime.js', 'presenter.js']:
+    shutil.copy2(root / 'web' / name, site / name)
+
+
+with serve_directory(site) as url, sync_playwright() as p:
+    browser = p.chromium.launch(headless=True, executable_path=chromium_executable(p))
+    page = browser.new_page(viewport={'width': 1000, 'height': 750})
+    errors = []
+    workers = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.on('worker', workers.append)
+    page.goto(url)
+    status = page.locator('footer [role=status]')
+    canvas = page.locator('canvas')
+    limit = page.locator('#limit')
+
+    def check(counts, n, depth):
+        expect(status).to_have_text(f'Showing {n} · cached through {depth}', timeout=30000)
+        actual = canvas_digest(canvas)
+        assert actual == digest(counts, n), (n, depth, actual)
+        return page.locator('#work').inner_text()
+
+    initial = escape_counts()
+    first = check(initial, 16, 16)
+    limit.fill('64')
+    full = check(initial, 64, 64)
+    limit.fill('32')
+    assert check(initial, 32, 64) == full
+
+    # Dispatch 128, then change two controls and pan twice in the same task.
+    # Only the complete final target may follow the in-flight request.
+    page.evaluate("""() => {
+      const post = Worker.prototype.postMessage;
+      window.sent = [];
+      window.shown = [];
+      const status = document.querySelector('footer [role=status]');
+      new MutationObserver(() => shown.push(status.textContent))
+        .observe(status, {childList:true, characterData:true, subtree:true});
+      const range = (id, value) => {
+        const input = document.getElementById(id);
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+      };
+      Worker.prototype.postMessage = function(target) {
+        post.call(this, target);
+        sent.push(target);
+        if (sent.length !== 1) return;
+        range('zoom', 1);
+        for (let i=0; i<2; ++i) {
+          document.querySelector('canvas').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+        }
+        range('limit', 50);
+      };
+      range('limit', 128);
+    }""")
+    shifted = escape_counts(136, 96, 2)
+    check(shifted, 50, 50)
+    assert page.evaluate('sent') == [
+        {'window': {'x': 32768, 'y': 24576, 'zoom': 0}, 'limit': 128},
+        {'window': {'x': 34816, 'y': 24576, 'zoom': 1}, 'limit': 50},
+        None, None, None]
+    assert page.evaluate('shown') == [f'Showing {n} · cached through {n}' for n in (16, 32, 48, 50)]
+    assert len(workers) == 1
+
+    # A CSS-scaled drag by a quarter width moves the center by 32 base pixels.
+    box = canvas.bounding_box()
+    x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x - box['width']/4, y)
+    page.mouse.up()
+    page.wait_for_function('sent.length >= 9')
+    assert page.evaluate('sent[5].window.x') == 43008
+    check(escape_counts(168, 96, 2), 50, 50)
+
+    page.evaluate('''() => {
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function(target) {
+        post.call(this, target);
+        Worker.prototype.postMessage = post;
+        document.getElementById('toggle').click();
+      };
+    }''')
+    limit.fill('128')
+    expect(status).to_have_text('Stopped')
+    assert canvas.evaluate('c => c.width === 0 && c.height === 0')
+    page.get_by_role('button', name='Reset').click()
+    page.get_by_role('button', name='Run').click()
+    assert check(initial, 16, 16) == first
+    assert len(workers) == 2 and not errors, errors
+    page.set_viewport_size({'width': 380, 'height': 780})
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    browser.close()
+print('PASS viewport pixels, reuse, coalesced pan and zoom, scaled drag, Stop and fresh Run')

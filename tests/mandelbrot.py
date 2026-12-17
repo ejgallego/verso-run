@@ -4,13 +4,13 @@ from math import cos
 from playwright.sync_api import expect
 
 
-def escape_counts():
+def escape_counts(center_x=128, center_y=96, scale=1):
     # Compute every orbit from z=0, including the cardioid and period-two bulb.
     counts = []
     for row in range(192):
-        cy = -1.2 + 2.4 * (row / 192)
+        cy = -1.2 + 2.4 * ((center_y + (row - 96) / scale) / 192)
         for col in range(256):
-            cx = -2.2 + 3.2 * (col / 256)
+            cx = -2.2 + 3.2 * ((center_x + (col - 128) / scale) / 256)
             x = y = 0.0
             i = 0
             while x*x + y*y <= 4 and i < 128:
@@ -27,6 +27,14 @@ def digest(counts, limit):
     return sha256(b''.join(colors[min(i, limit)] for i in counts)).hexdigest()
 
 
+def canvas_digest(image):
+    return image.evaluate("""async canvas => {
+      const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+      const hash = await crypto.subtle.digest("SHA-256", pixels.data);
+      return Array.from(new Uint8Array(hash), x => x.toString(16).padStart(2, "0")).join("");
+    }""")
+
+
 def check_mandelbrot(browser, url, output):
     counts = escape_counts()
     page = browser.new_page(viewport={'width': 960, 'height': 850})
@@ -41,11 +49,7 @@ def check_mandelbrot(browser, url, output):
 
     def check_frame(limit, depth):
         expect(label).to_have_text(f'Showing {limit} · cached through {depth}', timeout=30000)
-        actual = image.evaluate("""async canvas => {
-          const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
-          const hash = await crypto.subtle.digest("SHA-256", pixels.data);
-          return Array.from(new Uint8Array(hash), x => x.toString(16).padStart(2, "0")).join("");
-        }""")
+        actual = canvas_digest(image)
         assert actual == digest(counts, limit), (limit, depth, actual)
         return int(block.locator('figcaption').inner_text().split(' · ')[1].split()[0])
 
