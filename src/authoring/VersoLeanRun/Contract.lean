@@ -70,8 +70,8 @@ local elab "builtinResultSignatures%" type:term:max : term => do
 private def htmlSignatures : ScalarSignatures := builtinResultSignatures% Preview.RenderedHtml
 private def sequenceSignatures : ScalarSignatures := builtinResultSignatures% Preview.RenderedSequence
 private def automatonSignatures : ScalarSignatures := builtinResultSignatures% Preview.RenderedAutomatonView
-private def displaySignatures : ScalarSignatures := builtinResultSignatures% (Lean.Vir.RuntimeM (Preview.RenderedDisplaySession String))
-private def canvasDisplaySignatures : ScalarSignatures := builtinResultSignatures% (Lean.Vir.RuntimeM (Preview.RenderedDisplaySession CanvasView))
+private def displaySignatures : ScalarSignatures := builtinResultSignatures% (Lean.Vir.RuntimeM (DisplayView String))
+private def canvasDisplaySignatures : ScalarSignatures := builtinResultSignatures% (Lean.Vir.RuntimeM (DisplayView CanvasView))
 private def canvasSignatures : ScalarSignatures := builtinResultSignatures% CanvasView
 private def scene3dSignatures : ScalarSignatures := builtinResultSignatures% Scene3DView
 

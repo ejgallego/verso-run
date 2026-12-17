@@ -433,9 +433,12 @@ await test("Display frames identify the accepted target and reject out-of-range 
     const handler = workerHandler(async () => ({
       call: () => ({
         controls: [{ label: "Row", min: 2, max: 10, value: 6 },
-          { label: "Column", min: 0, max: 20, value: 1 }], initial,
-        dispatch(value) { calls.push(value); return { frame, demand: "refine" }; },
-        advance: () => ({ frame, demand: "done" }),
+          { label: "Column", min: 0, max: 20, value: 1 }],
+        session: {
+          initial,
+          dispatch(value) { calls.push(value); return { frame, demand: "refine" }; },
+          advance: () => ({ frame, demand: "done" }),
+        },
       }),
       dispose() {},
     }));

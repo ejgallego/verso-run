@@ -36,7 +36,14 @@ for (const { form, expectedExport } of forms) {
     const frame = { label: "Generation 129", content: "<!doctype html><p>Frame</p>", error: {kind:"none"} };
     assert.equal(formatPublishedResult(form, frame), frame);
   } else if (presentationKind(form) === "display") {
-    assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.Preview.RenderedDisplaySession");
+    assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.DisplayView");
+    const field = (record, name) => record.fields.find(f => f.key === name).value;
+    const session = field(expectedExport.result.value, "session");
+    const initial = field(session, "initial");
+    assert.deepEqual(field(initial, "demand"), { tag: "enum", cases: ["idle", "step", "refine", "done", "error"] });
+    for (const callback of ["dispatch", "advance"]) {
+      assert.deepEqual(field(session, callback).result, initial);
+    }
     const pixels = form.presentation.frame === "canvas";
     const control = { label: "Row", min: 0, value: 5, max: 10 };
     const canvas = { width: 128, height: 128, pixels: { kind: "some", value: new Uint8Array(65536) },

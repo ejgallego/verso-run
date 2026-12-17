@@ -188,9 +188,11 @@ try {
   const frame = { content: cached, label: "Frame", error: { kind: "none" } };
   const display = workerHandler(async () => ({
     call: () => ({ controls: [{ label: "Target", min: 0, value: 0, max: 9 }],
-      initial: { frame, demand: "idle" },
-      dispatch: () => ({ frame, demand: "refine" }),
-      advance: () => ({ frame, demand: "idle" }) }),
+      session: {
+        initial: { frame, demand: "idle" },
+        dispatch: () => ({ frame, demand: "refine" }),
+        advance: () => ({ frame, demand: "idle" }),
+      } }),
     dispose() {},
   }));
   const live = { ...description, form: { ...description.form, presentation: { kind: "display", frame: "canvas" } } };
@@ -215,7 +217,7 @@ try {
   };
   const owned = workerHandler(async () => ({
     call: () => ({ controls: [{ label: "Target", min: 0, value: 0, max: 9 }],
-      initial: observe(), dispatch: observe, advance: observe }),
+      session: { initial: observe(), dispatch: observe, advance: observe } }),
     dispose() {},
   }), { ownsCanvasPixels: true });
   for (const operation of ["invoke", "dispatch", "advance"]) {

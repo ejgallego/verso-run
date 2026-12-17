@@ -82,10 +82,10 @@ export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
         if (session) throw new Error("Restart requires a fresh worker");
         result = program.call(description.callable, argument);
         if (hasSession(description.form)) {
-          if (!result || typeof result.advance !== "function" ||
-              (display && typeof result.dispatch !== "function")) throw new Error("Lean returned an invalid live session");
-          session = result;
-          if (display) controls = session.controls;
+          session = display ? result?.session : result;
+          if (typeof session?.advance !== "function" ||
+              (display && typeof session.dispatch !== "function")) throw new Error("Lean returned an invalid live session");
+          if (display) controls = result.controls;
           result = session.initial;
         }
       }
