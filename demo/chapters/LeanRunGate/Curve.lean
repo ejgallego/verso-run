@@ -34,7 +34,14 @@ structure State where
 
 private def configure (target : Frequencies UInt32) (tick : Nat) : State :=
   let frequencies := bounded target
-  let path := (Array.range 480).map fun i => point frequencies (angle i 480)
+  -- Each frame sends the entire path. Draw one period, even when the
+  -- marker traverses it several times. At 96 segments per fastest cycle
+  -- the chord error is under 0.2 canvas pixels. Keep the 480-point cap.
+  let h := frequencies.horizontal.toNat
+  let v := frequencies.vertical.toNat
+  let periods := Nat.gcd h v
+  let samples := min 480 (96 * (max h v / periods))
+  let path := (Array.range samples).map fun i => point frequencies (angle i (samples * periods))
   { frequencies, path, tick }
 
 private def observe (s : State) : Frame CanvasView := Id.run do
