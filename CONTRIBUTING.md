@@ -176,7 +176,10 @@ layout, then restore them in `finally`. Avoid concurrent builds or edits to
 those files. Check the working tree after an interrupted test run.
 
 Individual command logs and `results.json` are written to the selected output
-directory. The default is `/tmp/verso-lean-run-acceptance` if `--output` is omitted.
+directory. The default is the checkout's `_out/acceptance` if `--output` is
+omitted. Each run empties its output directory first, so files from an earlier run
+cannot affect the checks. It refuses a non-empty directory without the `build.log`
+of an earlier run.
 Existing qualification reports and screenshots are described in
 [validation](docs/validation.md).
 

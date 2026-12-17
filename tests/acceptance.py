@@ -11,9 +11,16 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser()
 parser.add_argument('--mutations', action='store_true')
-parser.add_argument('--output', default='/tmp/verso-lean-run-acceptance')
+parser.add_argument('--output', default=ROOT/'_out/acceptance', type=Path,
+                    help='new or earlier acceptance directory; emptied before the run')
 args = parser.parse_args()
-OUTPUT = Path(args.output).resolve()
+OUTPUT = args.output.resolve()
+# Leftover sites and bundles from an earlier run would change inventory checks.
+# Every run writes build.log first, so it marks a directory that is safe to empty.
+if OUTPUT.exists() and any(OUTPUT.iterdir()):
+    if not (OUTPUT/'build.log').is_file():
+        sys.exit(f'{OUTPUT} is not empty and is not an earlier acceptance run; choose another --output')
+    shutil.rmtree(OUTPUT)
 OUTPUT.mkdir(parents=True, exist_ok=True)
 results = []
 command = functools.partial(run_command, output=OUTPUT, cwd=ROOT)
