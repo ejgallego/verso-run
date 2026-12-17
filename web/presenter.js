@@ -64,6 +64,8 @@ export class LiveFrames {
     // Stable ref callbacks, so a re-render does not detach the surfaces.
     this.refs = [0, 1].map(slot => element => { this.surfaces[slot] = element; });
   }
+  // The caller owns one stage at a time. Cancel it before replacing or
+  // resetting the view, as AutomatonView does in its layout effect cleanup.
   // Paint into the hidden surface. `done` resolves with that slot once the frame
   // can be shown, or with null if `cancel` ran first. A paint failure or a
   // timeout rejects. Showing the slot is the caller's decision.

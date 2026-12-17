@@ -388,8 +388,8 @@ transfer one rendered `Frame String`; neither the callback nor a DOM handle
 crosses `postMessage`. Reinitialisation creates a fresh worker so old session
 handles cannot accumulate. `AutomatonView` uses `LiveFrames` to stage the next
 sandbox document in a second iframe, then commits the frame and its label
-together after loading. The
-visible iframe is never navigated during a transition. If the tab becomes hidden
+together after loading. The visible iframe stays on its document during a
+transition. If the tab becomes hidden
 after the document has loaded, the pending paint wait settles; an unloaded
 document must still load or be cancelled. Abort, visibility and load listeners
 belong to that one wait and are removed on settlement.

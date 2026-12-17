@@ -2,8 +2,8 @@ import { createTemporalViews } from "./temporal.js";
 import { ExperimentHost } from "./host.js";
 import { Playback, DisplayPlayback } from "./playback.js";
 import { validateInput, scalarKind, presentationKind } from "./contract.js";
-import { Scope, formatError } from "./lifetime.js";
-import { PREVIEW_TIMEOUT_MS, releaseCanvas, waitForPreview } from "./presenter.js";
+import { formatError } from "./lifetime.js";
+import { PREVIEW_TIMEOUT_MS, previewScope, releaseCanvas, waitForPreview } from "./presenter.js";
 
 // States in which a placement is working and Run must not start another call.
 export const busyStates = new Set(["loading", "running", "loading view", "advancing"]);
@@ -159,12 +159,7 @@ export function createRunUi(React) {
         onError(payload.token, new Error("Invalid Lean HTML preview payload"));
         return;
       }
-      const scope = new Scope();
-      const timer = setTimeout(
-        () => scope.close(timeoutError("View loading timed out. Try Run again.")),
-        PREVIEW_TIMEOUT_MS,
-      );
-      scope.add(() => clearTimeout(timer));
+      const scope = previewScope(true);
       // Unhide before setting srcdoc so Chromium attaches and fires load reliably.
       frame.hidden = false;
       frame.setAttribute("srcdoc", payload.data.srcdoc);
@@ -177,7 +172,7 @@ export function createRunUi(React) {
           const failure = scope.signal.aborted ? scope.signal.reason : error;
           onError(payload.token, new Error(formatError(failure)));
         },
-      );
+      ).finally(() => scope.close());
       return () => scope.close();
     }, [payload?.token]);
 

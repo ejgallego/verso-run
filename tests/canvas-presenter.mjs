@@ -23,20 +23,12 @@ function makeFakeDom() {
   const ops = [];
   const makeElement = tag => {
     const attrs = new Map();
-    const children = [];
     const el = {
-      tagName: tag.toUpperCase(),
-      className: "",
-      textContent: "",
-      hidden: false,
       style: {},
       width: 0,
       height: 0,
-      children,
       setAttribute(name, value) { attrs.set(name, String(value)); },
       getAttribute(name) { return attrs.get(name) ?? null; },
-      appendChild(child) { children.push(child); return child; },
-      replaceChildren(...next) { children.length = 0; children.push(...next); },
     };
     if (tag === "canvas") {
       el.getContext = kind => {
@@ -112,7 +104,7 @@ for (const [label, bad] of [
 // their GPU backing store, even after React has cleared its refs.
 const { makeElement, ops } = makeFakeDom();
 const loadCanvas = () => import("../web/canvas.js");
-const canvases = new LiveFrames(loadCanvas, 50);
+const canvases = new LiveFrames(loadCanvas);
 const [shown, hidden] = [makeElement("canvas"), makeElement("canvas")];
 canvases.refs[0](shown);
 canvases.refs[1](hidden);
@@ -163,7 +155,7 @@ try {
     element.load = () => listeners.get("load")?.();
     return element;
   };
-  const pages = new LiveFrames(loadCanvas, 50);
+  const pages = new LiveFrames(loadCanvas);
   const [current, next] = [iframe(), iframe()];
   pages.refs[0](current);
   pages.refs[1](next);
@@ -180,10 +172,14 @@ try {
   current.load();
   assert.equal(await cancelled.done, null);
 
-  await assert.rejects(pages.stage("html", "<p>three</p>").done,
+  const stalled = new LiveFrames(loadCanvas, 10);
+  stalled.refs[0](current);
+  stalled.refs[1](next);
+  stalled.show(1);
+  await assert.rejects(stalled.stage("html", "<p>three</p>").done,
     error => error.name === "TimeoutError" && /^Frame loading timed out/.test(error.message));
-  pages.reset();
-  await assert.rejects(pages.stage("html", "<p>four</p>", true).done,
+  stalled.reset();
+  await assert.rejects(stalled.stage("html", "<p>four</p>", true).done,
     error => error.name === "TimeoutError" && /^View loading timed out/.test(error.message));
   assert.equal(next.getAttribute("srcdoc"), "<p>four</p>", "reset paints the first frame into slot 1 again");
 } finally {
