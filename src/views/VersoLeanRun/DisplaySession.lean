@@ -192,8 +192,9 @@ public def count (seed : Nat) : RuntimeM (DisplayView Lean.Html) :=
 A {lit}`leanRun` block can call {lit}`count` with a starting target. Each
 {lit}`.refine` requests one bounded update after the previous frame is ready.
 For a long calculation, choose how much work each event does. For example,
-a table can compute several rows per event and keep them all. The reader
-sees one frame per batch and can change the target between batches.
+a table can compute several rows per event and keep them all. Each batch
+produces one frame. If the reader changes the target during an update,
+the browser may skip that frame and show a more recent result.
 
 Use {lit}`.step` for updates the reader controls with Step or Play. Moving
 the slider pauses Play, because the new target replaces the proposed step.
