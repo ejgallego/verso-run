@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { formatPublishedResult } from "../web/contract.js";
-import { CanvasHost, drawCanvas, validateCanvasView } from "../web/canvas.js";
+import { validateCanvasView } from "../web/canvas.js";
+import { LiveFrames } from "../web/presenter.js";
 import { workerHandler } from "../web/worker-core.js";
 
 const red = { r: 220, g: 40, b: 30, a: 255 };
@@ -64,11 +65,7 @@ function makeFakeDom() {
     }
     return el;
   };
-  const ownerDocument = { createElement: makeElement };
-  const root = makeElement("div");
-  root.ownerDocument = ownerDocument;
-  root.hidden = true;
-  return { root, ops };
+  return { makeElement, ops };
 }
 
 // 1. Validation accepts valid pixels + all 9 vector commands and rejects malformed payloads.
@@ -110,39 +107,92 @@ for (const [label, bad] of [
   assert.throws(() => validateCanvasView(bad), Error, `should reject ${label}`);
 }
 
-// 2. CanvasHost renders zero-copy ImageData + all commands and releases GPU backing store on clear/dispose.
-const { root, ops } = makeFakeDom();
-const errors = [];
-const host = new CanvasHost(root, error => errors.push(error));
-assert.equal(await host.show(validView), true);
-assert.equal(errors.length, 0);
-assert.equal(host.hasValue, true);
-assert.equal(host.shown, true);
-assert.equal(root.hidden, false);
-const figure = root.children[0];
-const canvas = figure.children[0];
-const figcaption = figure.children[1];
-assert.equal(canvas.width, 4);
-assert.equal(canvas.height, 3);
-assert.equal(canvas.getAttribute("aria-label"), "Test 4x3 canvas");
-assert.equal(figcaption.textContent, "Test 4x3 canvas");
+// 2. Live frames paint into the hidden surface and keep the shown one until the
+// caller swaps. Pixels reach the canvas without a copy. Both canvases release
+// their GPU backing store, even after React has cleared its refs.
+const { makeElement, ops } = makeFakeDom();
+const loadCanvas = () => import("../web/canvas.js");
+const canvases = new LiveFrames(loadCanvas, 50);
+const [shown, hidden] = [makeElement("canvas"), makeElement("canvas")];
+canvases.refs[0](shown);
+canvases.refs[1](hidden);
+assert.equal(await canvases.stage("canvas", validView, true).done, 1, "paint into the hidden surface");
+assert.equal(hidden.width, 4);
+assert.equal(hidden.height, 3);
+assert.equal(hidden.style.aspectRatio, "4 / 3");
+assert.equal(shown.width, 0, "the visible surface is untouched");
 const putOp = ops.find(op => op[0] === "putImageData");
 assert.ok(putOp, "pixels blitted via putImageData");
 assert.equal(putOp[3], rgba.buffer, "ImageData shares exact Uint8Array backing buffer (zero copy)");
 assert.ok(ops.some(op => op[0] === "fillText" && op[3] === "hi"), "text command executed");
+canvases.show(1);
 
-host.dispose();
-assert.equal(host.hasValue, false);
-assert.equal(host.shown, false);
-assert.equal(root.hidden, true);
-assert.equal(root.children.length, 0);
-assert.equal(canvas.width, 0, "dispose zeroes canvas width to free GPU backing store");
-assert.equal(canvas.height, 0, "dispose zeroes canvas height to free GPU backing store");
+// A superseded frame draws nothing; an invalid one rejects and keeps the shown frame.
+const drawn = ops.length;
+const superseded = canvases.stage("canvas", { ...validView, pixels: { kind: "none" } });
+superseded.cancel();
+assert.equal(await superseded.done, null);
+assert.equal(ops.length, drawn);
+assert.equal(shown.width, 0);
+await assert.rejects(canvases.stage("canvas", { ...validView, width: 0 }).done);
+assert.equal(hidden.width, 4, "the shown frame survives a failed paint");
+await assert.rejects(new LiveFrames(loadCanvas).stage("canvas", validView).done, /Missing staged live preview/);
 
-// Invalid view triggers onError and leaves slot hidden.
-assert.equal(await host.show({ ...validView, width: 0 }), false);
-assert.equal(errors.length, 1);
-assert.equal(root.hidden, true);
+const release = canvases.releaser();
+canvases.refs[0](null);
+canvases.refs[1](null);
+release();
+for (const canvas of [shown, hidden]) {
+  assert.equal(canvas.width, 0, "release zeroes canvas width to free GPU backing store");
+  assert.equal(canvas.height, 0, "release zeroes canvas height to free GPU backing store");
+}
+
+// HTML frames load into the hidden sandboxed iframe. A cancelled load stays
+// silent, and a stalled one times out with a message for the reader.
+const previous = { document: globalThis.document, raf: globalThis.requestAnimationFrame,
+  caf: globalThis.cancelAnimationFrame };
+globalThis.document = { hidden: false, addEventListener() {}, removeEventListener() {} };
+globalThis.requestAnimationFrame = callback => setTimeout(callback, 0);
+globalThis.cancelAnimationFrame = id => clearTimeout(id);
+try {
+  const iframe = () => {
+    const element = makeElement("iframe");
+    const listeners = new Map();
+    element.addEventListener = (type, listener) => listeners.set(type, listener);
+    element.removeEventListener = type => listeners.delete(type);
+    element.load = () => listeners.get("load")?.();
+    return element;
+  };
+  const pages = new LiveFrames(loadCanvas, 50);
+  const [current, next] = [iframe(), iframe()];
+  pages.refs[0](current);
+  pages.refs[1](next);
+  const first = pages.stage("html", "<p>one</p>", true);
+  assert.equal(next.getAttribute("srcdoc"), "<p>one</p>");
+  assert.equal(current.getAttribute("srcdoc"), null);
+  next.load();
+  assert.equal(await first.done, 1);
+  pages.show(1);
+
+  const cancelled = pages.stage("html", "<p>two</p>");
+  assert.equal(current.getAttribute("srcdoc"), "<p>two</p>");
+  cancelled.cancel();
+  current.load();
+  assert.equal(await cancelled.done, null);
+
+  await assert.rejects(pages.stage("html", "<p>three</p>").done,
+    error => error.name === "TimeoutError" && /^Frame loading timed out/.test(error.message));
+  pages.reset();
+  await assert.rejects(pages.stage("html", "<p>four</p>", true).done,
+    error => error.name === "TimeoutError" && /^View loading timed out/.test(error.message));
+  assert.equal(next.getAttribute("srcdoc"), "<p>four</p>", "reset paints the first frame into slot 1 again");
+} finally {
+  for (const [name, value] of [["document", previous.document],
+    ["requestAnimationFrame", previous.raf], ["cancelAnimationFrame", previous.caf]]) {
+    if (value === undefined) delete globalThis[name];
+    else globalThis[name] = value;
+  }
+}
 
 // 3. worker-core transfers CanvasView pixel buffer with zero copy and slices subviews safely.
 const posted = [];
@@ -230,4 +280,4 @@ try {
   globalThis.postMessage = origPostMessage;
 }
 
-console.log("PASS canvas validation, CanvasHost rendering/RAII cleanup, and worker zero-copy transfer");
+console.log("PASS canvas validation, live frame staging and cleanup, and worker zero-copy transfer");
