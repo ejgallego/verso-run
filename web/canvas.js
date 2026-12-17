@@ -13,8 +13,9 @@ function rgbaString(color) {
 
 export function drawCanvas(canvas, raw) {
   const data = validateCanvasView(raw);
-  canvas.width = data.width;
-  canvas.height = data.height;
+  // Writing either dimension resets the bitmap, even if the size is unchanged.
+  if (canvas.width !== data.width) canvas.width = data.width;
+  if (canvas.height !== data.height) canvas.height = data.height;
   canvas.style.aspectRatio = `${data.width} / ${data.height}`;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("2D canvas rendering context is unavailable");

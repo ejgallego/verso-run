@@ -54,8 +54,7 @@ def check_display(browser, url, output):
     check_row(5, 6)
     page.evaluate('choose(18, 12, 9)')
     check_row(9, 9)
-    assert page.evaluate('requests') == (
-        ['open', 'invoke'] + ['advance'] * 6 + [[5, 1], [9, 1]] + ['advance'] * 3)
+    assert page.evaluate('requests') == ['open', 'invoke', 'advance', [5, 1], [9, 1]]
     block.screenshot(path=output/'display.png')
     page.evaluate("""() => {
       window.painted = [];
@@ -89,18 +88,27 @@ def check_display(browser, url, output):
     page.set_viewport_size({'width': 380, 'height': 800})
     for control in [slider, factor]:
         assert control.evaluate("e => e.parentNode.scrollWidth <= e.parentNode.clientWidth")
+    # Fill nine missing rows in batches of four, four and one. A row within
+    # the second batch must also be available without another refinement.
+    page.evaluate('() => { painted.length = 0; choose(18); }')
+    check_row(18, 18)
+    assert page.evaluate('requests.slice(-3)') == [[18, 1], 'advance', 'advance']
+    assert page.evaluate('painted') == [f'Row {n} · cached through {n}' for n in (13, 17, 18)]
+    page.evaluate('choose(14)')
+    check_row(14, 18)
+    assert page.evaluate('requests.at(-1)') == [14, 1]
     page.evaluate("""() => {
       window.afterPost = () => {
         window.afterPost = null;
         document.querySelector('.lean-run-stop').click();
       };
-      choose(20);
+      choose(24);
     }""")
     expect(slider).to_have_count(0)
-    assert page.evaluate('requests.slice(-2)') == [[20, 1], 'terminate']
+    assert page.evaluate('requests.slice(-2)') == [[24, 1], 'terminate']
     run.click()
     check_row(6, 6)
-    assert page.evaluate('requests.slice(-8)') == ['open', 'invoke'] + ['advance'] * 6
+    assert page.evaluate('requests.slice(-3)') == ['open', 'invoke', 'advance']
     # Pascal waits at each target. Exercise the other two control states by
     # changing only the scheduling tag on the next two real observations.
     page.evaluate("""() => {
@@ -181,6 +189,12 @@ def check_canvas_display(browser, url, output):
     count = len(workers)
     slider.press('ArrowRight')
     check_column(97)
+    # Both buffers are warm. Reassigning an unchanged dimension also clears it.
+    block.evaluate("""el => {
+      window.resizes = [];
+      const observer = new MutationObserver(records => resizes.push(...records));
+      observer.observe(el, {subtree: true, attributes: true, attributeFilter: ['width', 'height']});
+    }""")
     slider.evaluate("""e => {
       for (const n of [110, 150, 210]) {
         e.value = n;
@@ -188,6 +202,7 @@ def check_canvas_display(browser, url, output):
       }
     }""")
     check_column(210)
+    assert page.evaluate('resizes.filter(r => r.target.matches("canvas")).length') == 0
     for slot in slots:
         assert slot.evaluate('c => c.isConnected && c.width > 0 && c.height > 0')
     assert count > 0 and len(workers) == count
