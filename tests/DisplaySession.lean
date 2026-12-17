@@ -95,12 +95,12 @@ private def stepper : Display Int Int Int where
   unless canvas.session.initial.frame.label == "5" && canvas.session.initial.demand == .idle do
     throw <| IO.userError "the initial event must apply once before terminal detection"
   let high ← Lean.Vir.RuntimeM.run htmlSlider
-  unless high.control.value == 5 && high.session.initial.frame.label == "5" do
+  unless (high.controls[0]?.map (·.value)) == some 5 && high.session.initial.frame.label == "5" do
     throw <| IO.userError "starting value above the range was not clamped"
   let low ← Lean.Vir.RuntimeM.run (echo.slider { label := "N", min := 2, max := 5, value := 0 } id)
-  unless low.control.value == 2 && low.session.initial.frame.label == "2" do
+  unless (low.controls[0]?.map (·.value)) == some 2 && low.session.initial.frame.label == "2" do
     throw <| IO.userError "starting value below the range was not clamped"
-  let past ← Lean.Vir.RuntimeM.run (high.session.dispatch 40)
+  let past ← Lean.Vir.RuntimeM.run (high.session.dispatch #[40])
   unless past.frame.label == "5" do throw <| IO.userError "slider event was not clamped"
   let s ← Lean.Vir.RuntimeM.run (stepper.start id)
   check s.initial 0 .step
@@ -108,4 +108,73 @@ private def stepper : Display Int Int Int where
   check (← Lean.Vir.RuntimeM.run (s.dispatch 5)) 6 .done
   check (← Lean.Vir.RuntimeM.run s.advance) 6 .done
 
+private structure Pair (α : Type) where
+  tens : α
+  ones : α
+
+private def digits : Pair Display.Slider :=
+  { ones := .range "Ones" 0 2 9, tens := .range "Tens" 1 4 5 }
+
+#eval show IO Unit from do
+  let view ← Lean.Vir.RuntimeM.run (echo.controls digits fun d => 10 * d.tens.toNat + d.ones.toNat)
+  unless view.controls.map (·.label) == #["Tens", "Ones"] && view.session.initial.frame.label == "42" do
+    throw <| IO.userError "the initial target must follow field declaration order"
+  for invalid in [#[1], #[1, 2, 3]] do
+    let result ← (Lean.Vir.RuntimeM.run (view.session.dispatch invalid)).toBaseIO
+    unless result matches .error _ do throw <| IO.userError "incomplete or excess target accepted"
+  let next ← Lean.Vir.RuntimeM.run (view.session.dispatch #[0, 100])
+  unless next.frame.label == "19" do throw <| IO.userError "expected independent field bounds"
+
+-- A bad declaration should name the field before generating any projections.
+private structure Mixed (α : Type) where
+  ok : α
+  other : UInt32
+
+private structure Nested (α : Type) where
+  inner : Pair α
+
+/-- error: expected a control record parameterized by the field type -/
+#guard_msgs in
+example : Display.Layout Option := by derive_display_layout
+
+private structure EmptyControls (α : Type) where
+
+/-- error: control field 'other' must have the record's type parameter as its type -/
+#guard_msgs in
+example : Display.Layout Mixed := by derive_display_layout
+
+/-- error: control field 'inner' must have the record's type parameter as its type -/
+#guard_msgs in
+example : Display.Layout Nested := by derive_display_layout
+
+/-- error: expected a nonempty control record -/
+#guard_msgs in
+example : Display.Layout EmptyControls := by derive_display_layout
+
+example : Display.Slider.hasLabel "  μ " = true := by decide
+example : Display.Slider.hasLabel " \t\n\u00a0\u3000" = false := by decide
+
+#eval show IO Unit from do
+  for bad in [{ digits.ones with label := "   " }, { digits.ones with max := 0 }] do
+    let settings := { digits with ones := bad }
+    let result ← (Lean.Vir.RuntimeM.run (echo.controls settings fun d => d.ones.toNat)).toBaseIO
+    let .error e := result | throw <| IO.userError "invalid second control accepted"
+    unless e.toString.contains "Slider 2" do throw e
+
 end VersoLeanRun.Test.DisplaySession
+
+-- The constructor must still resolve to the original record inside another namespace.
+namespace LayoutTest
+structure Axes (α : Type) where x : α
+abbrev Alias := Axes
+example : Display.Layout Alias := by derive_display_layout
+example : Display.Layout (fun α => Axes α) := by derive_display_layout
+
+namespace Inner
+structure LayoutTest.Axes (α : Type) where y : α
+example : Display.Layout _root_.LayoutTest.Axes := by derive_display_layout
+end Inner
+end LayoutTest
+
+example {F : Type → Type} (layout : Display.Layout F) : 0 < layout.size :=
+  layout.nonempty

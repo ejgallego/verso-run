@@ -17,7 +17,7 @@ elab "sessionSignature%" declaration:ident : term => do
   return toExpr (info.name.toString, signature.toExpectedSignatureJson)
 
 local instance : ToJson UInt32 := ⟨fun n => toJson n.toNat⟩
-deriving instance ToJson for Display.Slider, Curve.Frequencies, Viewport.Sliders
+deriving instance ToJson for Display.Slider, LeanRunGate.Curve.Frequencies, Viewport.Sliders
 
 def assets : Vir.Resources.ResourceSet := include_vir_assets (modules := #[Viewport, Curve])
 
@@ -42,4 +42,4 @@ def main (args : List String) : IO Unit := do
   writePlan "viewport" site.programPacks[0]! (sessionSignature% Viewport.start)
     (toJson Viewport.controls)
   writePlan "curve" site.programPacks[1]! (sessionSignature% Curve.start)
-    (toJson Curve.controls)
+    (toJson LeanRunGate.Curve.controls)

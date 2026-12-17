@@ -42,16 +42,21 @@ for (const { form, expectedExport } of forms) {
     const canvas = { width: 128, height: 128, pixels: { kind: "some", value: new Uint8Array(65536) },
       commands: [], caption: "Sample" };
     const frame = { label: "Row 5", content: pixels ? canvas : "<p>10</p>", error: { kind: "none" } };
-    const result = { control, frame, demand: "idle" };
+    const result = { controls: [control], frame, demand: "idle" };
     const format = value => formatPublishedResult(form, value, validateCanvasView);
     assert.equal(format(result), result);
+    assert.throws(() => format({ frame, demand: "idle" }), /controls/);
+    assert.throws(() => format({ ...result, controls: undefined }), /structured value/);
+    for (const controls of [null, [], control]) {
+      assert.throws(() => format({ ...result, controls }), /controls/);
+    }
     assert.equal(sameForm(form, { ...form, presentation: { kind: "display", frame: pixels ? "html" : "canvas" } }), false);
     if (pixels) assert.throws(() => formatPublishedResult(form, result), /view module/);
     assert.throws(() => format({ ...result, frame: { ...frame, content: pixels ? "" : canvas } }));
     assert.throws(() => format({ ...result, demand: "error" }), /demand/);
     assert.throws(() => format({ ...result, demand: "invalid" }), /demand/);
-    for (const bad of [{ min: 10 }, { max: 4 }, { value: -1 }, { label: "" }, { value: 1.1 }]) {
-      assert.throws(() => format({ ...result, control: { ...control, ...bad } }), /range/);
+    for (const bad of [{ min: 10 }, { max: 4 }, { value: -1 }, { label: "" }, { label: " \t\n\u00a0\u3000" }, { value: 1.1 }]) {
+      assert.throws(() => format({ ...result, controls: [control, { ...control, ...bad }] }), /range/);
     }
   } else if (presentationKind(form) === "sequence") {
     assert.equal(expectedExport.result.value.tag, "record");

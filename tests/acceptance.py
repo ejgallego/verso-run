@@ -1,7 +1,7 @@
 """Real native/browser acceptance; run from the repository root with uv/Playwright."""
 from harness import chromium_executable, run_command, inventory, serve_directory
 from signatures import type_name
-from display_session import check_display, check_canvas_display
+from display_session import check_display, check_canvas_display, check_curve
 from mandelbrot import check_mandelbrot
 import argparse, copy, functools, json, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -145,9 +145,11 @@ with serve_directory(server_root) as base:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, executable_path=chromium_executable(p))
         check_display(browser, base + 'root/Pascal___s-triangle/', OUTPUT)
-        record('retained display reuses rows, coalesces targets, suppresses stale frames and restarts cleanly')
+        record('HTML display reuses rows, coalesces two sliders during iframe load and restarts cleanly')
         check_canvas_display(browser, base + "root/Color-sampler/", OUTPUT)
         record("live canvas reuses pixels, draws overlays and releases the worker on Stop")
+        check_curve(browser, base + "root/Lissajous-curves/", OUTPUT)
+        record("two sliders coalesce into one target during playback and preserve ordered steps")
         check_mandelbrot(browser, base + "root/Mandelbrot-explorer/", OUTPUT)
         record("Mandelbrot pixels match fresh orbits and retargeting reuses all completed work")
         page = browser.new_page(viewport={'width':1280,'height':1100})

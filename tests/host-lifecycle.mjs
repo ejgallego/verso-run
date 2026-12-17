@@ -351,9 +351,9 @@ async function seedDisplay({ requests, workers }, h, seed = "7") {
 await test("A display session runs one operation at a time; a rejected overlap leaves it intact", async () => {
   const fx = await displayFixture({ holdWorker: true });
   const h = fx.host(), worker = await seedDisplay(fx, h);
-  const held = h.dispatch("10"); await tick();
+  const held = h.dispatch([10]); await tick();
   const posted = worker.messages.length;
-  await assert.rejects(h.dispatch("11"), /already running/);
+  await assert.rejects(h.dispatch([11]), /already running/);
   await assert.rejects(h.advance(), /already running/);
   await assert.rejects(h.invoke("8"), /already running/);
   assert.equal(worker.messages.length, posted, "overlaps post nothing");
@@ -370,7 +370,7 @@ await test("Stop retires a display session synchronously; its late frames change
   const fx = await displayFixture({ holdWorker: true });
   const states = [], h = fx.host((state, value) => states.push([state, value]));
   const worker = await seedDisplay(fx, h);
-  const held = outcome(h.dispatch("10")); await tick();
+  const held = outcome(h.dispatch([10])); await tick();
   const call = worker.messages.at(-1);
   assert.equal(call.operation, "dispatch");
   h.stop();
@@ -384,7 +384,7 @@ await test("Stop retires a display session synchronously; its late frames change
   }
   await tick();
   assert.equal(states.length, seen, "late frames reach no state");
-  await assert.rejects(h.dispatch("11"), /session/);
+  await assert.rejects(h.dispatch([11]), /session/);
   await assert.rejects(h.advance(), /session/);
   assert.equal(worker.messages.length, posted, "nothing is posted to a retired worker");
   assert.equal(fx.workers.length, 1);
@@ -402,15 +402,15 @@ await test("Display hosts share a plan but not a session; stopping one leaves th
   const owner = seed => workers.find(w => w.messages.some(m => m.operation === "invoke" && m.input === seed));
   const wa = owner("1"), wb = owner("2");
   assert.notEqual(wa, wb);
-  assert.equal(await promptly(a.dispatch("10")), "10");
+  assert.deepEqual(await promptly(a.dispatch([10])), [10]);
   assert.equal(operations(wb).includes("dispatch"), false);
   a.stop();
   assert.equal(wa.terminated, true);
   assert.equal(wb.terminated, undefined);
-  assert.equal(await promptly(b.dispatch("20")), "20");
+  assert.deepEqual(await promptly(b.dispatch([20])), [20]);
   await promptly(b.advance());
   assert.deepEqual(operations(wb), ["open", "invoke", "dispatch", "advance"]);
-  await assert.rejects(a.dispatch("11"), /session/);
+  await assert.rejects(a.dispatch([11]), /session/);
   a.dispose(); b.dispose();
 });
 
@@ -426,13 +426,14 @@ await test("Reset after an invalid restart retires the idle display worker", asy
 await test("Display frames identify the accepted target and reject out-of-range events before dispatch", async () => {
   const { workerHandler } = await import("../web/worker-core.js");
   const frame = { label: "Row", content: "", error: { kind: "none" } };
-  const initial = { frame, demand: "idle" };
+  let initial = { frame, demand: "idle" };
   const calls = [], posted = [];
   globalThis.postMessage = message => posted.push(structuredClone(message));
   try {
     const handler = workerHandler(async () => ({
       call: () => ({
-        control: { label: "Row", min: 2, max: 10, value: 6 }, initial,
+        controls: [{ label: "Row", min: 2, max: 10, value: 6 },
+          { label: "Column", min: 0, max: 20, value: 1 }], initial,
         dispatch(value) { calls.push(value); return { frame, demand: "refine" }; },
         advance: () => ({ frame, demand: "done" }),
       }),
@@ -443,13 +444,26 @@ await test("Display frames identify the accepted target and reject out-of-range 
         description: { ...description, form: displayForm } } });
       return posted.at(-1);
     };
-    assert.equal((await send("invoke", "6")).result.control.value, 6);
-    assert.equal((await send("dispatch", "9")).result.control.value, 9);
+    const values = result => result.controls.map(c => c.value);
+    const start = async () => assert.deepEqual(values((await send("invoke", "6")).result), [6, 1]);
+    await start();
+    assert.deepEqual(values((await send("dispatch", [9, 15])).result), [9, 15]);
     const final = (await send("advance")).result;
     assert.equal(final.demand, "done");
-    assert.equal(final.control.value, 9);
-    assert.match((await send("dispatch", "11")).error, /outside range/);
-    assert.deepEqual(calls, ["9"]);
+    assert.deepEqual(values(final), [9, 15]);
+    // A valid request after a terminal observation must not change its
+    // accepted target or call the model again.
+    assert.match((await send("dispatch", [8, 3])).error, /finished/);
+    initial = { frame: { ...frame, error: { kind: "some", value: "invalid" } }, demand: "error" };
+    await start();
+    assert.match((await send("advance")).error, /finished/);
+    initial = { frame, demand: "idle" };
+    for (const bad of [[1, 15], [2, 21], [4, 1.5], [2, "3"], [3, ,], [3], [3, 5, 6], "3"]) {
+      // Each rejected packet retires its session.
+      await start();
+      assert.match((await send("dispatch", bad)).error, /outside range|one value per slider/);
+    }
+    assert.deepEqual(calls, [[9, 15]]);
   } finally { delete globalThis.postMessage; }
 });
 

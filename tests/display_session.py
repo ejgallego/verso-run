@@ -18,32 +18,35 @@ def check_display(browser, url, output):
           if (data.description?.declaration !== "LeanRunGate.pascal") return;
           owners.add(this);
           window.displayWorker = this;
-          requests.push(data.operation === "dispatch" ? "target:" + data.input : data.operation);
+          requests.push(data.operation === "dispatch" ? data.input : data.operation);
           if (data.operation === "dispatch") window.afterPost?.();
         };
         Worker.prototype.terminate = function() {
           if (owners.has(this)) requests.push("terminate");
           terminate.call(this);
         };
-        window.choose = (...values) => {
-          const input = document.querySelector('.lean-run-target input');
+        window.adjust = (i, ...values) => {
+          const input = document.querySelectorAll('.lean-run-target input')[i];
           for (const value of values) {
             input.value = value;
             input.dispatchEvent(new Event('input', { bubbles: true }));
           }
         };
+        window.choose = (...values) => adjust(0, ...values);
     """)
     page.goto(url)
     block = page.locator('.lean-run[data-experiment*="pascal"]')
     run = block.locator('[type="submit"]')
     slider = block.get_by_role('slider', name='Row')
+    factor = block.get_by_role('slider', name='Value of x')
     label = block.locator('.lean-run-sequence-position')
     chart = block.frame_locator('iframe[data-preview=current]').locator('p')
 
-    def check_row(n, cached):
+    def check_row(n, cached, x=1):
         expect(label).to_have_text(f'Row {n} · cached through {cached}', timeout=15000)
-        expect(chart).to_contain_text(f'Sum {2**n} ·')
+        expect(chart).to_contain_text(f'Sum {(1 + x)**n} ·')
         expect(slider).to_have_value(str(n))
+        expect(factor).to_have_value(str(x))
 
     run.click()
     check_row(6, 6)
@@ -52,21 +55,40 @@ def check_display(browser, url, output):
     page.evaluate('choose(18, 12, 9)')
     check_row(9, 9)
     assert page.evaluate('requests') == (
-        ['open', 'invoke'] + ['advance'] * 6 + ['target:5', 'target:9'] + ['advance'] * 3)
+        ['open', 'invoke'] + ['advance'] * 6 + [[5, 1], [9, 1]] + ['advance'] * 3)
     block.screenshot(path=output/'display.png')
     page.evaluate("""() => {
       window.painted = [];
       const label = document.querySelector('.lean-run-sequence-position');
       new MutationObserver(() => painted.push(label.textContent))
         .observe(label, {childList:true, characterData:true, subtree:true});
-      window.afterPost = () => { window.afterPost = null; choose(4, 3); };
+      // Hold the staged frame at load while the reader changes both
+      // controls. The visible frame and the worker must wait for paint.
+      document.addEventListener("load", function hold(e) {
+        if (!e.target.matches?.("iframe[data-preview=next]")) return;
+        document.removeEventListener("load", hold, true);
+        e.stopImmediatePropagation();
+        e.target.dataset.held = "true";
+      }, true);
       choose(2);
     }""")
-    check_row(3, 9)
-    assert page.evaluate('requests.slice(-2)') == ['target:2', 'target:3']
+    held = block.locator('iframe[data-held]')
+    expect(held).to_have_count(1)
+    page.evaluate('() => { choose(4); adjust(1, 3); choose(3); }')
+    expect(label).to_have_text('Row 9 · cached through 9')
+    assert page.evaluate('requests.at(-1)') == [2, 1]
+    held.dispatch_event('load')
+    check_row(3, 9, 3)
+    expect(block.frame_locator('iframe[data-preview=current]').get_by_role('img')).to_have_accessible_name(
+        'Terms for x = 3: [1, 9, 27, 27]')
+    assert page.evaluate('requests.slice(-2)') == [[2, 1], [3, 3]]
     assert all('Row 2 ' not in text for text in page.evaluate('painted'))
+    factor.press('Home')
+    check_row(3, 9)
+    assert page.evaluate('requests.at(-1)') == [3, 1]
     page.set_viewport_size({'width': 380, 'height': 800})
-    assert slider.evaluate("e => e.parentNode.scrollWidth <= e.parentNode.clientWidth")
+    for control in [slider, factor]:
+        assert control.evaluate("e => e.parentNode.scrollWidth <= e.parentNode.clientWidth")
     page.evaluate("""() => {
       window.afterPost = () => {
         window.afterPost = null;
@@ -75,7 +97,7 @@ def check_display(browser, url, output):
       choose(20);
     }""")
     expect(slider).to_have_count(0)
-    assert page.evaluate('requests.slice(-2)') == ['target:20', 'terminate']
+    assert page.evaluate('requests.slice(-2)') == [[20, 1], 'terminate']
     run.click()
     check_row(6, 6)
     assert page.evaluate('requests.slice(-8)') == ['open', 'invoke'] + ['advance'] * 6
@@ -117,7 +139,7 @@ def check_display(browser, url, output):
     }""")
     check_row(4, 6)
     expect(slider).to_be_disabled()
-    assert page.evaluate('requests.at(-1)') == 'target:4'
+    assert page.evaluate('requests.at(-1)') == [4, 1]
     block.locator('input[type=text]').fill('invalid')
     run.click()
     expect(slider).to_have_count(0)
@@ -179,5 +201,117 @@ def check_canvas_display(browser, url, output):
     run.click()
     check_column(96)
     assert len(workers) > count
+    assert not errors, errors
+    page.close()
+
+
+def check_curve(browser, url, output):
+    page = browser.new_page(viewport={'width': 960, 'height': 980})
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.goto(url)
+    block = page.locator('.lean-run[data-experiment*="lissajous"]')
+    run = block.locator('[type="submit"]')
+    x = block.get_by_role('slider', name='Horizontal cycles')
+    y = block.get_by_role('slider', name='Vertical cycles')
+    play = block.locator('.lean-run-play')
+    step = block.locator('.lean-run-step')
+
+    def check(horizontal, vertical, tick):
+        expect(block.locator('.lean-run-sequence-position')).to_have_text(f'Step {tick}', timeout=20000)
+        expect(block.locator('canvas[data-preview=current]')).to_have_accessible_name(
+            f'Frequency ratio {horizontal} ∶ {vertical}')
+        expect(x).to_have_value(str(horizontal))
+        expect(y).to_have_value(str(vertical))
+
+    run.click()
+    check(3, 2, 0)
+    # These Steps must not disappear behind the first outstanding request.
+    step.evaluate('e => { for (let i = 0; i < 9; ++i) e.click(); }')
+    check(3, 2, 9)
+    # Supersede a real tick and let its canvas paint finish before the host
+    # promise resolves. A skipped paint must still release the next target.
+    page.evaluate("""async () => {
+      const { ExperimentHost } = await import(new URL("../lean-run/host.js", location.href));
+      const advance = ExperimentHost.prototype.advance;
+      ExperimentHost.prototype.advance = async function() {
+        ExperimentHost.prototype.advance = advance;
+        const result = await advance.call(this);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return result;
+      };
+      const post = Worker.prototype.postMessage;
+      window.sent = [];
+      Worker.prototype.postMessage = function(data, ...args) {
+        post.call(this, data, ...args);
+        if (data.description?.declaration !== "LeanRunGate.lissajous") return;
+        sent.push(data.operation === "dispatch" ? data.input : data.operation);
+        if (sent.length !== 1) return;
+        const inputs = document.querySelectorAll(".lean-run-target input");
+        for (const [i, value] of [[0, 6], [1, 4], [0, 5]]) {
+          inputs[i].value = value;
+          inputs[i].dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      };
+    }""")
+    play.click()
+    check(5, 4, 10)
+    expect(play).to_have_text('Play')
+    assert page.evaluate('sent') == ['advance', [5, 4]]
+    block.screenshot(path=output/'lissajous.png')
+    y.press('ArrowRight')
+    check(5, 5, 10)
+    expect(y).to_be_focused()
+    # A target before a Step must reach the model even if another edit
+    # follows in the same task.
+    page.evaluate("""() => {
+      const [x, y] = document.querySelectorAll(".lean-run-target input");
+      const set = (input, value) => {
+        input.value = value;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      const tick = () => document.querySelector(".lean-run-step").click();
+      set(x, 7); set(y, 3); tick(); tick(); set(y, 5); set(x, 4); tick();
+    }""")
+    check(4, 5, 13)
+    assert page.evaluate('sent') == [
+        'advance', [5, 4], [5, 5], [7, 3], 'advance', 'advance', [4, 5], 'advance']
+    # Start Play with explicit work queued. Pause as soon as the first
+    # frame commits. Neither the playback delay nor Pause may park the tail.
+    block.get_by_role('combobox').select_option('2000')
+    for mixed in (False, True):
+        page.evaluate("""mixed => {
+          const play = document.querySelector(".lean-run-play");
+          const step = document.querySelector(".lean-run-step");
+          const controls = document.querySelectorAll(".lean-run-target input");
+          const set = (i, value) => {
+            controls[i].value = value;
+            controls[i].dispatchEvent(new Event("input", { bubbles: true }));
+          };
+          const observer = new MutationObserver(() => {
+            observer.disconnect();
+            // Pause after the worker and presentation promises settle.
+            setTimeout(() => play.click(), 0);
+          });
+          observer.observe(document.querySelector(".lean-run-canvas-figure"),
+            { subtree: true, attributes: true, attributeFilter: ["data-preview"] });
+          if (mixed) { set(0, 7); step.click(); set(1, 6); }
+          else { step.click(); step.click(); step.click(); }
+          play.click();
+        }""", mixed)
+        if mixed:
+            check(7, 6, 17)
+            assert page.evaluate('sent.slice(-3)') == [[7, 5], 'advance', [7, 6]]
+        else:
+            check(4, 5, 16)
+            assert page.evaluate('sent.slice(-3)') == ['advance'] * 3
+        expect(play).to_have_text('Play')
+    page.set_viewport_size({'width': 380, 'height': 800})
+    for slider in [x, y]:
+        assert slider.evaluate('e => e.parentNode.scrollWidth <= e.parentNode.clientWidth')
+    block.locator('.lean-run-stop').click()
+    expect(block.get_by_role('slider')).to_have_count(0)
+    run.click()
+    check(3, 2, 0)
     assert not errors, errors
     page.close()

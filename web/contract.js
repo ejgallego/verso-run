@@ -138,20 +138,38 @@ export function formatPublishedResult(form, result, validateCanvas) {
   } else if (presentation.kind === "automaton") {
     frameErrorText(result);
   } else if (presentation.kind === "display") {
-    const { frame, demand, control } = result;
+    const { frame, demand, controls } = result;
     frameErrorText(frame, presentation.frame);
     if (!["idle", "step", "refine", "done", "error"].includes(demand) ||
         (frame.error.kind === "some") !== (demand === "error")) {
       throw new Error("Lean returned an invalid display demand");
     }
-    if (!control || typeof control.label !== "string" || !control.label.trim() ||
-        ![control.min, control.value, control.max].every(n => Number.isInteger(n) && n >= 0 && n <= 0xffffffff) ||
-        control.min >= control.max || control.value < control.min || control.value > control.max) {
-      throw new Error("Lean returned an invalid slider range");
+    if (!Array.isArray(controls) || !controls.length) throw new Error("Missing display controls");
+    for (const [i, control] of controls.entries()) {
+      if (!control || typeof control.label !== "string" || !control.label.trim() ||
+          ![control.min, control.value, control.max].every(isUInt32) ||
+          control.min >= control.max || control.value < control.min || control.value > control.max) {
+        throw new Error(`Lean returned an invalid label or range for slider ${i + 1}`);
+      }
     }
   }
   return result;
 }
+
+const isUInt32 = n => Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
+
+// The host checks the wire type. Only the worker owns the session's ranges.
+export function validateTarget(values, controls) {
+  if (!Array.isArray(values) || !values.length || (controls && values.length !== controls.length)) {
+    throw new Error("Expected one value per slider");
+  }
+  for (const [i, n] of values.entries()) {
+    if (!isUInt32(n) || (controls && (n < controls[i].min || n > controls[i].max))) {
+      throw new Error("Slider value outside range");
+    }
+  }
+}
+
 export function validateInput(shape, value) {
   if (typeof value !== "string") throw new Error("Input must be text");
   if (shape === "string") {

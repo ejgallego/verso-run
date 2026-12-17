@@ -1,5 +1,4 @@
 module
-public import Controls
 public import LeanRunGate.Mandelbrot
 public meta import Vir.Attributes
 public section
@@ -13,8 +12,8 @@ structure Sliders where
   limit : Display.Slider
 
 def controls : Sliders :=
-  { zoom := Controls.slider "Zoom" 0 0 8
-    limit := Controls.slider "Iterations" 8 16 128 }
+  { zoom := .range "Zoom" 0 0 8
+    limit := .range "Iterations" 8 16 128 }
 
 /-- Center in 1/256 of a pixel of the original image, and a power-of-two
 magnification. The original 256 × 192 image has center (32768, 24576). -/
@@ -31,8 +30,8 @@ structure Target where
 
 def Target.bounded (t : Target) : Target :=
   { window := { x := min 65536 t.window.x, y := min 49152 t.window.y,
-                zoom := Controls.clamp controls.zoom t.window.zoom }
-    limit := Controls.clamp controls.limit t.limit }
+                zoom := Display.Slider.clamp controls.zoom t.window.zoom }
+    limit := Display.Slider.clamp controls.limit t.limit }
 
 private def field (w : Window) : Field :=
   let scale := (2 ^ w.zoom.toNat : Nat).toFloat

@@ -479,7 +479,7 @@ export function createRunUi(React) {
     const hostRef = useRef(null);
     const playerRef = useRef(null);
     const tokenRef = useRef(0);
-    const committedTokenRef = useRef(0);
+    const settledTokenRef = useRef(0);
     const stateRef = useRef("idle");
     const readyRef = useRef(false);
     const rerunRef = useRef(false);
@@ -523,12 +523,15 @@ export function createRunUi(React) {
       pendingEmitRef.current = { state: nextState, result, seq: transitionSeqRef.current };
     };
 
-    const settleCommit = (ok, expectedToken = null) => {
+    const settleCommit = (expectedToken = null) => {
+      // Both painted and superseded frames can settle before the host
+      // promise resumes and installs its waiter. Cancellation has no token.
+      if (expectedToken !== null) settledTokenRef.current = expectedToken;
       const entry = commitResolverRef.current;
       if (!entry) return;
       if (expectedToken !== null && entry.token !== expectedToken) return;
       commitResolverRef.current = null;
-      entry.resolve(ok);
+      entry.resolve(expectedToken !== null);
     };
 
     const transition = (nextState, text = "") => {
@@ -557,7 +560,7 @@ export function createRunUi(React) {
     };
 
     const clearView = keep => {
-      settleCommit(false);
+      settleCommit();
       if (keep && viewPayloadRef.current) {
         setRetained(true);
         // For automata, cancel any in-flight staged frame immediately while
@@ -580,7 +583,7 @@ export function createRunUi(React) {
       transitionSeqRef.current++;
       pendingEmitRef.current = null;
       clearTimeout(viewTimerRef.current);
-      settleCommit(false);
+      settleCommit();
       rerunRef.current = false;
       resumeAfterStartRef.current = false;
       readyRef.current = false;
@@ -597,7 +600,7 @@ export function createRunUi(React) {
 
     const displayViewError = (token, error) => {
       if (token !== undefined && token !== tokenRef.current) return;
-      settleCommit(false);
+      settleCommit();
       setRetained(false);
       viewPayloadRef.current = null;
       setViewPayload(null);
@@ -615,7 +618,6 @@ export function createRunUi(React) {
 
     const onViewReady = (token, customValue) => {
       if (token !== tokenRef.current) return;
-      committedTokenRef.current = token;
       setRetained(false);
       const current = viewPayloadRef.current;
       if (isLive) {
@@ -633,7 +635,7 @@ export function createRunUi(React) {
           queueEmit(shownState, ok ? frame : null);
           // Settle this completed commit BEFORE play() starts the next advance
           // and installs its own commit resolver.
-          settleCommit(true, token);
+          settleCommit(token);
           if (ok && shouldResume && !pausedRef.current && (!isDisplay || current.stage.demand === "step")) playerRef.current?.play();
         } else {
           if (!ok) {
@@ -643,13 +645,13 @@ export function createRunUi(React) {
           }
           transition(ok ? "success" : "failed");
           queueEmit(ok ? "success" : "failed", ok ? frame : null);
-          settleCommit(true, token);
+          settleCommit(token);
         }
         return;
       }
       transition("success");
       queueEmit("success", customValue ?? current?.data ?? null);
-      settleCommit(true, token);
+      settleCommit(token);
     };
 
     const handlePause = () => {
@@ -695,7 +697,7 @@ export function createRunUi(React) {
       const liveFrame = (value, token, isInitial) => ({
         kind, hasBoard: true,
         stage: isDisplay
-          ? { data: value.frame, control: value.control, demand: value.demand, token, isInitial }
+          ? { data: value.frame, controls: value.controls, demand: value.demand, token, isInitial }
           : { data: value, token, isInitial },
       });
       const host = new ExperimentHost(description, (nextState, value = "", meta = null) => {
@@ -761,7 +763,7 @@ export function createRunUi(React) {
         else await host.advance();
         if (!alive) throw new DOMException("Presentation stopped", "AbortError");
         const expectedToken = tokenRef.current;
-        if (committedTokenRef.current === expectedToken) return;
+        if (settledTokenRef.current === expectedToken) return;
         commitResolverRef.current = { token: expectedToken, resolve: resolveCommit };
         if (!await waitCommit) throw new DOMException("Presentation stopped", "AbortError");
       }, () => {
@@ -776,7 +778,7 @@ export function createRunUi(React) {
         alive = false;
         tokenRef.current++;
         clearTimeout(viewTimerRef.current);
-        settleCommit(false);
+        settleCommit();
         player?.reset();
         host.dispose();
         hostRef.current = null;
@@ -1047,15 +1049,17 @@ export function createRunUi(React) {
           else playerRef.current?.play();
         },
         onStep: () => {
-          if (readyRef.current && !document.hidden) void playerRef.current?.step();
+          if (!readyRef.current || document.hidden) return;
+          if (isDisplay) playerRef.current?.requestStep();
+          else void playerRef.current?.step();
         },
         acceptStage: stage => {
           if (stage.token !== tokenRef.current) return false;
           // A newer target arrived before this frame painted. Keep the last
           // complete image while the next event uses the updated model.
-          if (isDisplay && playerRef.current?.target != null &&
+          if (isDisplay && playerRef.current?.hasNextTarget &&
               !["done", "error"].includes(stage.demand)) {
-            settleCommit(true, stage.token);
+            settleCommit(stage.token);
             return false;
           }
           return true;

@@ -4,6 +4,7 @@ import LeanRunGate.Helper
 import LeanRunTyped.Examples
 import LeanRunGate.Stack
 import LeanRunGate.Mandelbrot
+import LeanRunGate.Curve
 import LeanRunSequence.Examples
 import LeanRunRendered.Examples
 import LeanRunSequence.Life
@@ -453,44 +454,54 @@ def renderState (state : State) : Html :=
 
 # Pascal's triangle
 
-Run once, then drag the row slider. Each bar represents a coefficient in the
-expansion of `(1 + x)ⁿ`. Lean builds one row at a time and remembers the rows
-it has already computed. Move back to a smaller row and then forward again
-to see when the cache grows. Restart clears the cache.
+Each bar shows one term of `(1 + x)ⁿ`. With `x = 1`, the bars show row
+`n` of Pascal's triangle. Increase `x` to see how the larger powers of
+`x` shift the peak to the right.
+
+Lean remembers each row of coefficients. Change `x` or return to an earlier
+row to reuse those coefficients. Only a higher row extends the cache.
+Restart clears it.
 
 ```leanRun (entry := LeanRunGate.pascal) (input := "6") (label := "Starting row") (height := 155) +collapsed
+public structure PascalTarget (α : Type) where
+  row : α
+  x : α
+
 public inductive PascalEvent where
-  | choose : Nat → PascalEvent
+  | choose : PascalTarget UInt32 → PascalEvent
   | extend
 
 public def LeanRunGate.pascal (seed : Nat) : Lean.Vir.RuntimeM (DisplayView Lean.Html) :=
-  let model : Display (Nat × Array (Array Nat)) PascalEvent Lean.Html := {
-    initial := (0, #[#[1]])
+  let settings : PascalTarget Display.Slider :=
+    { row := { label := "Row", max := 24, value := (min seed 24).toUInt32 }
+      x := .range "Value of x" 1 1 4 }
+  let model : Display (PascalTarget UInt32 × Array (Array Nat)) PascalEvent Lean.Html := {
+    initial := (⟨0, 1⟩, #[#[1]])
     update := fun (target, rows) event => match event with
-      | .choose n => (n, rows)
+      | .choose next => (next, rows)
       | .extend =>
         let last := rows.back!
         let row := (Array.range (last.size + 1)).map fun i =>
           (if i == 0 then 0 else last[i - 1]!) + last[i]?.getD 0
         (target, rows.push row)
     next := fun (target, rows) =>
-      if rows.size <= target then .refine .extend else .idle
+      if rows.size <= target.row.toNat then .refine .extend else .idle
     observe := fun (target, rows) =>
-      let n := min target (rows.size - 1)
-      let row := rows[n]!
-      let peak := row.foldl max 1
-      let bars := row.map fun value =>
+      let n := min target.row.toNat (rows.size - 1)
+      let terms := rows[n]!.mapIdx fun k coeff => coeff * target.x.toNat ^ k
+      let peak := terms.foldl max 1
+      let bars := terms.map fun value =>
         let height := 4 + 88 * value / peak
         html%{<div title={toString value}
           style={s!"flex:1;background:#0d9488;border-radius:4px 4px 0 0;height:{height}px"}></div>}
       { label := s!"Row {n} · cached through {rows.size - 1}"
         content := html%{<div>
-          <div role="img" aria-label={s!"Coefficients: {row.toList}"}
+          <div role="img" aria-label={s!"Terms for x = {target.x}: {terms.toList}"}
                style="display:flex;align-items:end;gap:3px;height:96px">{Lean.Html.ofArray bars}</div>
           <p style="font:13px system-ui;color:#334155;text-align:center;margin:8px 0">
-            {s!"Sum {row.foldl (· + ·) 0} · peak {peak}"}</p>
+            {s!"Sum {terms.foldl (· + ·) 0} · peak {peak}"}</p>
         </div>} } }
-  model.slider { label := "Row", max := 24, value := (min seed 24).toUInt32 } .choose
+  model.controls settings .choose
 ```
 
 # Color sampler
@@ -539,4 +550,16 @@ public def LeanRunGate.explore (seed : Nat) : Lean.Vir.RuntimeM (DisplayView Can
   LeanRunGate.Mandelbrot.model.slider
     { label := "Iterations", min := 8, max := 128, value := (min seed 128).toUInt32 }
     .choose
+```
+
+# Lissajous curves
+
+Choose Run, then Play. The gold point moves along the curve as two
+oscillations carry it horizontally and vertically. Try three horizontal
+cycles and two vertical cycles, then change either frequency. The motion
+pauses at the current step. Choose Step to follow the new path one tick at a time.
+
+```leanRun (entry := LeanRunGate.lissajous) (input := "0") (label := "Starting step") +collapsed
+public def LeanRunGate.lissajous (step : Nat) : Lean.Vir.RuntimeM (DisplayView CanvasView) :=
+  (LeanRunGate.Curve.model step).controls LeanRunGate.Curve.controls .tune
 ```

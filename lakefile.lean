@@ -121,7 +121,8 @@ input_file anchorInfoviewHelper where
 
 lean_lib LeanRunGateProgram where
   srcDir := "demo/chapters"
-  roots := #[`LeanRunGate.Chapter, `LeanRunGate.Helper, `LeanRunGate.Stack, `LeanRunGate.Mandelbrot]
+  roots := #[`LeanRunGate.Chapter, `LeanRunGate.Helper, `LeanRunGate.Stack,
+    `LeanRunGate.Mandelbrot, `LeanRunGate.Curve]
   needs := #[anchorGateHelper, anchorGateStack, anchorTypedExamples,
     anchorSequenceExamples, anchorSequenceLife, anchorRenderedExamples]
 
@@ -201,7 +202,7 @@ lean_exe «lean-run-slides-demo» where
 -- Standalone typed-input experiment, outside the document's export set.
 lean_lib LeanRunViewportFixture where
   srcDir := "tests/viewport"
-  roots := #[`Viewport, `Curve, `Controls]
+  roots := #[`Viewport, `Curve]
 
 -- A plain Lean client, with no Verso document or authoring adapter.
 lean_lib LeanRunClientFixture where
