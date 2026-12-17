@@ -458,9 +458,9 @@ Each bar shows one term of `(1 + x)ⁿ`. With `x = 1`, the bars show row
 `n` of Pascal's triangle. Increase `x` to see how the larger powers of
 `x` shift the peak to the right.
 
-Lean remembers each row of coefficients. Change `x` or return to an earlier
-row to reuse those coefficients. Only a higher row extends the cache.
-Restart clears it.
+Lean computes up to four new rows per frame and remembers every row.
+Change `x` or return to an earlier row to reuse those coefficients.
+Restart clears the cache.
 
 ```leanRun (entry := LeanRunGate.pascal) (input := "6") (label := "Starting row") (height := 155) +collapsed
 public structure PascalTarget (α : Type) where
@@ -477,13 +477,17 @@ public def LeanRunGate.pascal (seed : Nat) : Lean.Vir.RuntimeM (DisplayView Lean
       x := .range "Value of x" 1 1 4 }
   let model : Display (PascalTarget UInt32 × Array (Array Nat)) PascalEvent Lean.Html := {
     initial := (⟨0, 1⟩, #[#[1]])
-    update := fun (target, rows) event => match event with
-      | .choose next => (next, rows)
-      | .extend =>
+    update := fun (target, rows) event =>
+      let goal := match event with
+        | .choose next => next
+        | .extend => target
+      let extend := fun (rows : Array (Array Nat)) =>
         let last := rows.back!
         let row := (Array.range (last.size + 1)).map fun i =>
           (if i == 0 then 0 else last[i - 1]!) + last[i]?.getD 0
-        (target, rows.push row)
+        rows.push row
+      let missing := goal.row.toNat + 1 - rows.size
+      (goal, Nat.repeat extend (min 4 missing) rows)
     next := fun (target, rows) =>
       if rows.size <= target.row.toNat then .refine .extend else .idle
     observe := fun (target, rows) =>

@@ -130,6 +130,29 @@ await assert.rejects(canvases.stage("canvas", { ...validView, width: 0 }).done);
 assert.equal(hidden.width, 4, "the shown frame survives a failed paint");
 await assert.rejects(new LiveFrames(loadCanvas).stage("canvas", validView).done, /Missing staged live preview/);
 
+// Reuse the first buffer for an empty vector frame. No bitmap or opaque
+// background can hide a missing clear.
+canvases.show(await canvases.stage("canvas", validView).done);
+const dimensions = [];
+for (const key of ["width", "height"]) {
+  let current = hidden[key];
+  Object.defineProperty(hidden, key, {
+    get() { return current; },
+    set(value) { dimensions.push(key); current = value; },
+  });
+}
+const beforeEmpty = ops.length;
+const empty = { ...validView, pixels: { kind: "none" }, commands: [] };
+assert.equal(await canvases.stage("canvas", empty).done, 1);
+assert.deepEqual(ops.slice(beforeEmpty).filter(([op]) => op === "clearRect"),
+  [["clearRect", 0, 0, 4, 3]]);
+
+assert.deepEqual(dimensions, []);
+// Discard the empty stage and repaint the same hidden slot with a new width.
+assert.equal(await canvases.stage("canvas", { ...empty, width: 5 }).done, 1);
+assert.deepEqual(dimensions, ["width"]);
+assert.equal(hidden.style.aspectRatio, "5 / 3");
+
 const release = canvases.releaser();
 canvases.refs[0](null);
 canvases.refs[1](null);
