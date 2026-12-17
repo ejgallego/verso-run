@@ -2,11 +2,11 @@ import Lake
 open Lake DSL
 
 -- VIR's source revision also selects its matching browser runtime.
-require verso from git "https://github.com/leanprover/verso.git" @ "38c6773641843621c38125e220702c6230a3faae"
-require lean_vir from git "https://github.com/leanprover/lean-vir" @ "b68964c0b8fbe2f8f210d5193001b788ca916b34"
-require illuminate from git "https://github.com/leanprover/illuminate" @ "4cd138b97ba9b81a9f297f54c252936827009a84"
-require «verso-slides» from git "https://github.com/leanprover/verso-slides" @ "538005139dab642df15956b9352e6b83d56fee15"
-require «verso-cast» from git "https://github.com/ejgallego/verso-cast" @ "1bcc67e05ddca3ae5e2bec3c1add35ebf103715f"
+require verso from git "https://github.com/leanprover/verso.git" @ "df1f1b371ac1dddb9f817ac91e54f4745ab6e0df"
+require lean_vir from git "https://github.com/leanprover/lean-vir" @ "343309c7a62e9de54ebf8838d368882b7fb1f29f"
+require illuminate from git "https://github.com/leanprover/illuminate" @ "81c656a1af8a0a50a7c40c8a196f599bf35cdd56"
+require «verso-slides» from git "https://github.com/leanprover/verso-slides" @ "803b9b2999de78811c6d8ee39ea749b4029f75f1"
+require «verso-cast» from git "https://github.com/ejgallego/verso-cast" @ "be133f1eac1c7579afb69c463474f731859c9fe5"
 
 package verso_run where
   enableArtifactCache := true

@@ -48,7 +48,7 @@ without installing Lean.
 ## Try it locally
 
 Install [elan](https://github.com/leanprover/elan) and Python 3.11 or later. The checkout selects
-Lean 4.37.0-rc2 and fetches its compatible dependencies and runtime automatically.
+Lean 4.37.0 and fetches its compatible dependencies and runtime automatically.
 
 ```sh
 git clone https://github.com/ejgallego/verso-run.git
@@ -68,7 +68,8 @@ To start a new document, follow the
 [Authoring guide](https://ejgallego.github.io/verso-run/guide/authoring/#guide-authoring-setup)
 (or the local guide above) for the current project setup and publication steps.
 To try a working project, copy the [Manual starter](examples/manual-starter/README.md).
-It uses the same Lean 4.37.0-rc2 setup and includes a greeting and a typed HTML card.
+The guide project and starter still pin Lean 4.37.0-rc2 with an earlier revision of verso-run.
+The starter includes a greeting and a typed HTML card.
 
 ## Contributing
 

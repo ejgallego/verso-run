@@ -24,8 +24,10 @@ globs give every source one owner even where namespaces overlap; namespace-wide
 roots would also claim modules in other libraries. `lake run check-library-ownership`
 checks that every source is registered to the library whose directory contains it.
 
-The views library needs no browser assets and imports no Verso, VIR compiler or
-DOM binding modules. `VersoLeanRun.Preview` imports only `VersoLeanRun.Views`
+The views library needs no browser assets and imports no Verso or DOM bindings.
+Its `Vir.Runtime` dependency uses VIR's compiler classifiers through `Vir.Host`
+to validate JavaScript imports. The views library does not invoke the compiler.
+`VersoLeanRun.Preview` imports only `VersoLeanRun.Views`
 and owns HTML serialization and the sandbox CSP document shell inside the worker.
 Authoring depends on views, preview, and the native compiler APIs.
 
@@ -281,20 +283,20 @@ highlighted source without interactive controls.
 
 | Component | Pinned revision |
 | --- | --- |
-| Lean | `4.37.0-rc2` (prerelease) |
-| Verso | `38c6773641843621c38125e220702c6230a3faae` |
-| VIR | `b68964c0b8fbe2f8f210d5193001b788ca916b34` |
-| Illuminate | `4cd138b97ba9b81a9f297f54c252936827009a84` |
-| Slides | `538005139dab642df15956b9352e6b83d56fee15` |
-| Cast | `1bcc67e05ddca3ae5e2bec3c1add35ebf103715f` (optional infoview preview) |
-| Runtime | `9ec63694189991a2fd0a35f657d8bf2ee6e030dde1795e8061c30617416a257e` |
+| Lean | `4.37.0` |
+| Verso | `df1f1b371ac1dddb9f817ac91e54f4745ab6e0df` |
+| VIR | `343309c7a62e9de54ebf8838d368882b7fb1f29f` |
+| Illuminate | `81c656a1af8a0a50a7c40c8a196f599bf35cdd56` |
+| Slides | `803b9b2999de78811c6d8ee39ea749b4029f75f1` |
+| Cast | `be133f1eac1c7579afb69c463474f731859c9fe5` (optional infoview preview) |
+| Runtime content ID | `a8bfc3cfb818a92dfbd4218d2eaea34f3f52b7dd7921374b5920205558d3dcc5` |
 | Preact (`preact/compat`) | `10.26.4` (tarball SHA256 `3ee2f67884ecaad0652a3bb75d1b6734518dc276f0af653e9fb2d24bfc441c27`, reproduced by `node scripts/vendor-preact.mjs --check`) |
 
 Lake downloads and verifies the runtime for the pinned VIR revision. Authors
 can skip SDK installation and Wasm compilation. The runtime uses compatibility
-version 21, resource descriptor version 2, and manifest version 17. Its pack
+version 22, resource descriptor version 2, and manifest version 17. Its pack
 SHA256 is
-`529e615e6eef84e99fcd802b1e9955b4a9584b4a4aefc841ddc05c6a88407b89`.
+`62fa8998d78f06632d4024c2008bf097e8c7984e39ebe4a2d36a32529d4da697`.
 
 Verso now uses Lean's `Html` type and `html%{…}` syntax. Manual and Blog render
 retained commands through the public `ExternalCode.leanBlock` API. The Verso

@@ -155,6 +155,7 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
     invalidate();
     pendingEdit.current = { version: event.textDocument.version, at: performance.now() };
     versionRef.current = event.textDocument.version;
+    setClosed(false);
     setVersion(event.textDocument.version);
     setProcessing(true);
   }, [uri]);
@@ -169,17 +170,6 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
     setVersion(undefined);
   }, [uri]);
 
-  useClientNotificationEffect("textDocument/didOpen", event => {
-    if (event.textDocument.uri !== uri) return;
-    invalidate();
-    pendingEdit.current = undefined;
-    versionRef.current = event.textDocument.version;
-    setClosed(false);
-    setProcessing(false);
-    setVersion(event.textDocument.version);
-    setRefresh(value => value + 1);
-  }, [uri]);
-
   useServerNotificationEffect("$/lean/fileProgress", event => {
     if (event.textDocument.uri !== uri) return;
     // Ignore progress notifications from superseded document versions so an
@@ -191,6 +181,9 @@ function PageAtUri({ uri, position, decode, view, debugPanel }) {
       return;
     }
     const busy = event.processing.length > 0;
+    // The infoview forwards no didOpen. A new worker starts with busy
+    // progress, whereas a late idle alone must leave a closed page retired.
+    if (busy) setClosed(false);
     if (busy && owner.current && !owner.current.signal.aborted) {
       invalidate();
       // A busy/finished pair can batch back to processing=false. Preserve the

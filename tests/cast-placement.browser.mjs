@@ -182,6 +182,10 @@ window.checkPlacement = async () => {
     check(actual === expectedText, `expected '${expectedText}', got '${actual}'`);
   };
 
+  const progress = processing => act(() => peer.notify("$/lean/fileProgress", {
+    textDocument: { uri, version: fixture.version }, processing,
+  }));
+
   const editAndFinish = async ({ hasErrors = false, nextDoc = documentJson, restart = false } = {}) => {
     await act(() => {
       fixture.version++;
@@ -195,9 +199,6 @@ window.checkPlacement = async () => {
       check(workers.every(worker => worker.terminated),
         "edit invalidation terminates all owned workers synchronously before React cleanup");
     });
-    const progress = processing => act(() => peer.notify("$/lean/fileProgress", {
-      textDocument: { uri, version: fixture.version }, processing,
-    }));
     if (restart) {
       // The server can resume processing before the first page request completes.
       let release;
@@ -349,7 +350,7 @@ window.checkPlacement = async () => {
     await runAndExpect(0, "Hello, Linus!");
     checks.push("stale-version fileProgress ignored; edit invalidation preserves typed input and recovers");
 
-    // didClose stays closed across cursor movement (serverStopped undefined); didOpen revives.
+    // VS Code sends no didOpen. Neither cursor movement nor a final idle reopens a file.
     await act(() => {
       peer.notify("textDocument/didClose", { textDocument: { uri } });
     });
@@ -364,14 +365,20 @@ window.checkPlacement = async () => {
       "cursor movement (serverStopped undefined) must not revive a closed document");
     check(slots().every(slot => slot.querySelector('[type="submit"]').disabled),
       "controls stay disabled while closed");
-    await act(() => {
-      fixture.version++;
-      fixture.reference = Object.freeze({ __rpcref: `page-${fixture.version}` });
-      peer.notify("textDocument/didOpen", { textDocument: { uri, version: fixture.version } });
-    });
+    await progress([]);
+    check(fixture.docRequests.length === docRequestsAfterClose, "late idle leaves a closed page retired");
+    fixture.reference = Object.freeze({ __rpcref: "page-reopened" });
+    await progress([{}]);
+    check(fixture.docRequests.length === docRequestsAfterClose, "reopening waits for Lean to finish");
+    await progress([]);
     await until(() => slots().every(slot => !slot.querySelector('[type="submit"]').disabled));
     await runAndExpect(1, "42");
-    checks.push("didClose stays retired across cursor movement and didOpen cleanly revives");
+    checks.push("a busy and idle pair reopens a closed document at the same version");
+
+    await act(() => peer.notify("textDocument/didClose", { textDocument: { uri } }));
+    await editAndFinish();
+    await runAndExpect(1, "42");
+    checks.push("an edit also reopens a closed document after Lean finishes");
 
     // Per-entry soundness: page-level hasErrors shows a subtle header notice while
     // unaffected sound Run blocks stay runnable and broken/sorry entries fail cleanly.

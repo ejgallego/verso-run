@@ -7,23 +7,29 @@ meta import Lean.Elab.Command
 -- classify exports. The preview helper and native carrier must not import Verso
 -- authoring or browser DOM machinery.
 open Lean in
-private meta partial def ordinaryClosure (env : Environment) (name : Name)
-    (visited : Array Name := #[]) : Array Name := Id.run do
+private meta partial def importsOf (env : Environment) (name : Name) (includeMeta : Bool)
+    (visited : NameSet := {}) : NameSet := Id.run do
   if visited.contains name then return visited
-  let mut visited := visited.push name
+  let mut visited := visited.insert name
   if let some index := env.getModuleIdx? name then
     for imported in env.header.moduleData[index.toNat]!.imports do
-      if !imported.isMeta then visited := ordinaryClosure env imported.module visited
+      if imported.isMeta && !includeMeta then continue
+      -- VIR 22 validates host imports inside Vir.Runtime. Only Vir.Host
+      -- may pull in these classifiers through the runtime dependency.
+      if name == `Vir.Host && imported.module ∈
+          [`Vir.Compiler.HostValidation, `Vir.Compiler.Interface.Classify.JsInterface] then continue
+      visited := importsOf env imported.module includeMeta visited
   return visited
 
 run_cmd do
   let env ← Lean.getEnv
-  for (root, forbidden) in #[
-      (`VersoLeanRun.Preview, #[`Verso, `VersoManual, `VersoBlog, `VersoSlides,
+  for (root, includeMeta, forbidden) in #[
+      (`VersoLeanRun.Views, true, #[`Vir.Compiler]),
+      (`VersoLeanRun.Preview, false, #[`Verso, `VersoManual, `VersoBlog, `VersoSlides,
         `VersoLeanRun.Callable, `VersoLeanRun.Publication, `Vir.Compiler, `Vir.Browser]),
-      (`ClientResources, #[`Verso, `Vir.Browser,
+      (`ClientResources, false, #[`Verso, `Vir.Browser,
         `VersoManual, `VersoBlog, `VersoSlides, `Vir.Compiler])] do
-    for imported in ordinaryClosure env root do
+    for imported in importsOf env root includeMeta do
       for forbiddenPrefix in forbidden do
         if forbiddenPrefix.isPrefixOf imported then
-          throwError "{root} ordinarily imports forbidden machinery: {imported}"
+          throwError "{root} imports forbidden machinery: {imported}"
