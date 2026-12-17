@@ -20,11 +20,11 @@ shell.
 
 1. **Whole-page selection (`web/cast/page.js`)**: `PageHost` anchors
    `EnvPosContext` at `{ uri, line: 0, character: 0 }` so ordinary cursor
-   movement does not recreate RPC sessions. `PageAtUri` tracks `processing`
-   (`textDocument/didChange`, `$/lean/fileProgress`), `closed`
-   (`textDocument/didClose`, `textDocument/didOpen`), and `serverStopped`
-   (`serverStopped`, `serverRestarted`) independently, so cursor movement cannot
-   revive a closed file. Whenever the page becomes stale, `PageAtUri` aborts
+   movement does not recreate RPC sessions. After `textDocument/didClose`,
+   the infoview forwards no `didOpen`. A new edit or busy `$/lean/fileProgress`
+   starts processing again. Cursor movement and a late idle notification
+   leave the page closed. Server stop and restart are tracked separately.
+   Whenever the page becomes stale, `PageAtUri` aborts
    `selection.signal` synchronously before rendering a replacement.
 2. **Preview acquisition (`verso-cast/preview`)**: `usePage(selection, decode)`
    owns the `VersoCast.Manual.Preview.Server.document` RPC, validates URI and

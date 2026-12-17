@@ -181,5 +181,5 @@ source/runtime pair and consumer qualification.
 [manual]: https://github.com/leanprover/verso/blob/d0a5f92ee585a92d2cd4c4904469c123f5ae5f10/src/verso-manual/VersoManual/ExternalLean.lean
 [blog]: https://github.com/leanprover/verso/blob/d0a5f92ee585a92d2cd4c4904469c123f5ae5f10/src/verso-blog/VersoBlog.lean
 [subverso]: https://github.com/leanprover/subverso/blob/892d6dc520270b5fb8c1291dd1b131e8c16255ed/src/SubVerso/Highlighting/Anchors/Basic.lean
-[slides-basic]: https://github.com/leanprover/verso-slides/blob/538005139dab642df15956b9352e6b83d56fee15/VersoSlides/Basic.lean
-[slides-assets]: https://github.com/leanprover/verso-slides/blob/538005139dab642df15956b9352e6b83d56fee15/VersoSlides/Render.lean
+[slides-basic]: https://github.com/leanprover/verso-slides/blob/803b9b2999de78811c6d8ee39ea749b4029f75f1/VersoSlides/Basic.lean
+[slides-assets]: https://github.com/leanprover/verso-slides/blob/803b9b2999de78811c6d8ee39ea749b4029f75f1/VersoSlides/Render.lean
