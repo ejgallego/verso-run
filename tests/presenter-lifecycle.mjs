@@ -714,9 +714,8 @@ function makeConsoleHarness(description, { context = "site" } = {}) {
   Preact.render(null, h.mount);
 }
 
-// 11. VERSORUN-PR44-EVENT-20261212-001: SequenceView child layout effect must not
-// flush lean-run-result success during the parent's "loading view" commit, and
-// Stop / superseded results must not emit stale or duplicate events.
+// 11. Sequence results settle after the first frame loads and paints.
+// Stop and subsequent navigation must not emit stale or duplicate results.
 {
   const desc = {
     program: "p", declaration: "Demo.seq", callable: "seq",
@@ -737,6 +736,15 @@ function makeConsoleHarness(description, { context = "site" } = {}) {
   };
   h.workers[0].emit({ requestId: run1.requestId, state: "success", result: seqResult });
   await flush(8);
+  assert.equal(h.hostEl.dataset.state, "loading view");
+  assert.equal(h.hostEl.querySelector(".lean-run-sequence").inert, true);
+  assert.equal(h.resultEvents.filter(e => e.detail.state === "success").length, 0);
+  h.hostEl.querySelector("iframe").dispatchEvent(new Event("load"));
+  await flush(4);
+  assert.equal(h.resultEvents.filter(e => e.detail.state === "success").length, 0, "load alone must not signal success");
+  h.flushPaints();
+  await flush(8);
+  assert.equal(h.hostEl.querySelector(".lean-run-sequence").inert, false);
   const successes = h.resultEvents.filter(e => e.detail.state === "success");
   assert.equal(successes.length, 1, "must emit exactly one sequence success event");
   assert.equal(successes[0].datasetState, "success", "data-state must be success at dispatch");
@@ -769,7 +777,13 @@ function makeConsoleHarness(description, { context = "site" } = {}) {
   await flush(6);
   const run2 = h.workers[0].messages.filter(m => m.operation === "invoke")[1];
   h.workers[0].emit({ requestId: run2.requestId, state: "success", result: seqResult });
+  await flush(8);
+  const lateFrame = h.hostEl.querySelector("iframe");
+  assert.equal(h.hostEl.dataset.state, "loading view");
   h.controllerRef.current.stop();
+  await flush(8);
+  lateFrame.dispatchEvent(new Event("load"));
+  h.flushPaints();
   await flush(8);
   assert.equal(
     h.resultEvents.filter(e => e.detail.state === "success").length,
@@ -779,6 +793,23 @@ function makeConsoleHarness(description, { context = "site" } = {}) {
   const stopped = h.resultEvents.filter(e => e.detail.state === "stopped");
   assert.equal(stopped.length, 1);
   assert.equal(stopped[0].datasetState, "stopped");
+
+  h.resultEvents.length = 0;
+  h.submit();
+  await flush(6);
+  const worker = h.workers.at(-1);
+  const run3 = worker.messages.findLast(m => m.operation === "invoke");
+  const diagnostic = { ...seqResult.initial, error: { kind: "some", value: "Expected a number" } };
+  worker.emit({ requestId: run3.requestId, state: "success", result: { initial: diagnostic, steps: [] } });
+  await flush(8);
+  h.hostEl.querySelector("iframe").dispatchEvent(new Event("load"));
+  h.flushPaints();
+  await flush(8);
+  assert.deepEqual(h.resultEvents.map(e => e.detail), [
+    { state: "loading", result: null },
+    { state: "invalid input", result: null },
+  ]);
+  assert.equal(h.hostEl.querySelector(".lean-run-sequence-error").textContent, "Expected a number");
   Preact.render(null, h.mount);
 }
 

@@ -67,10 +67,10 @@ with serve_directory(served) as base:
                 page.wait_for_function('Reveal.isReady()')
                 page.evaluate('Reveal.slide(10,0)')
                 page.wait_for_function('Reveal.getIndices().h === 10')
-        def run(value, selected=None):
+        def run(value, selected=None, *, state="success"):
             f=form() if selected is None else selected;f.locator('input[type=text]').fill(value);f.locator('[type=submit]').click()
-            page.wait_for_function('e => ["success","failed"].includes(e.dataset.state)',arg=f.element_handle(),timeout=30000)
-            assert f.get_attribute('data-state') == 'success', f.inner_text()
+            page.wait_for_function('e => ["success","failed","invalid input"].includes(e.dataset.state)',arg=f.element_handle(),timeout=30000)
+            assert f.get_attribute('data-state') == state, f.inner_text()
             assert f.locator('.lean-run-sequence-frame').is_visible()
             wait_until_still(f)
             return oracle(value)
@@ -119,8 +119,13 @@ with serve_directory(served) as base:
                 assert panel.evaluate('e => [e.offsetHeight, getComputedStyle(e).resize]') == [140, 'vertical']
                 if genre=='slides': assert page.evaluate('Reveal.getIndices().h')==10
                 record(prefix+'/'+genre+'/'+path+': sequence tabs select every native frame and move by keyboard without another worker call')
-                for value in ['9007199254740993 2 *','2 +','2 unknown','', ' '.join(['1']*33)]:
-                    expected=run(value)
+                # An instruction may fail inside a valid trace. Input errors
+                # instead leave the reader with just the diagnostic frame.
+                cases = [('9007199254740993 2 *', 'success'), ('2 +', 'success'),
+                         ('2 unknown', 'success'), ('', 'invalid input'),
+                         (' '.join(['1'] * 33), 'invalid input')]
+                for value, state in cases:
+                    expected = run(value, state=state)
                     for index in range(len(expected['frames'])): select(index,expected)
                 record(prefix+'/'+genre+'/'+path+': exact Nat stacks, underflow/parse errors and input bounds agree with native Lean')
 
@@ -171,7 +176,7 @@ with serve_directory(served) as base:
         trace.locator('.lean-run-stop').click()
         assert trace.locator('.lean-run-sequence').is_hidden()
         assert trace.get_attribute('data-state') == 'stopped'
-        run('')
+        run('', state='invalid input')
         assert play.is_disabled() and delay.is_disabled()
         assert slider.count() == 0
         record('hiding pauses recorded playback, Stop clears it, and single-frame results cannot play')
@@ -226,13 +231,14 @@ with serve_directory(served) as base:
         assert form().locator('.lean-run-sequence').is_hidden()
         assert form().locator('.lean-run-sequence-controls').count() == 0
         assert form().locator('[type=submit]').is_enabled()
-        expected=run('');select(0,expected)
+        expected=run('', state='invalid input');select(0,expected)
         form().evaluate('''e => {
             e.querySelector('.lean-run-sequence-prev').click();
             e.querySelector('.lean-run-sequence-next').click();
         }''')
         assert 'Step 1 of 1' in form().locator('.lean-run-sequence-position').text_content()
         assert 'Enter a program' in form().locator('.lean-run-sequence-error').text_content()
+        assert form().locator('.lean-run-status').text_content() == 'Invalid input'
         record('unchanged selections preserve frames; invalid submissions clear views; single-frame navigation is bounded')
 
         visit('root','manual','Stack-stepper/')

@@ -649,8 +649,12 @@ export function createRunUi(React) {
         }
         return;
       }
-      transition("success");
-      queueEmit("success", customValue ?? current?.data ?? null);
+      // SequenceView.error carries the input diagnostic in its only frame.
+      // A later error is part of a trace the reader can still inspect.
+      const invalid = isSequence && !current.data.steps.length && current.data.initial.error.kind === "some";
+      const state = invalid ? "invalid input" : "success";
+      transition(state);
+      queueEmit(state, invalid ? null : customValue ?? current?.data ?? null);
       settleCommit(token);
     };
 
@@ -1025,7 +1029,7 @@ export function createRunUi(React) {
       });
     } else if (isSequence) {
       viewNode = h(SequenceView, {
-        payload: viewPayload, title: resultName, retained, paused,
+        payload: viewPayload, title: resultName, retained: retained || effectiveState === "loading view", paused,
         playLeads, playing, onPlayingChange: setPlaying,
         onReady: onViewReady, onError: displayViewError,
       });
