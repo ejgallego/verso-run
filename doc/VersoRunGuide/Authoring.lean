@@ -201,7 +201,10 @@ model functions, must be pure. Live views return an `AutomatonView` or
 shows how to let readers adjust a target while Lean keeps working. Use
 `Display.slider` for one integer or `Display.controls` for a record of
 integers. Moving any slider pauses playback and sends the current values
-together. The model keeps its state until the reader stops or restarts it.
+together. During a drag, the number after the arrow is the new target.
+The number before it is the target for the visible frame. Once they match,
+only one number remains. The frame label describes how far Lean has progressed.
+The model keeps its state until the reader stops or restarts it.
 Try changing both frequencies in [Lissajous curves](../Lissajous-curves/).
 Pause stops automatic playback. Steps requested before pausing still run.
 

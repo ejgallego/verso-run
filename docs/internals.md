@@ -442,8 +442,19 @@ changes. Removing the board releases both drawing buffers.
 
 The host replaces consecutive waiting targets with the newest complete one.
 An explicit Step separates edits and runs against the preceding target if
-the model still proposes a step. A superseded frame can update the worker's
-cache while the previous image stays visible. Moving any slider pauses Play.
+the model still proposes a step. Moving any slider pauses Play.
+
+A queued target can overtake a frame while the worker computes it or the
+presenter paints it. The host checks the run token before asking
+`DisplayPlayback.acceptFrame` whether to show the result. It skips the first
+overtaken frame and then shows each completed frame until the queue catches
+up. This bounds consecutive skips without a second timer. A pending Step
+at the head of the queue preserves its preceding frame. Completion and
+errors always reach the reader. Reset clears the queue and the skip history.
+
+The slider thumb tracks the reader's latest input. While that differs from
+the target attached to the visible frame, the control shows both values.
+The frame label stays with the image, even during partial refinement.
 
 Each placement uses one timer. While the worker or presenter is busy, the
 host waits. It schedules queued input and refinements for the next turn of

@@ -92,7 +92,7 @@ function start() {
     if (run?.worker !== worker) return;
     if (data.error) return stop(data.error);
     try {
-      if (!player.hasNextTarget) {
+      if (player.acceptFrame(data.demand)) {
         drawCanvas(canvas, data.frame.content);
         status.textContent = data.frame.label;
         byId("work").textContent = data.frame.content.caption;

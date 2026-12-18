@@ -46,7 +46,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
       ),
       h("output", {
         className: "lean-run-sequence-position",
-        "aria-live": playing ? "off" : "polite",
+        "aria-live": playing || player?.behind ? "off" : "polite",
       }, position),
     );
   }
@@ -236,14 +236,18 @@ export function createTemporalViews(React, useInert, loadCanvas) {
     const [draft, setDraft] = useState(() => controls.map(c => c.value));
     // Multiple inputs can fire before React commits the previous edit.
     const latest = useRef(draft);
-    return controls.map((control, i) => {
+    return h("div", { className: "lean-run-targets" }, controls.map((control, i) => {
       // A terminal frame retires edits that never reached Lean.
       const value = finished ? control.value : draft[i];
+      const pending = control.value !== value;
       return h("label", { key: i, className: "lean-run-target" },
         h("span", null, control.label),
+        h("span", { className: "lean-run-target-value", "aria-hidden": "true" },
+          pending && h("span", null, control.value, " → "), value),
         h("input", {
           type: "range", className: "lean-run-scrubber",
           "aria-label": control.label, min: control.min, max: control.max, step: 1,
+          "aria-valuetext": pending ? `${value} requested, frame target ${control.value}` : undefined,
           value, disabled,
           onInput: event => {
             const next = latest.current.slice();
@@ -252,9 +256,8 @@ export function createTemporalViews(React, useInert, loadCanvas) {
             setDraft(next);
             player.retarget(next);
           },
-        }),
-        h("span", { "aria-hidden": "true" }, value));
-    });
+        }));
+    }));
   }
 
   function AutomatonView({
@@ -362,7 +365,8 @@ export function createTemporalViews(React, useInert, loadCanvas) {
         disabled: !ready || retained || shownFrame.demand === "done",
       }),
       !showToolbar ?
-        h("output", { className: "lean-run-sequence-position" }, shownFrame.label) :
+        h("output", { className: "lean-run-sequence-position",
+          "aria-live": player?.behind ? "off" : "polite" }, shownFrame.label) :
       h(PlaybackControls, {
         player, playing, ready, primary: playLeads, playRef, onPlayToggle,
         position: shownFrame?.label ?? "",

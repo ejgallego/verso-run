@@ -76,6 +76,7 @@ export class DisplayPlayback extends Playback {
     }, changed);
     this.demand = null;
     this.waiting = [];
+    this.behind = false;
     this.suspended = false;
   }
   // Pause affects only the automatic clock. Explicit work and refinements
@@ -87,6 +88,7 @@ export class DisplayPlayback extends Playback {
   }
   reset() {
     this.waiting.length = 0;
+    this.behind = false;
     this.demand = null;
     super.reset();
   }
@@ -109,7 +111,16 @@ export class DisplayPlayback extends Playback {
     }
   }
   get finished() { return this.demand === "done" || this.demand === "error"; }
-  get hasNextTarget() { return this.waiting.length > 0 && this.waiting[0] !== STEP; }
+  // A single replacement can skip a frame. During a continuous drag,
+  // show each completed frame after that first skip until we catch up.
+  // Decide once per staged frame, after the host checks its run token.
+  acceptFrame(demand) {
+    const superseded = this.waiting.length > 0 && this.waiting[0] !== STEP &&
+      demand !== "done" && demand !== "error";
+    const show = !superseded || this.behind;
+    this.behind = superseded;
+    return show;
+  }
   requestStep() {
     if (this.demand !== "step" || this.playing || this.suspended) return;
     this.waiting.push(STEP);
