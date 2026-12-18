@@ -792,6 +792,9 @@ export function createRunUi(React) {
       resultInput !== null && inputValue !== resultInput;
     const editedLive = isLive && ready && appliedInput !== null && inputValue !== appliedInput;
     const demand = isDisplay ? playerRef.current?.demand : null;
+    // An overtaken frame is visible progress within the same update. Keep
+    // the live status steady until the player catches up with the reader.
+    const advancing = effectiveState === "advancing" || (isDisplay && playerRef.current?.behind);
     const playLeads = isLive ? ready && !editedLive && Boolean(viewPayload) && (!isDisplay || demand === "step") :
       isSequence && !stale && effectiveState === "success" && viewPayload?.data.steps.length > 0;
     const traceStatus = playing ? "Playing" : "Trace ready";
@@ -800,9 +803,9 @@ export function createRunUi(React) {
       stale ? "Edited \u2014 Run to update" :
       isDisplay && ready && demand !== "step" ?
         (demand === "done" ? "Complete" : paused ? "Paused" :
-          demand === "refine" || effectiveState === "advancing" ? "Updating" : "Ready") :
+          demand === "refine" || advancing ? "Updating" : "Ready") :
       isLive && ready && (effectiveState === "success" || effectiveState === "advancing") ?
-        (playing ? "Playing" : effectiveState === "advancing" ? "Advancing" : "Paused") :
+        (playing ? "Playing" : advancing ? "Advancing" : "Paused") :
       effectiveState === "idle" ? "Ready" :
       effectiveState === "loading" && progress?.phase === "download" ? "Downloading Lean" :
       effectiveState === "loading" && progress?.phase === "start" ? "Starting Lean" :

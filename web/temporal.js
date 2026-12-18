@@ -46,7 +46,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
       ),
       h("output", {
         className: "lean-run-sequence-position",
-        "aria-live": playing ? "off" : "polite",
+        "aria-live": playing || player?.behind ? "off" : "polite",
       }, position),
     );
   }
@@ -247,7 +247,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
         h("input", {
           type: "range", className: "lean-run-scrubber",
           "aria-label": control.label, min: control.min, max: control.max, step: 1,
-          "aria-valuetext": pending ? `${value} requested, current frame targets ${control.value}` : undefined,
+          "aria-valuetext": pending ? `${value} requested, frame target ${control.value}` : undefined,
           value, disabled,
           onInput: event => {
             const next = latest.current.slice();
@@ -365,7 +365,8 @@ export function createTemporalViews(React, useInert, loadCanvas) {
         disabled: !ready || retained || shownFrame.demand === "done",
       }),
       !showToolbar ?
-        h("output", { className: "lean-run-sequence-position" }, shownFrame.label) :
+        h("output", { className: "lean-run-sequence-position",
+          "aria-live": player?.behind ? "off" : "polite" }, shownFrame.label) :
       h(PlaybackControls, {
         player, playing, ready, primary: playLeads, playRef, onPlayToggle,
         position: shownFrame?.label ?? "",

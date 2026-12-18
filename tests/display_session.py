@@ -2,6 +2,15 @@
 from playwright.sync_api import expect
 
 
+def watch_status(block):
+    block.evaluate("""root => {
+      window.statusChanges = [];
+      const status = root.querySelector('.lean-run-status');
+      new MutationObserver(() => statusChanges.push(status.textContent))
+        .observe(status, {childList: true, characterData: true, subtree: true});
+    }""")
+
+
 def check_display(browser, url, output):
     page = browser.new_page(viewport={'width': 960, 'height': 850})
     errors = []
@@ -59,7 +68,11 @@ def check_display(browser, url, output):
     page.evaluate("""() => {
       window.painted = [];
       const label = document.querySelector('.lean-run-sequence-position');
-      new MutationObserver(() => painted.push(label.textContent))
+      window.announced = [];
+      new MutationObserver(() => {
+        painted.push(label.textContent);
+        if (label.getAttribute('aria-live') !== 'off') announced.push(label.textContent);
+      })
         .observe(label, {childList:true, characterData:true, subtree:true});
       // Hold the staged frame at load while the reader changes both
       // controls. The visible frame and the worker must wait for paint.
@@ -76,8 +89,8 @@ def check_display(browser, url, output):
     page.evaluate('() => { choose(4); adjust(1, 3); choose(3); }')
     expect(label).to_have_text('Row 9 · cached through 9')
     assert page.evaluate('requests.at(-1)') == [2, 1]
-    expect(slider).to_have_attribute('aria-valuetext', '3 requested, current frame targets 9')
-    expect(factor).to_have_attribute('aria-valuetext', '3 requested, current frame targets 1')
+    expect(slider).to_have_attribute('aria-valuetext', '3 requested, frame target 9')
+    expect(factor).to_have_attribute('aria-valuetext', '3 requested, frame target 1')
     expect(block.locator('.lean-run-target-value')).to_have_text(['9 → 3', '1 → 3'])
     block.screenshot(path=output/'display-pending.png')
     held.dispatch_event('load')
@@ -93,8 +106,10 @@ def check_display(browser, url, output):
     assert page.evaluate('requests.at(-1)') == [3, 1]
     # Keep exactly one newer edit waiting for each real reply. There is no
     # pause in which the worker can catch up until the last dispatch.
+    watch_status(block)
     page.evaluate("""() => {
       painted.length = 0;
+      announced.length = 0;
       let row = 4;
       window.afterPost = () => {
         if (row === 8) { window.afterPost = null; return; }
@@ -105,6 +120,8 @@ def check_display(browser, url, output):
     check_row(8, 9)
     assert page.evaluate('requests.slice(-5)') == [[n, 1] for n in range(4, 9)]
     assert page.evaluate('painted') == [f'Row {n} · cached through 9' for n in range(5, 9)]
+    assert page.evaluate('announced') == ['Row 8 · cached through 9']
+    assert page.evaluate('statusChanges') == ['Updating', 'Ready']
     # A new, isolated supersession should again skip the obsolete frame.
     page.evaluate("""() => {
       painted.length = 0;
@@ -170,13 +187,31 @@ def check_display(browser, url, output):
     expect(step).to_have_count(0)
     expect(slider).to_be_focused()
     assert page.evaluate('requests.at(-1)') == 'advance'
-    page.evaluate("""() => {
-      window.afterPost = () => { window.afterPost = null; choose(5); };
-      choose(4);
-    }""")
-    check_row(4, 6)
-    expect(slider).to_be_disabled()
-    assert page.evaluate('requests.at(-1)') == [4, 1]
+    # Terminal replies retire the outstanding edit, including its accessible value.
+    for terminal in ('done', 'error'):
+        if terminal == 'error':
+            run.click()
+            check_row(6, 6)
+            page.evaluate("""() => {
+              const receive = displayWorker.onmessage;
+              displayWorker.onmessage = ({data}) => {
+                if (data.state === 'success') {
+                  data.result.demand = 'error';
+                  data.result.frame.error = {kind: 'some', value: 'End of test'};
+                }
+                receive({data});
+              };
+            }""")
+        page.evaluate("""() => {
+          window.afterPost = () => { window.afterPost = null; choose(5); };
+          choose(4);
+        }""")
+        check_row(4, 6)
+        expect(slider).to_be_disabled()
+        expect(block.locator('[aria-valuetext]')).to_have_count(0)
+        expect(block.locator('.lean-run-target-value')).to_have_text(['4', '1'])
+        assert page.evaluate('requests.at(-1)') == [4, 1]
+    expect(block.locator('.lean-run-sequence-error')).to_have_text('End of test')
     block.locator('input[type=text]').fill('invalid')
     run.click()
     expect(slider).to_have_count(0)
@@ -357,5 +392,34 @@ def check_curve(browser, url, output):
     expect(block.get_by_role('slider')).to_have_count(0)
     run.click()
     check(3, 2, 0)
+    # Keep a newer target queued until the final canvas frame. Intermediate
+    # paints must not make the live status oscillate between busy and paused.
+    watch_status(block)
+    x.focus()
+    block.evaluate("""root => {
+      const x = root.querySelector('.lean-run-target input');
+      const change = n => {
+        x.value = n;
+        x.dispatchEvent(new Event('input', {bubbles: true}));
+      };
+      window.shown = [];
+      new MutationObserver(() => {
+        shown.push(root.querySelector('canvas[data-preview=current]').getAttribute('aria-label'));
+      }).observe(root, {subtree: true, attributes: true, attributeFilter: ['data-preview']});
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function(data, ...args) {
+        post.call(this, data, ...args);
+        if (data.operation !== 'dispatch') return;
+        const n = data.input[0];
+        if (n < 8) change(n + 1);
+        else Worker.prototype.postMessage = post;
+      };
+      change(4);
+    }""")
+    check(8, 2, 0)
+    assert page.evaluate('shown') == [f'Frequency ratio {n} ∶ 2' for n in range(5, 9)]
+    assert page.evaluate('statusChanges') == ['Advancing', 'Paused']
+    expect(x).to_be_focused()
+    expect(block.locator('[aria-valuetext]')).to_have_count(0)
     assert not errors, errors
     page.close()
