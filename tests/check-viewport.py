@@ -1,6 +1,6 @@
 """Build and exercise an isolated, direct VIR client for structured Display targets."""
 import argparse
-from math import cos, sin, tau
+from math import cos, gcd, hypot, sin, tau
 from pathlib import Path
 import shutil
 import subprocess
@@ -113,6 +113,16 @@ with serve_directory(site) as url, sync_playwright() as p:
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
 
     # The second session uses the same worker and host code but no bitmap or pan adapter.
+    # Inspect the coordinates actually sent by the worker. A dot in the
+    # correct position alone does not establish that the path is accurate.
+    page.add_init_script("""window.Worker = class extends Worker {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener("message", ({data}) => {
+          window.pathCommand = data.frame?.content.commands.find(c => c.kind === "polyline")?.fields;
+        });
+      }
+    }""")
     page.goto(url + '?curve')
     horizontal = page.get_by_role('slider', name='Horizontal cycles')
     vertical = page.get_by_role('slider', name='Vertical cycles')
@@ -124,6 +134,19 @@ with serve_directory(site) as url, sync_playwright() as p:
         expect(vertical).to_have_value(str(y))
         expect(page.locator('#work')).to_have_text(f'Frequency ratio {x} ∶ {y}', timeout=15000)
         expect(status).to_have_text(f'Step {tick}', timeout=15000)
+        path = page.evaluate('pathCommand')
+        pts = path['points']
+        periods = gcd(x, y)
+        cycles = max(x, y) // periods
+        assert path['closed'] and len(pts) == min(96 * cycles, 480)
+        tolerance = 0.2 if cycles <= 5 else 0.5
+        # Check the chords, including the segment closing the first period.
+        for i, start in enumerate(pts):
+            end = pts[(i + 1) % len(pts)]
+            angle = tau * (i + 0.5) / (len(pts) * periods)
+            dx = (start['x'] + end['x']) / 2 - (360 + 295*cos(x*angle))
+            dy = (start['y'] + end['y']) / 2 - (270 - 215*sin(y*angle))
+            assert hypot(dx, dy) < tolerance, (x, y, i, dx, dy)
         phase = tau * tick / 180
         marker = [round(360 + 295*cos(x*phase)), round(270 - 215*sin(y*phase))]
         color = canvas.evaluate("""(c, [x, y]) =>
@@ -154,6 +177,12 @@ with serve_directory(site) as url, sync_playwright() as p:
     check_curve(5, 4, 10)
     expect(play).to_have_text('Play')
     assert page.evaluate('sent') == [None, {'horizontal': 5, 'vertical': 4}]
+    # At a nonzero tick, check a repeated path and two capped paths.
+    # The marker must keep its original phase even when the path repeats.
+    for x, y in [(6, 4), (8, 7), (8, 1)]:
+        horizontal.fill(str(x))
+        vertical.fill(str(y))
+        check_curve(x, y, 10)
     page.get_by_role('button', name='Reset').click()
     check_curve(3, 2, 10)
     vertical.press('ArrowRight')
