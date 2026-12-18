@@ -136,18 +136,17 @@ with serve_directory(site) as url, sync_playwright() as p:
         expect(status).to_have_text(f'Step {tick}', timeout=15000)
         path = page.evaluate('pathCommand')
         pts = path['points']
-        assert path['closed'] and 0 < len(pts) <= 480
-        if (x, y) == (3, 2):
-            assert len(pts) <= 300
-        if (x, y) == (3, 3):
-            assert len(pts) <= 100
+        periods = gcd(x, y)
+        cycles = max(x, y) // periods
+        assert path['closed'] and len(pts) == min(96 * cycles, 480)
+        tolerance = 0.2 if cycles <= 5 else 0.5
         # Check the chords, including the segment closing the first period.
         for i, start in enumerate(pts):
             end = pts[(i + 1) % len(pts)]
-            angle = tau * (i + 0.5) / (len(pts) * gcd(x, y))
+            angle = tau * (i + 0.5) / (len(pts) * periods)
             dx = (start['x'] + end['x']) / 2 - (360 + 295*cos(x*angle))
             dy = (start['y'] + end['y']) / 2 - (270 - 215*sin(y*angle))
-            assert hypot(dx, dy) < 0.51, (x, y, i, dx, dy)
+            assert hypot(dx, dy) < tolerance, (x, y, i, dx, dy)
         phase = tau * tick / 180
         marker = [round(360 + 295*cos(x*phase)), round(270 - 215*sin(y*phase))]
         color = canvas.evaluate("""(c, [x, y]) =>
@@ -178,6 +177,12 @@ with serve_directory(site) as url, sync_playwright() as p:
     check_curve(5, 4, 10)
     expect(play).to_have_text('Play')
     assert page.evaluate('sent') == [None, {'horizontal': 5, 'vertical': 4}]
+    # At a nonzero tick, check a repeated path and two capped paths.
+    # The marker must keep its original phase even when the path repeats.
+    for x, y in [(6, 4), (8, 7), (8, 1)]:
+        horizontal.fill(str(x))
+        vertical.fill(str(y))
+        check_curve(x, y, 10)
     page.get_by_role('button', name='Reset').click()
     check_curve(3, 2, 10)
     vertical.press('ArrowRight')
