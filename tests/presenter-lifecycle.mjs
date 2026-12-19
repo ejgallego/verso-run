@@ -593,6 +593,10 @@ function makeConsoleHarness(description, { context = "site", Console = RunConsol
     initialInput: "A", collapsed: false,
   };
   const h = makeConsoleHarness(desc);
+  // Host metadata must be available when render returns, before the next flush.
+  assert.equal(h.hostEl.dataset.enhanced, "true");
+  assert.equal(h.hostEl.dataset.instance, "test-1");
+  assert.equal(h.hostEl.dataset.state, "idle");
   await flush(4);
   const input = h.hostEl.querySelector("input");
   input.value = "A";
@@ -611,6 +615,18 @@ function makeConsoleHarness(description, { context = "site", Console = RunConsol
   assert.ok(okEvent, "success lean-run-result must fire");
   assert.equal(okEvent.datasetState, "success", "data-state must already be committed");
   assert.equal(okEvent.outputText, "out:A", "output DOM must already be committed");
+
+  input.value = "edited";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  assert.ok(h.hostEl.hasAttribute("data-stale"));
+  h.render({ disabledReason: "Waiting", backend: null });
+  assert.equal(h.hostEl.dataset.state, "disabled");
+  assert.equal(h.hostEl.hasAttribute("data-stale"), false);
+  h.submit();
+  await flush(6);
+  assert.equal(h.workers.length, 1);
+  assert.equal(h.workers[0].terminated, true);
+  assert.equal(h.resultEvents.at(-1), okEvent);
   Preact.render(null, h.mount);
 }
 
@@ -701,6 +717,15 @@ async function startAutomaton(Console = RunConsole) {
 // backpressure across Restart, and visibilitychange pauses playback in Cast context.
 {
   const { h, nextIframe } = await startAutomaton();
+
+  // The host can suspend a visible placement independently of tab visibility.
+  for (const paused of [true, false]) {
+    if (paused) h.controllerRef.current.pause();
+    else h.controllerRef.current.resume();
+    await flush(4);
+    assert.equal(h.hostEl.querySelector(".lean-run-step").disabled, paused);
+    assert.equal(h.hostEl.querySelector(".lean-run-play").disabled, paused);
+  }
 
   // Click Step -> worker returns Gen 1, hold the iframe load (do NOT dispatch load yet!).
   h.hostEl.querySelector(".lean-run-step").dispatchEvent(new Event("click", { bubbles: true }));

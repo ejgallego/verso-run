@@ -548,16 +548,21 @@ export function createRunUi(React) {
     // that just became disabled, and dispatch queued lean-run-result events
     // AFTER DOM/attributes have committed.
     useLayoutEffect(() => {
-      if (snapshot !== execution.current) return;
+      // Binding can queue a new snapshot in this commit. Placement metadata
+      // and the disabled state already belong to the mounted props.
+      const current = snapshot === execution.current;
       const el = outerElement();
       if (el) {
-        el.dataset.state = effectiveState;
-        el.toggleAttribute("data-stale", stale);
+        if (current || disabledReason) {
+          el.dataset.state = effectiveState;
+          el.toggleAttribute("data-stale", stale);
+        }
         if (context === "site") {
           el.dataset.enhanced = "true";
           el.dataset.instance = instanceId;
         }
       }
+      if (!current) return;
       const focused = focusedRef.current;
       focusedRef.current = null;
       const root = el ?? consoleRef.current;
@@ -706,7 +711,7 @@ export function createRunUi(React) {
         stage: viewPayload?.stage ?? null,
         title: resultName,
         retained,
-        ready: ready && (!isDisplay || !paused),
+        ready: ready && !paused,
         playing,
         playLeads,
         player: execution.player, behind,
