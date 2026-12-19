@@ -1,4 +1,4 @@
-import { validateInput, validateTarget, scalarKind, presentationKind, hasSession } from "./contract.js";
+import { validateInput, validateTarget, parseForm, hasSession } from "./contract.js";
 import { Scope, formatError, waitForSignal } from "./lifetime.js";
 import { siteBackend } from "./backend.js";
 
@@ -9,7 +9,7 @@ export const STALL_MS = 30000;
 // Each placement owns a host. Resource bytes can be shared; program state never is.
 export class ExperimentHost {
   constructor(description, onState = () => {}, backend = siteBackend, onProgress = () => {}) {
-    this.description = description;
+    this.description = { ...description, form: parseForm(description.form) };
     this.onState = onState;
     this.onProgress = onProgress;
     this.backend = backend;
@@ -39,12 +39,12 @@ export class ExperimentHost {
     if (!this.pending && !this.used && (this.worker || this.opening)) this.drop(new DOMException("Released", "AbortError"));
   }
   async invoke(input) {
-    validateInput(scalarKind(this.description.form), input);
+    validateInput(this.description.form.input.kind, input);
     if (hasSession(this.description.form) && this.session && !this.pending) this.stop("idle");
     return this.requestOperation("invoke", input);
   }
   async dispatch(input) {
-    if (presentationKind(this.description.form) !== "display" || !this.session) {
+    if (this.description.form.presentation.kind !== "display" || !this.session) {
       throw new Error("No display session for this event");
     }
     validateTarget(input);

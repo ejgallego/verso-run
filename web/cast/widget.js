@@ -6,7 +6,7 @@ import workerSource from "__RUN_WORKER__";
 import katex from "__KATEX__";
 import mathCss from "__KATEX_CSS__";
 import { createMathComponent } from "verso-cast/katex";
-import { presentationKind } from "../contract.js";
+import { parseDescription } from "../contract.js";
 import { singleFlight } from "../lifetime.js";
 import { createRunUi } from "../ui.js";
 import { PageHost } from "./page.js";
@@ -59,7 +59,7 @@ export function RunPlacement({ page, matchesSelection, description }) {
   const instanceRef = React.useRef(null);
   if (!instanceRef.current) instanceRef.current = `lean-run-cast-${++infoviewInstance}`;
 
-  const parsed = React.useMemo(() => JSON.parse(description), [description]);
+  const parsed = React.useMemo(() => parseDescription(description), [description]);
   const [aborted, setAborted] = React.useState(() => Boolean(page.signal?.aborted));
 
   React.useLayoutEffect(() => {
@@ -76,7 +76,7 @@ export function RunPlacement({ page, matchesSelection, description }) {
   }, [page.signal]);
 
   const unavailableMessage = "Waiting for a current checked page…";
-  const isCustom = presentationKind(parsed.form) === "custom";
+  const isCustom = parsed.form.presentation.kind === "custom";
   const disabledReason = isCustom
     ? "Custom result presenters are not supported in the infoview preview yet"
     : !runtime

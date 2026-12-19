@@ -1,7 +1,7 @@
 import { createTemporalViews } from "./temporal.js";
 import { ExperimentHost } from "./host.js";
 import { Playback, DisplayPlayback } from "./playback.js";
-import { validateInput, scalarKind, presentationKind } from "./contract.js";
+import { validateInput } from "./contract.js";
 import { formatError } from "./lifetime.js";
 import { PREVIEW_TIMEOUT_MS, previewScope, releaseCanvas, waitForPreview } from "./presenter.js";
 
@@ -431,8 +431,8 @@ export function createRunUi(React) {
     controllerRef = null,
     importCustomModule = undefined,
   }) {
-    const kind = presentationKind(description.form);
-    const scalar = scalarKind(description.form);
+    const kind = description.form.presentation.kind;
+    const scalar = description.form.input.kind;
     const isDisplay = kind === "display";
     const isLive = kind === "automaton" || isDisplay;
     const isSequence = kind === "sequence";
@@ -441,7 +441,7 @@ export function createRunUi(React) {
     const isScene3D = kind === "scene3d";
     const isCustom = kind === "custom";
     const hasView = isHtml || isSequence || isLive || isCanvas || isScene3D || isCustom;
-    const isMultiline = Boolean(description.form?.input?.multiline);
+    const isMultiline = Boolean(description.form.input.multiline);
     const numeric = scalar === "nat" || scalar === "uint64";
     const resultName = entryResultName(description.declaration);
 

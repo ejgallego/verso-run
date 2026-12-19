@@ -189,6 +189,12 @@ contains an `InputKind` and `PresentationKind`; multiline mode exists only insid
 or `{"kind": "custom", "resultType": "<Type>"}`). Legacy flat string tags, missing
 fields, and unknown keys fail both native metadata decoding and the shared browser codec.
 
+The site and Cast decode forms when reading placement JSON. Each host keeps
+an immutable snapshot of its form. The worker validates each incoming form
+once, including on open, and compares later commands with its opening form.
+Worker identity includes string input mode and display frame type. Input
+decoding and result validation reuse those checked fields.
+
 Document-owned adapters wrap `Html`, `SequenceView`, `AutomatonView`, `Sequence α`,
 and `Automaton α` entries with `Preview.renderHtml`, `Preview.renderSequence`, and
 `Preview.renderAutomaton` so Lean escapes HTML and applies `Preview.document`

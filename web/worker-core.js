@@ -1,5 +1,5 @@
 // One worker owns one VIR program. Terminating this worker cancels synchronous calls.
-import { decodeInput, validateTarget, formatPublishedResult, scalarKind, presentationKind, sameForm, hasSession } from "./contract.js";
+import { decodeInput, validateTarget, formatPublishedResult, parseForm, sameForm, hasSession } from "./contract.js";
 import { formatError } from "./lifetime.js";
 import { normalizeResult, defaultNormalizeResult } from "./result.js";
 
@@ -26,9 +26,9 @@ export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
   let resultModule = null;
   // Opening reports its progress to the host, which shows it and restarts its
   // stall deadline on every report.
-  const open = async data => {
+  const open = async (data, form) => {
     if (!data.programRequest) throw new Error("Missing worker program request");
-    description = data.description;
+    description = { ...data.description, form };
     resultModule = data.programRequest.resultModule ?? null;
     creating = true;
     const progress = (phase, loaded = 0, total = null) =>
@@ -44,25 +44,26 @@ export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
       if (!["open", "invoke", "advance", "dispatch"].includes(data.operation) || creating || normalizing) {
         throw new Error("Invalid or overlapping worker request");
       }
+      const form = parseForm(data.description.form);
       if (data.operation === "open") {
         if (program) throw new Error("The worker program is already open");
-        await open(data);
+        await open(data, form);
         postMessage({ requestId, state: "opened" });
         return;
       }
-      const argument = data.operation === "invoke" ? decodeInput(scalarKind(data.description.form), data.input) : undefined;
+      const argument = data.operation === "invoke" ? decodeInput(form.input.kind, data.input) : undefined;
       if (!program) {
         if (data.operation !== "invoke") throw new Error("No live session to advance");
-        await open(data);
+        await open(data, form);
       }
       if (description.declaration !== data.description.declaration ||
-          !sameForm(description.form, data.description.form) ||
+          !sameForm(description.form, form) ||
           description.callable !== data.description.callable ||
           (data.programRequest && resultModule !== (data.programRequest.resultModule ?? null))) {
         throw new Error("Worker experiment identity changed");
       }
       postMessage({ requestId, state: "running" });
-      const kind = presentationKind(description.form);
+      const kind = form.presentation.kind;
       const display = kind === "display";
       let result;
       // Lean freezes terminal frames. A late request cannot supply a new
@@ -81,7 +82,7 @@ export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
         // Reinitialisation gets a fresh worker: no retired callback accumulates.
         if (session) throw new Error("Restart requires a fresh worker");
         result = program.call(description.callable, argument);
-        if (hasSession(description.form)) {
+        if (hasSession(form)) {
           session = display ? result?.session : result;
           if (typeof session?.advance !== "function" ||
               (display && typeof session.dispatch !== "function")) throw new Error("Lean returned an invalid live session");
@@ -101,11 +102,11 @@ export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
           : defaultNormalizeResult(result);
         normalizing = false;
         postMessage({ requestId, state: "success", result: packet.result }, packet.transfer);
-      } else if (kind === "canvas" || (display && description.form.presentation.frame === "canvas")) {
+      } else if (kind === "canvas" || (display && form.presentation.frame === "canvas")) {
         normalizing = true;
         const { validateCanvasView } = await import("./canvas-contract.js");
         let formatted = display
-          ? formatPublishedResult(description.form, result, validateCanvasView)
+          ? formatPublishedResult(form, result, validateCanvasView)
           : validateCanvasView(result);
         const canvas = display ? formatted.frame.content : formatted;
         normalizing = false;
@@ -156,7 +157,7 @@ export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
         }
         postMessage({ requestId, state: "success", result: formatted }, transfer);
       } else {
-        postMessage({ requestId, state: "success", result: formatPublishedResult(description.form, result) });
+        postMessage({ requestId, state: "success", result: formatPublishedResult(form, result) });
       }
     } catch (error) {
       creating = false;

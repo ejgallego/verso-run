@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { scalarKind, presentationKind, sameForm, decodeInput, formatPublishedResult } from "../web/contract.js";
+import { parseDescription, parseForm, sameForm, decodeInput, formatPublishedResult } from "../web/contract.js";
 import { validateCanvasView } from "../web/canvas.js";
 import { validateScene3DView } from "../web/scene3d.js";
 
@@ -16,26 +16,28 @@ const scalars = {
 assert.ok(forms.length > 0);
 assert.equal(new Set(forms.map(({ form }) => JSON.stringify(form))).size, forms.length);
 const covered = new Set();
-for (const { form, expectedExport } of forms) {
-  assert.equal(typeof form, "object");
-  assert.notEqual(form, null);
-  assert.equal(Array.isArray(form), false);
+for (const { form: wire, expectedExport } of forms) {
+  const { form } = parseDescription(JSON.stringify({ form: wire }));
+  assert.deepEqual(form, wire);
+  assert.ok([form, form.input, form.presentation].every(Object.isFrozen));
+  assert.deepEqual(parseForm(structuredClone(form)), wire);
+  const presentation = form.presentation.kind;
   assert.equal(sameForm(form, { presentation: form.presentation, input: form.input }), true);
-  assert.equal(expectedExport.effect, ["display", "automaton"].includes(presentationKind(form)) ? "runtime" : "pure");
+  assert.equal(expectedExport.effect, ["display", "automaton"].includes(presentation) ? "runtime" : "pure");
   assert.equal(expectedExport.args.length, 1);
   const descriptor = expectedExport.args[0];
   const type = descriptor.native.metadata?.declaration ??
     ({string:"String", nat:"Nat", unsigned:"UInt64"}[descriptor.native.type.tag]);
   assert.ok(Object.hasOwn(scalars, type), `unsupported input ABI: ${type}`);
   const { kind, input, decoded, result } = scalars[type];
-  assert.equal(scalarKind(form), kind, `input wire projection for ${JSON.stringify(form)}`);
-  assert.equal(decodeInput(scalarKind(form), input), decoded);
-  if (presentationKind(form) === "automaton") {
+  assert.equal(form.input.kind, kind, `input wire projection for ${JSON.stringify(form)}`);
+  assert.equal(decodeInput(form.input.kind, input), decoded);
+  if (presentation === "automaton") {
     assert.equal(expectedExport.result.value.tag, "record");
     assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.AutomatonSession");
     const frame = { label: "Generation 129", content: "<!doctype html><p>Frame</p>", error: {kind:"none"} };
     assert.equal(formatPublishedResult(form, frame), frame);
-  } else if (presentationKind(form) === "display") {
+  } else if (presentation === "display") {
     assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.DisplayView");
     const field = (record, name) => record.fields.find(f => f.key === name).value;
     const session = field(expectedExport.result.value, "session");
@@ -65,16 +67,16 @@ for (const { form, expectedExport } of forms) {
     for (const bad of [{ min: 10 }, { max: 4 }, { value: -1 }, { label: "" }, { label: " \t\n\u00a0\u3000" }, { value: 1.1 }]) {
       assert.throws(() => format({ ...result, controls: [control, { ...control, ...bad }] }), /range/);
     }
-  } else if (presentationKind(form) === "sequence") {
+  } else if (presentation === "sequence") {
     assert.equal(expectedExport.result.value.tag, "record");
     assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.Sequence");
     const payload = {initial: { label: input, content: "<!doctype html><p>Frame</p>", error:{kind:"none"}}, steps: []};
     assert.equal(formatPublishedResult(form, payload), payload);
-  } else if (presentationKind(form) === "html") {
+  } else if (presentation === "html") {
     assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.Preview.RenderedHtml");
     const html = {srcdoc: `<!doctype html>${input}`};
     assert.equal(formatPublishedResult(form, html), html);
-  } else if (presentationKind(form) === "canvas") {
+  } else if (presentation === "canvas") {
     assert.equal(expectedExport.result.value.tag, "record");
     assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.CanvasView");
     const view = {
@@ -85,7 +87,7 @@ for (const { form, expectedExport } of forms) {
     };
     assert.equal(validateCanvasView(view), view);
     assert.throws(() => formatPublishedResult(form, view), /view module/);
-  } else if (presentationKind(form) === "scene3d") {
+  } else if (presentation === "scene3d") {
     assert.equal(expectedExport.result.value.tag, "record");
     assert.equal(expectedExport.result.native.metadata.declaration, "VersoLeanRun.Scene3DView");
     const view = {
@@ -97,12 +99,12 @@ for (const { form, expectedExport } of forms) {
     assert.equal(validateScene3DView(view), view);
     assert.throws(() => formatPublishedResult(form, view), /view module/);
   } else {
-    assert.equal(presentationKind(form), "text");
+    assert.equal(presentation, "text");
     assert.deepEqual(expectedExport.result, descriptor);
     const output = scalars[type];
     assert.ok(output, `unsupported result ABI for ${JSON.stringify(form)}`);
     assert.equal(formatPublishedResult(form, output.result), output.input);
-    if (scalarKind(form) !== "string") assert.equal(formatPublishedResult(form, result), input);
+    if (form.input.kind !== "string") assert.equal(formatPublishedResult(form, result), input);
   }
   covered.add(type);
 }
@@ -116,7 +118,6 @@ for (const unsupported of [
   { input: { kind: "string" }, presentation: { kind: "text" } },
   { input: { kind: "nat" }, presentation: { kind: "custom", resultType: "" } },
 ]) {
-  assert.throws(() => scalarKind(unsupported), /Unsupported Lean Run form/);
-  assert.throws(() => presentationKind(unsupported), /Unsupported Lean Run form/);
+  assert.throws(() => parseForm(unsupported), /Unsupported Lean Run form/);
 }
 console.log(`Native-to-browser wire projection passed for ${forms.length} forms`);

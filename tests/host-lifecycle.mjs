@@ -48,6 +48,23 @@ async function fixture({ honorAbort = true, holdWorker = false, experiment = des
 }
 async function test(name, run) { await run(); checks.push(name); console.log("PASS", name); }
 
+await test("A host keeps its own checked placement even if the caller changes the source", async () => {
+  const source = structuredClone(description);
+  const { host, requests, workers } = await fixture({ experiment: source });
+  const h = host();
+  source.form.input.kind = "bool";
+  source.form.presentation.kind = "html";
+  source.callable = "replacement";
+  const result = h.invoke("hello");
+  assert.equal(requests.length, 1);
+  requests[0].reply();
+  assert.equal(await result, "hello");
+  for (const message of workers[0].messages) assert.deepEqual(message.description, description);
+  h.dispose();
+  source.form.extra = true;
+  assert.throws(() => host(), /Unsupported Lean Run form/);
+});
+
 await test("Stop settles before publication responds; retry starts fresh; late success creates no stale worker", async () => {
   const { requests, workers, host } = await fixture({ honorAbort: false });
   const h = host(), first = outcome(h.invoke("first"));
@@ -467,6 +484,37 @@ await test("Display frames identify the accepted target and reject out-of-range 
       assert.match((await send("dispatch", bad)).error, /outside range|one value per slider/);
     }
     assert.deepEqual(calls, [[9, 15]]);
+  } finally { delete globalThis.postMessage; }
+});
+
+await test("The worker validates open and each subsequent command before calling Lean", async () => {
+  const { workerHandler } = await import("../web/worker-core.js");
+  const posted = [];
+  globalThis.postMessage = message => posted.push(message);
+  try {
+    let opens = 0;
+    const handle = workerHandler(async () => {
+      ++opens;
+      return { call: assert.fail, dispose() {} };
+    });
+    const send = async (operation, description) => {
+      await handle({ data: { operation, description, requestId: posted.length, programRequest: {}, input: "x" } });
+      return posted.at(-1);
+    };
+    const bad = { ...description, form: { ...stringForm, extra: true } };
+    assert.match((await send("open", bad)).error, /Unsupported Lean Run form/);
+    assert.equal(opens, 0);
+    for (const [operation, change, error] of [
+      ["advance", bad, /Unsupported Lean Run form/],
+      ["dispatch", { form: { ...displayForm, presentation: { kind: "display", frame: "canvas" } } }, /identity changed/],
+      ["invoke", { form: { ...stringForm, input: { kind: "string", multiline: true } } }, /identity changed/],
+      ["invoke", { callable: "other" }, /identity changed/],
+      ["invoke", { declaration: "other" }, /identity changed/],
+    ]) {
+      const original = operation === "dispatch" ? { ...description, form: displayForm } : description;
+      assert.equal((await send("open", original)).state, "opened");
+      assert.match((await send(operation, { ...original, ...change })).error, error);
+    }
   } finally { delete globalThis.postMessage; }
 });
 
