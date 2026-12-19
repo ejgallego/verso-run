@@ -574,6 +574,47 @@ The [Game of Life demo](../Game-of-Life/) computes and renders each new generati
 Lean. It keeps advancing even when the board stops changing. A sequence is more
 suitable when readers need to revisit earlier states.
 
+# Live displays with a slider
+%%%
+tag := "guide-authoring-live-displays"
+%%%
+
+This counter moves one step at a time towards a target. The reader can change
+the target with a slider while the counter runs.
+
+```leanRun (entry := Demo.approach) (input := "5") (label := "Starting target") (height := 100)
+public inductive Demo.ApproachEvent where
+  | choose (target : Nat)
+  | tick
+
+public def Demo.approach (seed : Nat) :
+    Lean.Vir.RuntimeM (DisplayView Lean.Html) :=
+  let model : Display (Nat × Nat) Demo.ApproachEvent Lean.Html := {
+    initial := (0, 0)
+    update := fun (n, goal) event => match event with
+      | .choose target => (n, target)
+      | .tick => (if n < goal then n + 1 else n - 1, goal)
+    observe := fun (n, goal) =>
+      { label := s!"Going to {goal}", content := .text (toString n) }
+    next := fun (n, goal) => if n == goal then .idle else .step .tick }
+  let start := (min seed 20).toUInt32
+  model.slider { label := "Target", max := 20, value := start } .choose
+```
+
+Run starts the count at 0 and takes the target from the input field, up to 20.
+Step moves the count by one. Play repeats the step until the count reaches the
+target. The model then returns `.idle` and waits for a new target.
+
+Moving the slider pauses Play. `Display.slider` sends the new target as a
+`.choose` event. The model keeps its count, so Step or Play continues from
+there, counting down if the new target is lower.
+
+Restart creates a fresh model from the input field and resets the count to 0.
+Stop ends the run and clears the display.
+
+The [live display reference](../api/VersoLeanRun/DisplaySession/) explains
+how to bind several sliders to one event and refine a frame automatically.
+
 # Rendering and model operations
 %%%
 tag := "guide-authoring-view-operations"
