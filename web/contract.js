@@ -4,61 +4,51 @@ function isPlainObject(value) {
   const proto = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }
-export function parseForm(form) {
-  if (!isPlainObject(form)) throw new Error("Unsupported Lean Run form");
-  const keys = Object.keys(form);
-  if (keys.length !== 2 || !Object.hasOwn(form, "input") || !Object.hasOwn(form, "presentation")) {
-    throw new Error("Unsupported Lean Run form");
-  }
-  const { input, presentation } = form;
-  if (!isPlainObject(input) || !Object.hasOwn(input, "kind")) {
-    throw new Error("Unsupported Lean Run form");
-  }
-  const inputKeys = Object.keys(input);
-  let parsedInput;
-  if (input.kind === "string") {
-    if (inputKeys.length !== 2 || !Object.hasOwn(input, "multiline") || typeof input.multiline !== "boolean") {
-      throw new Error("Unsupported Lean Run form");
-    }
-    parsedInput = { kind: "string", multiline: input.multiline };
-  } else if (["nat", "bool", "uint64"].includes(input.kind)) {
-    if (inputKeys.length !== 1) throw new Error("Unsupported Lean Run form");
-    parsedInput = { kind: input.kind, multiline: false };
-  } else {
-    throw new Error("Unsupported Lean Run form");
-  }
-  if (!isPlainObject(presentation) || !Object.hasOwn(presentation, "kind")) {
-    throw new Error("Unsupported Lean Run form");
-  }
-  const presentationKeys = Object.keys(presentation);
-  let parsedPresentation;
-  if (["text", "html", "sequence", "automaton", "canvas", "scene3d"].includes(presentation.kind)) {
-    if (presentationKeys.length !== 1) throw new Error("Unsupported Lean Run form");
-    parsedPresentation = { kind: presentation.kind, resultType: null };
-  } else if (presentation.kind === "display") {
-    if (presentationKeys.length !== 2 || !Object.hasOwn(presentation, "frame") ||
-        !["html", "canvas"].includes(presentation.frame)) throw new Error("Unsupported Lean Run form");
-    parsedPresentation = { kind: "display", frame: presentation.frame, resultType: null };
-  } else if (presentation.kind === "custom") {
-    if (presentationKeys.length !== 2 || !Object.hasOwn(presentation, "resultType") ||
-        typeof presentation.resultType !== "string" || !presentation.resultType.length) {
-      throw new Error("Unsupported Lean Run form");
-    }
-    parsedPresentation = { kind: "custom", resultType: presentation.resultType };
-  } else {
-    throw new Error("Unsupported Lean Run form");
-  }
-  return { input: parsedInput, presentation: parsedPresentation };
+function hasFields(value, ...keys) {
+  return Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 }
-export function scalarKind(form) { return parseForm(form).input.kind; }
-export function presentationKind(form) { return parseForm(form).presentation.kind; }
+
+function validInput(input) {
+  return input.kind === "string"
+    ? hasFields(input, "kind", "multiline") && typeof input.multiline === "boolean"
+    : hasFields(input, "kind") && ["nat", "bool", "uint64"].includes(input.kind);
+}
+function validPresentation(presentation) {
+  switch (presentation.kind) {
+    case "display":
+      return hasFields(presentation, "kind", "frame") && ["html", "canvas"].includes(presentation.frame);
+    case "custom":
+      return hasFields(presentation, "kind", "resultType") &&
+        typeof presentation.resultType === "string" && presentation.resultType.length > 0;
+    default:
+      return hasFields(presentation, "kind") &&
+        ["text", "html", "sequence", "automaton", "canvas", "scene3d"].includes(presentation.kind);
+  }
+}
+
+// Copy before validation so the fields checked are exactly the ones retained.
+// Preserve Lean's wire shape across structured clones.
+export function parseForm(form) {
+  if (!isPlainObject(form) || !hasFields(form, "input", "presentation")) throw new Error("Unsupported Lean Run form");
+  const { input: rawInput, presentation: rawPresentation } = form;
+  if (!isPlainObject(rawInput) || !isPlainObject(rawPresentation)) throw new Error("Unsupported Lean Run form");
+  const input = { ...rawInput }, presentation = { ...rawPresentation };
+  if (!validInput(input) || !validPresentation(presentation)) throw new Error("Unsupported Lean Run form");
+  return Object.freeze({ input: Object.freeze(input), presentation: Object.freeze(presentation) });
+}
+
+export function parseDescription(json) {
+  const description = JSON.parse(json);
+  return { ...description, form: parseForm(description.form) };
+}
+
+// These operations consume checked forms. Worker identity includes the
+// input mode even when both modes would use the same Lean call signature.
 export function hasSession(form) {
-  const kind = presentationKind(form);
+  const kind = form.presentation.kind;
   return kind === "automaton" || kind === "display";
 }
-export function presenterKey(form) { return parseForm(form).presentation.resultType; }
-export function sameForm(a, b) {
-  const left = parseForm(a), right = parseForm(b);
+export function sameForm(left, right) {
   return left.input.kind === right.input.kind &&
     left.input.multiline === right.input.multiline &&
     left.presentation.kind === right.presentation.kind &&
@@ -108,7 +98,7 @@ export function validateValueBudget(value, maxChars = MAX_OUTPUT) {
   }
 }
 export function formatPublishedResult(form, result, validateCanvas) {
-  const { input, presentation } = parseForm(form);
+  const { input, presentation } = form;
   if (presentation.kind === "text") return formatResult(input.kind, result);
   if (presentation.kind === "custom") throw new Error("Custom results must be normalized by their presenter");
   if (presentation.kind === "canvas" || presentation.kind === "scene3d") {

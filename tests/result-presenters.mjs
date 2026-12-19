@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { normalizeResult, defaultNormalizeResult } from "../web/result.js";
 import { ResultView } from "../web/result-view.js";
-import { scalarKind, presentationKind, presenterKey, sameForm } from "../web/contract.js";
+import { parseForm, sameForm } from "../web/contract.js";
 
 const moduleUrl = source => `data:text/javascript,${encodeURIComponent(source)}`;
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -12,9 +12,7 @@ async function until(predicate) {
 const packetForm = { input: { kind: "uint64" }, presentation: { kind: "custom", resultType: "Fixture.Packet" } };
 const description = { program: "Fixture", declaration: "Fixture.packet", callable: "Fixture.packet",
   form: packetForm };
-assert.equal(scalarKind(description.form), "uint64");
-assert.equal(presentationKind(description.form), "custom");
-assert.equal(presenterKey(description.form), "Fixture.Packet");
+assert.deepEqual(parseForm(description.form), packetForm);
 assert.equal(sameForm(packetForm, {
   presentation: { resultType: "Fixture.Packet", kind: "custom" },
   input: { kind: "uint64" },
@@ -26,7 +24,7 @@ for (const form of [
   { input: { kind: "nat" }, presentation: { kind: "custom", resultType: "Packet" }, extra: true },
   { input: { kind: "nat" } },
 ])
-  assert.throws(() => scalarKind(form), /Unsupported/);
+  assert.throws(() => parseForm(form), /Unsupported/);
 
 const normalizer = moduleUrl(`export function normalizeResult(value, desc, { signal }) {
   if (!(signal instanceof AbortSignal)) throw new Error("Missing signal");

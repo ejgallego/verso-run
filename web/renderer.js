@@ -1,5 +1,6 @@
 import * as React from "./vendor/preact.js";
 import { createRunUi, busyStates } from "./ui.js";
+import { parseDescription } from "./contract.js";
 import { siteBackend } from "./backend.js";
 
 export { busyStates };
@@ -76,7 +77,7 @@ export function enhance(element, backend = siteBackend) {
   if (existing) return existing;
 
   const lifetime = new AbortController();
-  const description = JSON.parse(element.dataset.experiment);
+  const description = parseDescription(element.dataset.experiment);
   const id = `lean-run-${++instance}`;
   initialized.add(element);
 

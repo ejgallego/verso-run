@@ -1,4 +1,3 @@
-import { presentationKind } from "../contract.js";
 import { waitForSignal } from "../lifetime.js";
 
 const CUSTOM_UNSUPPORTED_MESSAGE = "Custom result presenters are not supported in the infoview preview yet";
@@ -19,7 +18,7 @@ export function editorBackend(page, runtime, createWorker) {
   return {
     async acquireCall(description, signal) {
       if (signal?.aborted) throw signal.reason;
-      if (presentationKind(description.form) === "custom") {
+      if (description.form.presentation.kind === "custom") {
         throw new Error(CUSTOM_UNSUPPORTED_MESSAGE);
       }
       if (!current()) throw new Error("Wait for a current checked page before running this example");

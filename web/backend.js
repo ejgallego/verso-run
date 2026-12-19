@@ -1,4 +1,3 @@
-import { presenterKey } from "./contract.js";
 import { singleFlight } from "./lifetime.js";
 
 // Site publication and editor RPC implement the same plain AbortSignal boundary.
@@ -23,9 +22,9 @@ export function createSiteBackend() {
         programPack: url(binding.pack),
         expectedExport: binding.expectedExport,
       };
-      const key = presenterKey(description.form);
       let rendererUrl = null;
-      if (key) {
+      if (description.form.presentation.kind === "custom") {
+        const key = description.form.presentation.resultType;
         if (!Object.hasOwn(plan.resultPresenters ?? {}, key))
           throw new Error(`No registered result presenter for type '${key}'`);
         const presenter = plan.resultPresenters[key];

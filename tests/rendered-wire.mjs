@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { scalarKind, presentationKind, presenterKey, sameForm, formatPublishedResult,
+import { parseForm, sameForm, formatPublishedResult,
   validateValueBudget, MAX_FRAMES, MAX_OUTPUT, PREVIEW_SHELL_BUDGET, MAX_VALUE_DEPTH, MAX_VALUE_NODES } from "../web/contract.js";
 
 const stringInput = { kind: "string", multiline: false };
@@ -21,11 +21,9 @@ for (const [form, value] of [[htmlForm, html], [sequenceForm, sequence], [automa
   assert.throws(() => formatPublishedResult(form, "markup"), /invalid rendered result/);
 }
 assert.equal(formatPublishedResult(uint64SequenceForm, sequence), sequence);
-assert.equal(scalarKind(natHtmlForm), "nat");
-assert.equal(scalarKind(boolHtmlForm), "bool");
-assert.equal(presentationKind(boolHtmlForm), "html");
-assert.equal(presenterKey(boolHtmlForm), null);
-assert.equal(presenterKey(customForm), "Fixture.Packet");
+assert.deepEqual(parseForm(natHtmlForm), natHtmlForm);
+assert.deepEqual(parseForm(boolHtmlForm), boolHtmlForm);
+assert.deepEqual(parseForm(customForm), customForm);
 assert.throws(() => formatPublishedResult(customForm, {}), /normalized by their presenter/);
 assert.equal(sameForm(htmlForm, { presentation: { kind: "html" }, input: { multiline: false, kind: "string" } }), true);
 assert.equal(sameForm(htmlForm, { input: { kind: "string", multiline: true }, presentation: { kind: "html" } }), false);
@@ -38,8 +36,7 @@ for (const form of [
   { input: { kind: "nat" }, presentation: { kind: "custom", resultType: "" } },
   { input: "nat", presenter: "Fixture.Packet" },
 ]) {
-  assert.throws(() => scalarKind(form), /Unsupported Lean Run form/);
-  assert.throws(() => presentationKind(form), /Unsupported Lean Run form/);
+  assert.throws(() => parseForm(form), /Unsupported Lean Run form/);
 }
 assert.throws(() => formatPublishedResult(sequenceForm, {initial:frame, steps:Array(MAX_FRAMES).fill(frame)}), /invalid sequence/);
 const automatonBudget = MAX_OUTPUT + PREVIEW_SHELL_BUDGET;
