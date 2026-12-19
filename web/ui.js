@@ -1109,7 +1109,10 @@ export function createRunUi(React) {
       h("output", { className: "lean-run-output", "aria-label": "Result" }, outputText),
       viewNode ? h(ErrorBoundary, {
         resetKey: viewPayload?.stage?.token ?? viewPayload?.token ?? 0,
-        onError: error => displayViewError(viewPayloadRef.current?.stage?.token ?? viewPayloadRef.current?.token, error),
+        // The displayed view outlives its paint token. Ignore a replaced view.
+        onError: error => {
+          if (viewPayloadRef.current === viewPayload) displayViewError(undefined, error);
+        },
       }, viewNode) : null,
     );
   }

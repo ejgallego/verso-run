@@ -518,7 +518,7 @@ for (const name of [
 }
 
 // Helper for full RunConsole tests with a controllable fake worker backend.
-function makeConsoleHarness(description, { context = "site" } = {}) {
+function makeConsoleHarness(description, { context = "site", Console = RunConsole } = {}) {
   const { doc, flushPaints } = createFakeDom();
   const hostEl = doc.createElement("div");
   hostEl.className = "lean-run";
@@ -564,7 +564,7 @@ function makeConsoleHarness(description, { context = "site" } = {}) {
   let backend = createBackend();
   const render = (overrides = {}) => {
     if ("backend" in overrides) backend = overrides.backend;
-    Preact.render(Preact.createElement(RunConsole, {
+    Preact.render(Preact.createElement(Console, {
       description,
       backend,
       context,
@@ -648,15 +648,13 @@ function makeConsoleHarness(description, { context = "site" } = {}) {
   Preact.render(null, h.mount);
 }
 
-// 10. P0-3, P1-4, & P1-10: Automaton Restart cancels retired advance iframe, preserves
-// backpressure across Restart, and visibilitychange pauses playback in Cast context.
-{
+async function startAutomaton(Console = RunConsole) {
   const desc = {
     program: "p", declaration: "Demo.life", callable: "life",
     form: { input: { kind: "string", multiline: true }, presentation: { kind: "automaton" } },
     initialInput: "##", collapsed: false,
   };
-  const h = makeConsoleHarness(desc, { context: "infoview" });
+  const h = makeConsoleHarness(desc, { context: "infoview", Console });
   await flush(4);
 
   // Initial Run -> commit gen 0.
@@ -674,6 +672,35 @@ function makeConsoleHarness(description, { context = "site" } = {}) {
   h.flushPaints();
   await flush(6);
   assert.equal(h.hostEl.dataset.state, "success");
+
+  return { h, nextIframe };
+}
+
+// A live toolbar can fail after its frame has finished painting.
+{
+  let broken = false;
+  const { RunConsole: Console } = createRunUi({
+    ...Preact,
+    createElement(type, props, ...children) {
+      if (broken && props?.className === "lean-run-view-toolbar") throw new Error("broken toolbar");
+      return Preact.createElement(type, props, ...children);
+    },
+  });
+  const { h } = await startAutomaton(Console);
+  broken = true;
+  h.render();
+  await flush(6);
+  assert.equal(h.hostEl.dataset.state, "failed");
+  assert.equal(h.workers[0].terminated, true);
+  assert.deepEqual(h.resultEvents.slice(-2).map(e => e.detail.state), ["success", "failed"]);
+  assert.match(h.resultEvents.at(-1).outputText, /broken toolbar/);
+  Preact.render(null, h.mount);
+}
+
+// 10. P0-3, P1-4, & P1-10: Automaton Restart cancels retired advance iframe, preserves
+// backpressure across Restart, and visibilitychange pauses playback in Cast context.
+{
+  const { h, nextIframe } = await startAutomaton();
 
   // Click Step -> worker returns Gen 1, hold the iframe load (do NOT dispatch load yet!).
   h.hostEl.querySelector(".lean-run-step").dispatchEvent(new Event("click", { bubbles: true }));
