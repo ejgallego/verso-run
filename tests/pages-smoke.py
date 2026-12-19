@@ -36,7 +36,7 @@ with ExitStack() as servers:
     shared_hashes = {}
     for genre, path in [('Manual', ''), ('Blog', 'blog/'), ('Slides', 'slides/')]:
         shared_hashes[genre] = {}
-        for name in ['host.js', 'worker.js', 'contract.js', 'canvas-contract.js', 'scene3d-contract.js', 'renderer.js', 'ui.js', 'vendor/preact.js', 'presenter.js', 'playback.js', 'temporal.js', 'canvas.js', 'scene3d.js']:
+        for name in ['host.js', 'worker.js', 'contract.js', 'canvas-contract.js', 'scene3d-contract.js', 'renderer.js', 'ui.js', 'execution.js', 'vendor/preact.js', 'presenter.js', 'playback.js', 'temporal.js', 'canvas.js', 'scene3d.js']:
             with urlopen(base + path + 'lean-run/' + name) as response:
                 contents = response.read()
             assert contents == (root / '_out/html-multi' / path / 'lean-run' / name).read_bytes(), (genre, name)

@@ -22,7 +22,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
   const { createElement: h, useLayoutEffect, useRef, useState } = React;
 
   function PlaybackControls({
-    player, playing, ready, replay, primary, playRef, onPlayToggle, position, children,
+    player, playing, behind, ready, replay, primary, playRef, onPlayToggle, position, children,
   }) {
     return h("div", { className: "lean-run-view-toolbar", role: "group", "aria-label": "Playback" },
       h("button", {
@@ -46,7 +46,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
       ),
       h("output", {
         className: "lean-run-sequence-position",
-        "aria-live": playing || player?.behind ? "off" : "polite",
+        "aria-live": playing || behind ? "off" : "polite",
       }, position),
     );
   }
@@ -261,7 +261,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
   }
 
   function AutomatonView({
-    hasBoard, stage, content = "html", title, retained, ready, playing, playLeads, player,
+    hasBoard, stage, content = "html", title, retained, ready, playing, playLeads, player, behind,
     playRef, stepRef, onPlayToggle, onStep, acceptStage, onCommit, onError,
   }) {
     const rootRef = useRef(null);
@@ -366,9 +366,9 @@ export function createTemporalViews(React, useInert, loadCanvas) {
       }),
       !showToolbar ?
         h("output", { className: "lean-run-sequence-position",
-          "aria-live": player?.behind ? "off" : "polite" }, shownFrame.label) :
+          "aria-live": behind ? "off" : "polite" }, shownFrame.label) :
       h(PlaybackControls, {
-        player, playing, ready, primary: playLeads, playRef, onPlayToggle,
+        player, playing, behind, ready, primary: playLeads, playRef, onPlayToggle,
         position: shownFrame?.label ?? "",
       },
         h("button", {

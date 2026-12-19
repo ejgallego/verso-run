@@ -251,18 +251,24 @@ about 30 MB, so a prepared program that no Run has used is released once its con
 has been out of view for 15 seconds. When the browser asks to save data, only pointing
 and focus prepare. Infoview placements open only on Run.
 
-Separate activated forms have independent execution state. Stop terminates the
-dedicated worker, including pending creation or synchronous execution; another Run
-creates a fresh instance. Publication loading returns a cancellable invocation
-immediately. Concurrent placements share acquisition; cancelling its last waiter
-aborts the pending fetch. Failed acquisition is evicted, so Run retries it.
-Scalar/Html/sequence input changes terminate current work and clear the old result;
-an open program that no call is using stays open. Automaton input changes are drafts; Restart
-applies them to a fresh session. Generation and request identities suppress stale
-results. Duplicate submissions are disabled while loading/running, except an explicit
-live Restart may cancel an active transition and replace the session. Page navigation
-disposes each owner. Resource and runtime errors are displayed as text, and failure never
-automatically replays the previous call.
+Each placement has one `Execution` in `web/execution.js`. It owns the host,
+live player and current presentation. Commands read its latest snapshot
+synchronously, so a second submit sees the first call even before React
+renders. The console owns the draft input, focus and DOM. After committing
+the matching snapshot, it takes the pending `lean-run-result` event once.
+An older render cannot take a newer event, even if both states say success.
+
+Changing backends closes the old binding and retires its pending frame,
+player and worker. A draft survives a refresh of the same declaration and
+initial input. Stop also terminates a worker during startup or synchronous
+execution. The next Run creates a fresh worker. Concurrent placements can
+share a fetch. Cancelling its last waiter aborts the fetch. Failed acquisitions
+are evicted so an explicit retry can start again.
+
+Editing an input cancels pending scalar, HTML or recorded work. A completed
+result stays visible and is marked stale when the input differs from the
+submitted value. Live edits apply on Restart, which can replace an advance
+in progress. A staged frame from the old run can no longer become visible.
 
 Natural inputs use validated decimal text. VIR returns nonnegative JavaScript
 `BigInt` values; the worker formats exact decimal display text before posting the
