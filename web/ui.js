@@ -447,7 +447,7 @@ export function createRunUi(React) {
     const [rendered, setRendered] = useState(null);
     const bound = rendered?.description === description && rendered.backend === backend &&
       rendered.disabledReason === disabledReason;
-    const snapshot = bound ? rendered.snapshot : execution.initial;
+    const snapshot = bound ? rendered.snapshot : execution.idleSnapshot();
     const { state, ready, playing, progress, retained, resultInput, viewPayload, customStoppable, paused } = snapshot;
     const inputError = state === "invalid input" ? snapshot.text : "";
     const outputText = state === "invalid input" ? "" : snapshot.text;

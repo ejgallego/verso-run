@@ -668,6 +668,37 @@ for (const kind of ["html", "sequence"]) {
   Preact.render(null, h.mount);
 }
 
+// A replacement clears the custom result without waking a suspended presenter.
+{
+  const h = makeConsoleHarness({
+    program: "p", declaration: "Demo.chart", callable: "chart", initialInput: "A",
+    form: { input: { kind: "string", multiline: false },
+      presentation: { kind: "custom", resultType: "Demo.Chart" } },
+  });
+  const pauses = [];
+  const backend = h.createBackend();
+  backend.acquireCall = async () => ({ programRequest: {}, rendererUrl: "fake://chart" });
+  h.render({ backend, importCustomModule: async () => ({
+    createComponent: () => ({ paused }) => { pauses.push(paused); return null; },
+  }) });
+  await flush();
+  h.submit();
+  await flush(6);
+  const worker = h.workers.at(-1);
+  worker.emit({ requestId: worker.messages.at(-1).requestId, state: "success", result: "chart" });
+  await flush(12);
+  assert.equal(h.hostEl.dataset.state, "success");
+  h.controllerRef.current.pause();
+  await flush();
+  assert.equal(pauses.at(-1), true);
+  pauses.length = 0;
+  h.render({ backend: h.createBackend() });
+  await flush();
+  assert.equal(h.hostEl.dataset.state, "idle");
+  assert.ok(!pauses.includes(false), "rebind must not resume the retired presenter");
+  Preact.render(null, h.mount);
+}
+
 async function startAutomaton(Console = RunConsole) {
   const desc = {
     program: "p", declaration: "Demo.life", callable: "life",

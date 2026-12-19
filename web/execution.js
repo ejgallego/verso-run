@@ -27,8 +27,12 @@ export class Execution {
   #resume = false;
 
   constructor(paused = false) {
-    this.initial = Object.freeze({ ...idle, active: true, paused });
-    this.current = this.initial;
+    this.current = Object.freeze({ ...idle, active: true, paused });
+  }
+
+  idleSnapshot() {
+    const { active, paused } = this.current;
+    return Object.freeze({ ...idle, active, paused });
   }
 
   bind(description, backend, notify) {

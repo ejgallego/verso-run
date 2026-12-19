@@ -145,6 +145,7 @@ const bind = kind => execution.bind({
 {
   const close = bind("custom");
   execution.setActive(false);
+  assert.equal(execution.idleSnapshot().active, false);
   const count = workers.length;
   execution.submit("1");
   assert.equal(workers.length, count);
