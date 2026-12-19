@@ -442,7 +442,12 @@ export function createRunUi(React) {
     const startInput = initialDraft ?? description.initialInput ?? "";
     const [inputValue, setInputValue] = useState(startInput);
     const [execution] = useState(() => new Execution(typeof document !== "undefined" && document.hidden));
-    const [snapshot, setSnapshot] = useState(execution.current);
+    // A new presenter renders before the old binding's layout cleanup runs.
+    // Keep the draft, but never interpret an old result with the new form.
+    const [rendered, setRendered] = useState(null);
+    const bound = rendered?.description === description && rendered.backend === backend &&
+      rendered.disabledReason === disabledReason;
+    const snapshot = bound ? rendered.snapshot : execution.idleSnapshot();
     const { state, ready, playing, progress, retained, resultInput, viewPayload, customStoppable, paused } = snapshot;
     const inputError = state === "invalid input" ? snapshot.text : "";
     const outputText = state === "invalid input" ? "" : snapshot.text;
@@ -489,7 +494,7 @@ export function createRunUi(React) {
             el.dataset.state = next.state;
           }
         }
-        setSnapshot(next);
+        setRendered({ description, backend, disabledReason, snapshot: next });
       });
       return () => {
         clearTimeout(viewTimerRef.current);
@@ -544,40 +549,8 @@ export function createRunUi(React) {
       (isLive && (ready || hasSession));
     const stopDisabled = Boolean(disabledReason) || !stoppable;
 
-    // Synchronize host dataset attributes, transfer focus away from a button
-    // that just became disabled, and dispatch queued lean-run-result events
-    // AFTER DOM/attributes have committed.
-    useLayoutEffect(() => {
-      // Binding can queue a new snapshot in this commit. Placement metadata
-      // and the disabled state already belong to the mounted props.
-      const current = snapshot === execution.current;
-      const el = outerElement();
-      if (el) {
-        if (current || disabledReason) {
-          el.dataset.state = effectiveState;
-          el.toggleAttribute("data-stale", stale);
-        }
-        if (context === "site") {
-          el.dataset.enhanced = "true";
-          el.dataset.instance = instanceId;
-        }
-      }
-      if (!current) return;
-      const focused = focusedRef.current;
-      focusedRef.current = null;
-      const root = el ?? consoleRef.current;
-      if (focused && focused.disabled && root?.contains(focused)) {
-        const order = focused === runRef.current
-          ? [stopRef.current, playRef.current, stepRef.current]
-          : [runRef.current, stopRef.current, playRef.current, stepRef.current];
-        order.find(control => control && !control.disabled)?.focus({ preventScroll: true });
-      }
-      const detail = !disabledReason && el && execution.takeResult(snapshot);
-      if (detail) el.dispatchEvent(new CustomEvent("lean-run-result", { bubbles: true, detail }));
-    });
-
-    // Expose imperative controller for Slides, pagehide, Cast abort, and
-    // viewport preloading without leaking React internals.
+    // Install the controller before delivering results. A listener can stop
+    // playback synchronously, including during the first frame of a restart.
     const prepare = () => execution.prepare();
     const stop = (nextState = "stopped") => {
       clearTimeout(viewTimerRef.current);
@@ -602,6 +575,39 @@ export function createRunUi(React) {
         resume: handleResume,
       };
       return () => { controllerRef.current = null; };
+    }, [controllerRef, disabledReason, execution]);
+
+    // Synchronize host dataset attributes, transfer focus away from a button
+    // that just became disabled, and dispatch queued lean-run-result events
+    // AFTER DOM/attributes have committed.
+    useLayoutEffect(() => {
+      // Binding can queue a new snapshot in this commit. Placement metadata
+      // and the disabled state already belong to the mounted props.
+      const current = snapshot === execution.current;
+      const el = outerElement();
+      if (el) {
+        if (current || !bound) {
+          el.dataset.state = effectiveState;
+          el.toggleAttribute("data-stale", stale);
+        }
+        if (context === "site") {
+          el.dataset.enhanced = "true";
+          el.dataset.instance = instanceId;
+        }
+      }
+      if (!current) return;
+      const focused = focusedRef.current;
+      focusedRef.current = null;
+      const root = el ?? consoleRef.current;
+      if (focused && focused.disabled && root?.contains(focused)) {
+        const order = focused === runRef.current
+          ? [stopRef.current, playRef.current, stepRef.current]
+          : [runRef.current, stopRef.current, playRef.current, stepRef.current];
+        order.find(control => control && !control.disabled)?.focus({ preventScroll: true });
+      }
+      if (!disabledReason) execution.commit(snapshot, detail => {
+        el?.dispatchEvent(new CustomEvent("lean-run-result", { bubbles: true, detail }));
+      });
     });
 
     const onSubmit = event => {

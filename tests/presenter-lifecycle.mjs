@@ -630,8 +630,8 @@ function makeConsoleHarness(description, { context = "site", Console = RunConsol
   Preact.render(null, h.mount);
 }
 
-// 9. P1-9: Cast backend rebind without disabledReason clears old HTML view while keeping draft.
-{
+// Cast may change the result type and backend in the same render.
+for (const kind of ["html", "sequence"]) {
   const desc = {
     program: "p", declaration: "Demo.card", callable: "card",
     form: { input: { kind: "string", multiline: false }, presentation: { kind: "html" } },
@@ -655,12 +655,47 @@ function makeConsoleHarness(description, { context = "site", Console = RunConsol
   await flush(6);
   assert.equal(h.hostEl.dataset.state, "success");
 
-  // Rebind backend directly without toggling disabledReason:
-  h.render({ backend: h.createBackend() });
+  const next = kind === "html" ? desc : { ...desc, form: { ...desc.form, presentation: { kind } } };
+  h.render({ backend: h.createBackend(), description: next });
+  assert.equal(h.workers[0].terminated, true);
+  assert.equal(h.hostEl.dataset.state, "idle");
   await flush(6);
   assert.equal(h.hostEl.dataset.state, "idle");
-  assert.equal(frame.getAttribute("srcdoc"), null, "backend rebind must clear prior srcdoc");
+  if (kind === "html") assert.equal(frame.getAttribute("srcdoc"), null);
+  else assert.equal(h.hostEl.querySelector("iframe"), null);
+  assert.equal(h.resultEvents.at(-1).detail.state, "success");
   assert.equal(h.hostEl.querySelector("input").value, "CustomDraft", "draft must survive backend rebind");
+  Preact.render(null, h.mount);
+}
+
+// A replacement clears the custom result without waking a suspended presenter.
+{
+  const h = makeConsoleHarness({
+    program: "p", declaration: "Demo.chart", callable: "chart", initialInput: "A",
+    form: { input: { kind: "string", multiline: false },
+      presentation: { kind: "custom", resultType: "Demo.Chart" } },
+  });
+  const pauses = [];
+  const backend = h.createBackend();
+  backend.acquireCall = async () => ({ programRequest: {}, rendererUrl: "fake://chart" });
+  h.render({ backend, importCustomModule: async () => ({
+    createComponent: () => ({ paused }) => { pauses.push(paused); return null; },
+  }) });
+  await flush();
+  h.submit();
+  await flush(6);
+  const worker = h.workers.at(-1);
+  worker.emit({ requestId: worker.messages.at(-1).requestId, state: "success", result: "chart" });
+  await flush(12);
+  assert.equal(h.hostEl.dataset.state, "success");
+  h.controllerRef.current.pause();
+  await flush();
+  assert.equal(pauses.at(-1), true);
+  pauses.length = 0;
+  h.render({ backend: h.createBackend() });
+  await flush();
+  assert.equal(h.hostEl.dataset.state, "idle");
+  assert.ok(!pauses.includes(false), "rebind must not resume the retired presenter");
   Preact.render(null, h.mount);
 }
 
@@ -710,6 +745,32 @@ async function startAutomaton(Console = RunConsole) {
   assert.equal(h.workers[0].terminated, true);
   assert.deepEqual(h.resultEvents.slice(-2).map(e => e.detail.state), ["success", "failed"]);
   assert.match(h.resultEvents.at(-1).outputText, /broken toolbar/);
+  Preact.render(null, h.mount);
+}
+
+// The placement controller must be available during result delivery.
+{
+  const { h, nextIframe } = await startAutomaton();
+  h.hostEl.querySelector(".lean-run-play").dispatchEvent(new Event("click", { bubbles: true }));
+  await flush(4);
+  h.hostEl.addEventListener("lean-run-result", event => {
+    if (event.detail.state === "success") h.controllerRef.current?.stop();
+  });
+  h.submit();
+  await flush(6);
+  const worker = h.workers.at(-1);
+  worker.emit({
+    requestId: worker.messages.at(-1).requestId, state: "success",
+    result: { label: "Restart", content: "<p>Restart</p>", error: { kind: "none" } },
+  });
+  await flush(6);
+  nextIframe().dispatchEvent(new Event("load"));
+  h.flushPaints();
+  h.flushPaints();
+  await flush(8);
+  assert.equal(h.hostEl.dataset.state, "stopped");
+  assert.equal(worker.terminated, true);
+  assert.deepEqual(worker.messages.map(m => m.operation), ["open", "invoke"]);
   Preact.render(null, h.mount);
 }
 
@@ -786,6 +847,13 @@ async function startAutomaton(Console = RunConsole) {
   h.submit(); // Restart while playing -> spawns worker #3
   await flush(6);
   assert.equal(h.workers.length, 3);
+  const observed = [];
+  h.hostEl.addEventListener("lean-run-result", e => {
+    if (e.detail.state === "success") {
+      observed.push([e.detail.result.label, h.hostEl.dataset.state,
+        h.workers[2].messages.some(m => m.operation === "advance")]);
+    }
+  });
   const run3 = h.workers[2].messages.find(m => m.operation === "invoke");
   h.workers[2].emit({
     requestId: run3.requestId, state: "success",
@@ -796,6 +864,7 @@ async function startAutomaton(Console = RunConsole) {
   h.flushPaints();
   h.flushPaints();
   await flush(8);
+  assert.deepEqual(observed, [["R3 Gen 0", "success", false]]);
   // Playing resumed -> exactly ONE advance requested on worker #3.
   const w3Advs1 = h.workers[2].messages.filter(m => m.operation === "advance");
   assert.equal(w3Advs1.length, 1);

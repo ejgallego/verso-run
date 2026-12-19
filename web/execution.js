@@ -30,6 +30,11 @@ export class Execution {
     this.current = Object.freeze({ ...idle, active: true, paused });
   }
 
+  idleSnapshot() {
+    const { active, paused } = this.current;
+    return Object.freeze({ ...idle, active, paused });
+  }
+
   bind(description, backend, notify) {
     const scope = new Scope();
     this.#notify = notify;
@@ -84,11 +89,16 @@ export class Execution {
     this.#update({ state, text: "", progress, ...patch }, true);
   }
 
-  takeResult(committed) {
-    if (committed !== this.current) return null;
-    const event = this.#pending;
+  commit(snapshot, emit) {
+    if (snapshot !== this.current || !this.#pending) return;
+    const detail = this.#pending;
     this.#pending = null;
-    return event;
+    const resume = this.#resume && detail.state === "success";
+    if (resume) this.#resume = false;
+    emit(detail);
+    // Play immediately starts an advance. A listener may have stopped,
+    // suspended or replaced this run while observing the initial frame.
+    if (resume && snapshot === this.current) this.player.play();
   }
 
   #liveFrame(value, isInitial) {
@@ -168,13 +178,11 @@ export class Execution {
       const { data, demand, isInitial } = payload.stage;
       if (this.#display) this.player.commit(demand);
       const ready = data.error.kind === "none";
-      const resume = isInitial && this.#resume && ready && !this.current.paused && (!this.#display || demand === "step");
-      this.#resume = false;
+      this.#resume &&= isInitial && ready && !this.current.paused && (!this.#display || demand === "step");
       if (!ready) this.player.pause();
       const state = ready ? "success" : isInitial ? "invalid input" : "failed";
       const text = state === "invalid input" ? data.error.value : "";
       this.#transition(state, { retained: false, ready, text }, ready ? data : null);
-      if (resume) this.player.play();
       return;
     }
     // An error in a later trace frame remains inspectable.
