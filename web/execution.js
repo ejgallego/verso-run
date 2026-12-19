@@ -21,6 +21,7 @@ export class Execution {
   #pending = null;
   #notify;
   #host;
+  #player;
   #kind;
   #scalar;
   #restart = false;
@@ -50,7 +51,7 @@ export class Execution {
       scope.add(() => host.dispose());
       if (this.#live) {
         const Player = this.#display ? DisplayPlayback : Playback;
-        const player = this.player = new Player(target => this.#presentation.advance(() =>
+        const player = this.#player = new Player(target => this.#presentation.advance(() =>
           this.#display && target !== null ? host.dispatch(target) : host.advance()
         ), () => {
           if (!scope.closed) this.setPlaying(player.playing);
@@ -61,7 +62,7 @@ export class Execution {
     }
     scope.add(() => {
       this.#presentation.reset();
-      this.#pending = this.#notify = this.#host = this.player = null;
+      this.#pending = this.#notify = this.#host = this.#player = null;
       this.#update(idle);
     });
     this.#transition("idle", idle);
@@ -75,8 +76,9 @@ export class Execution {
     this.current = Object.freeze({
       ...this.current, ...patch,
       hasSession: Boolean(this.#host?.session),
-      demand: this.player?.demand ?? null,
-      behind: Boolean(this.player?.behind),
+      delay: this.#player?.delay,
+      demand: this.#player?.demand ?? null,
+      behind: Boolean(this.#player?.behind),
     });
     this.#notify?.(this.current, transition);
   }
@@ -98,14 +100,16 @@ export class Execution {
     emit(detail);
     // Play immediately starts an advance. A listener may have stopped,
     // suspended or replaced this run while observing the initial frame.
-    if (resume && snapshot === this.current) this.player.play();
+    if (resume && snapshot === this.current) this.#player.play();
   }
 
   #liveFrame(value, isInitial) {
     const token = this.#presentation.token;
+    // Bind controls to the initial frame, not to each changing snapshot.
+    const run = isInitial ? token : this.current.viewPayload.stage.run;
     const stage = this.#display
-      ? { data: value.frame, controls: value.controls, demand: value.demand, token, isInitial }
-      : { data: value, token, isInitial };
+      ? { data: value.frame, controls: value.controls, demand: value.demand, token, run, isInitial }
+      : { data: value, token, run, isInitial };
     return { stage };
   }
 
@@ -115,7 +119,7 @@ export class Execution {
       return this.#update({ viewPayload: this.#liveFrame(value, false) });
     }
     if (["idle", "stopped", "failed"].includes(state)) this.#resume = false;
-    this.player?.reset();
+    this.#player?.reset();
     const keep = this.#restart && ["idle", "loading", "running", "success"].includes(state);
     this.#restart = keep && state !== "success";
     if (!keep || state === "idle" || state === "success") this.#presentation.reset();
@@ -148,7 +152,7 @@ export class Execution {
     this.#restart = (this.#live || this.#kind === "html" || this.#kind === "sequence") &&
       Boolean(viewPayload) && state !== "invalid input";
     if (this.#live) {
-      const playing = this.player.playing;
+      const playing = this.#player.playing;
       if (this.#host.session || this.#host.pending) this.#host.stop("idle");
       this.#resume = playing;
     }
@@ -165,7 +169,7 @@ export class Execution {
 
   acceptStage(stage) {
     if (stage.token !== this.#presentation.token) return false;
-    if (!this.#display || this.player.acceptFrame(stage.demand)) return true;
+    if (!this.#display || this.#player.acceptFrame(stage.demand)) return true;
     this.#presentation.finish(stage.token, "skipped");
     return false;
   }
@@ -176,10 +180,10 @@ export class Execution {
     if (this.#live) {
       this.#presentation.finish(token, "shown");
       const { data, demand, isInitial } = payload.stage;
-      if (this.#display) this.player.commit(demand);
+      if (this.#display) this.#player.commit(demand);
       const ready = data.error.kind === "none";
       this.#resume &&= isInitial && ready && !this.current.paused && (!this.#display || demand === "step");
-      if (!ready) this.player.pause();
+      if (!ready) this.#player.pause();
       const state = ready ? "success" : isInitial ? "invalid input" : "failed";
       const text = state === "invalid input" ? data.error.value : "";
       this.#transition(state, { retained: false, ready, text }, ready ? data : null);
@@ -202,8 +206,8 @@ export class Execution {
   setPaused(paused) {
     if (paused === this.current.paused) return;
     if (paused) this.#resume = false;
-    if (this.#display) this.player?.suspend(paused);
-    else if (paused) this.player?.pause();
+    if (this.#display) this.#player?.suspend(paused);
+    else if (paused) this.#player?.pause();
     if (this.#kind === "custom" && this.current.viewPayload &&
         this.current.state === (paused ? "loading view" : "paused")) {
       this.#transition(paused ? "paused" : "loading view", { paused });
@@ -224,16 +228,31 @@ export class Execution {
     if (customStoppable !== this.current.customStoppable) this.#update({ customStoppable });
   }
 
-  step() {
-    if (!this.current.ready || this.current.paused) return;
-    if (this.#display) this.player.requestStep();
-    else void this.player.step();
+  #canControl(run) {
+    const { active, ready, paused, viewPayload } = this.current;
+    return active && ready && !paused && viewPayload.stage.run === run;
   }
 
-  togglePlay() {
-    if (!this.current.ready || this.current.paused) return;
-    if (this.player.playing) this.player.pause();
-    else this.player.play();
+  retarget(run, target) {
+    if (this.#display && this.#canControl(run)) this.#player.retarget(target);
+  }
+
+  setDelay(run, ms) {
+    if (!this.#canControl(run)) return;
+    this.#player.setDelay(ms);
+    this.#update({});
+  }
+
+  step(run) {
+    if (!this.#canControl(run)) return;
+    if (this.#display) this.#player.requestStep();
+    else void this.#player.step();
+  }
+
+  togglePlay(run) {
+    if (!this.#canControl(run)) return;
+    if (this.#player.playing) this.#player.pause();
+    else this.#player.play();
   }
 
   prepare() {
