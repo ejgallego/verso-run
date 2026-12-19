@@ -549,6 +549,34 @@ export function createRunUi(React) {
       (isLive && (ready || hasSession));
     const stopDisabled = Boolean(disabledReason) || !stoppable;
 
+    // Install the controller before delivering results. A listener can stop
+    // playback synchronously, including during the first frame of a restart.
+    const prepare = () => execution.prepare();
+    const stop = (nextState = "stopped") => {
+      clearTimeout(viewTimerRef.current);
+      execution.stop(nextState);
+    };
+
+    useLayoutEffect(() => {
+      if (!controllerRef) return;
+      controllerRef.current = {
+        prepare,
+        inView(shown) {
+          clearTimeout(viewTimerRef.current);
+          if (disabledReason || (shown && navigator.connection?.saveData)) return;
+          viewTimerRef.current = setTimeout(
+            shown ? prepare : () => execution.release(),
+            shown ? DWELL_MS : RELEASE_MS,
+          );
+        },
+        setActive: shown => execution.setActive(Boolean(shown)),
+        stop,
+        pause: handlePause,
+        resume: handleResume,
+      };
+      return () => { controllerRef.current = null; };
+    }, [controllerRef, disabledReason, execution]);
+
     // Synchronize host dataset attributes, transfer focus away from a button
     // that just became disabled, and dispatch queued lean-run-result events
     // AFTER DOM/attributes have committed.
@@ -580,34 +608,6 @@ export function createRunUi(React) {
       if (!disabledReason) execution.commit(snapshot, detail => {
         el?.dispatchEvent(new CustomEvent("lean-run-result", { bubbles: true, detail }));
       });
-    });
-
-    // Expose imperative controller for Slides, pagehide, Cast abort, and
-    // viewport preloading without leaking React internals.
-    const prepare = () => execution.prepare();
-    const stop = (nextState = "stopped") => {
-      clearTimeout(viewTimerRef.current);
-      execution.stop(nextState);
-    };
-
-    useLayoutEffect(() => {
-      if (!controllerRef) return;
-      controllerRef.current = {
-        prepare,
-        inView(shown) {
-          clearTimeout(viewTimerRef.current);
-          if (disabledReason || (shown && navigator.connection?.saveData)) return;
-          viewTimerRef.current = setTimeout(
-            shown ? prepare : () => execution.release(),
-            shown ? DWELL_MS : RELEASE_MS,
-          );
-        },
-        setActive: shown => execution.setActive(Boolean(shown)),
-        stop,
-        pause: handlePause,
-        resume: handleResume,
-      };
-      return () => { controllerRef.current = null; };
     });
 
     const onSubmit = event => {

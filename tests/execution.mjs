@@ -100,9 +100,8 @@ const bind = kind => execution.bind({
   close();
 }
 
-// An automatic restart must wait for the new result's observer. Both a
-// pause before commit and Stop from the observer cancel the automatic step.
-for (const action of ["pause", "stop"]) {
+// Hiding and restoring the tab between paint and commit cancels auto-play.
+{
   const close = bind("automaton");
   for (const input of ["1", "2"]) {
     execution.submit(input);
@@ -117,21 +116,14 @@ for (const action of ["pause", "stop"]) {
     }
   }
   const worker = workers.at(-1);
-  if (action === "pause") {
-    execution.setPaused(true);
-    execution.setPaused(false);
-  }
-  let calls = 0;
-  const initial = execution.current;
-  execution.commit(initial, detail => {
-    ++calls;
-    assert.equal(detail.result.label, "2");
-    assert.equal(takeResult(initial), null);
-    if (action === "stop") execution.stop();
-  });
-  assert.equal(calls, 1);
+  const shown = execution.current;
+  execution.setPaused(true);
+  execution.setPaused(false);
+  assert.equal(takeResult(shown), null);
+  assert.equal(takeResult(execution.current).result.label, "2");
+  assert.equal(takeResult(execution.current), null);
   assert.equal(execution.current.playing, false);
-  assert.equal(execution.current.state, action === "stop" ? "stopped" : "success");
+  assert.equal(execution.current.state, "success");
   assert.deepEqual(worker.messages.map(m => m.operation), ["open", "invoke"]);
   close();
 }

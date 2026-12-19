@@ -717,6 +717,32 @@ async function startAutomaton(Console = RunConsole) {
   Preact.render(null, h.mount);
 }
 
+// The placement controller must be available during result delivery.
+{
+  const { h, nextIframe } = await startAutomaton();
+  h.hostEl.querySelector(".lean-run-play").dispatchEvent(new Event("click", { bubbles: true }));
+  await flush(4);
+  h.hostEl.addEventListener("lean-run-result", event => {
+    if (event.detail.state === "success") h.controllerRef.current?.stop();
+  });
+  h.submit();
+  await flush(6);
+  const worker = h.workers.at(-1);
+  worker.emit({
+    requestId: worker.messages.at(-1).requestId, state: "success",
+    result: { label: "Restart", content: "<p>Restart</p>", error: { kind: "none" } },
+  });
+  await flush(6);
+  nextIframe().dispatchEvent(new Event("load"));
+  h.flushPaints();
+  h.flushPaints();
+  await flush(8);
+  assert.equal(h.hostEl.dataset.state, "stopped");
+  assert.equal(worker.terminated, true);
+  assert.deepEqual(worker.messages.map(m => m.operation), ["open", "invoke"]);
+  Preact.render(null, h.mount);
+}
+
 // 10. P0-3, P1-4, & P1-10: Automaton Restart cancels retired advance iframe, preserves
 // backpressure across Restart, and visibilitychange pauses playback in Cast context.
 {
