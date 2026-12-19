@@ -442,7 +442,12 @@ export function createRunUi(React) {
     const startInput = initialDraft ?? description.initialInput ?? "";
     const [inputValue, setInputValue] = useState(startInput);
     const [execution] = useState(() => new Execution(typeof document !== "undefined" && document.hidden));
-    const [snapshot, setSnapshot] = useState(execution.current);
+    // A new presenter renders before the old binding's layout cleanup runs.
+    // Keep the draft, but never interpret an old result with the new form.
+    const [rendered, setRendered] = useState(null);
+    const bound = rendered?.description === description && rendered.backend === backend &&
+      rendered.disabledReason === disabledReason;
+    const snapshot = bound ? rendered.snapshot : execution.initial;
     const { state, ready, playing, progress, retained, resultInput, viewPayload, customStoppable, paused } = snapshot;
     const inputError = state === "invalid input" ? snapshot.text : "";
     const outputText = state === "invalid input" ? "" : snapshot.text;
@@ -489,7 +494,7 @@ export function createRunUi(React) {
             el.dataset.state = next.state;
           }
         }
-        setSnapshot(next);
+        setRendered({ description, backend, disabledReason, snapshot: next });
       });
       return () => {
         clearTimeout(viewTimerRef.current);
@@ -553,7 +558,7 @@ export function createRunUi(React) {
       const current = snapshot === execution.current;
       const el = outerElement();
       if (el) {
-        if (current || disabledReason) {
+        if (current || !bound) {
           el.dataset.state = effectiveState;
           el.toggleAttribute("data-stale", stale);
         }
@@ -572,8 +577,9 @@ export function createRunUi(React) {
           : [runRef.current, stopRef.current, playRef.current, stepRef.current];
         order.find(control => control && !control.disabled)?.focus({ preventScroll: true });
       }
-      const detail = !disabledReason && el && execution.takeResult(snapshot);
-      if (detail) el.dispatchEvent(new CustomEvent("lean-run-result", { bubbles: true, detail }));
+      if (!disabledReason) execution.commit(snapshot, detail => {
+        el?.dispatchEvent(new CustomEvent("lean-run-result", { bubbles: true, detail }));
+      });
     });
 
     // Expose imperative controller for Slides, pagehide, Cast abort, and

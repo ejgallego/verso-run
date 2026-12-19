@@ -3,6 +3,13 @@ import { Execution } from "../web/execution.js";
 
 // Hold worker replies and rendering independently. No DOM, clock or React.
 const execution = new Execution();
+
+function takeResult(snapshot) {
+  let result = null;
+  execution.commit(snapshot, detail => { result = detail; });
+  return result;
+}
+
 const workers = [];
 const backend = {
   async acquireCall() { return { programRequest: {} }; },
@@ -44,15 +51,15 @@ const bind = kind => execution.bind({
   const shown = execution.current;
   assert.equal(shown.resultInput, "1");
   assert.equal(loading.state, "loading");
-  assert.equal(execution.takeResult(loading), null);
-  assert.deepEqual(execution.takeResult(shown), { state: "success", result: "one" });
-  assert.equal(execution.takeResult(shown), null);
+  assert.equal(takeResult(loading), null);
+  assert.deepEqual(takeResult(shown), { state: "success", result: "one" });
+  assert.equal(takeResult(shown), null);
 
   // An old commit with the same state name cannot consume a later result.
   execution.submit("3");
   first.reply("success", "three");
-  assert.equal(execution.takeResult(shown), null);
-  assert.deepEqual(execution.takeResult(execution.current), { state: "success", result: "three" });
+  assert.equal(takeResult(shown), null);
+  assert.deepEqual(takeResult(execution.current), { state: "success", result: "three" });
   execution.submit("-1");
   assert.equal(execution.current.state, "invalid input");
   close();
@@ -88,8 +95,44 @@ const bind = kind => execution.bind({
   execution.viewReady(replacement.viewPayload.stage.token);
   assert.equal(execution.current.state, "stopped");
   assert.equal(execution.current.viewPayload, null);
-  assert.equal(execution.takeResult(replacement), null);
-  assert.deepEqual(execution.takeResult(execution.current), { state: "stopped", result: null });
+  assert.equal(takeResult(replacement), null);
+  assert.deepEqual(takeResult(execution.current), { state: "stopped", result: null });
+  close();
+}
+
+// An automatic restart must wait for the new result's observer. Both a
+// pause before commit and Stop from the observer cancel the automatic step.
+for (const action of ["pause", "stop"]) {
+  const close = bind("automaton");
+  for (const input of ["1", "2"]) {
+    execution.submit(input);
+    await flush();
+    const worker = workers.at(-1);
+    worker.reply("success", { label: input, content: input, error: { kind: "none" } });
+    execution.viewReady(execution.current.viewPayload.stage.token);
+    if (input === "1") {
+      assert.equal(takeResult(execution.current).state, "success");
+      execution.togglePlay();
+      assert.equal(worker.messages.at(-1).operation, "advance");
+    }
+  }
+  const worker = workers.at(-1);
+  if (action === "pause") {
+    execution.setPaused(true);
+    execution.setPaused(false);
+  }
+  let calls = 0;
+  const initial = execution.current;
+  execution.commit(initial, detail => {
+    ++calls;
+    assert.equal(detail.result.label, "2");
+    assert.equal(takeResult(initial), null);
+    if (action === "stop") execution.stop();
+  });
+  assert.equal(calls, 1);
+  assert.equal(execution.current.playing, false);
+  assert.equal(execution.current.state, action === "stop" ? "stopped" : "success");
+  assert.deepEqual(worker.messages.map(m => m.operation), ["open", "invoke"]);
   close();
 }
 
@@ -103,7 +146,7 @@ const bind = kind => execution.bind({
   const unbind = bind("html");
   execution.viewReady(old.viewPayload.token);
   assert.equal(execution.current.state, "idle");
-  assert.equal(execution.takeResult(execution.current), null);
+  assert.equal(takeResult(execution.current), null);
   unbind();
 }
 
@@ -125,8 +168,8 @@ const bind = kind => execution.bind({
   execution.viewReady(token, "rendered");
   const ready = execution.current;
   execution.setStoppable(true);
-  assert.equal(execution.takeResult(ready), null);
-  assert.deepEqual(execution.takeResult(execution.current), { state: "success", result: "rendered" });
+  assert.equal(takeResult(ready), null);
+  assert.deepEqual(takeResult(execution.current), { state: "success", result: "rendered" });
   close();
 }
 console.log("execution guards submissions, event commits, Stop, restart, rebind and paused views");

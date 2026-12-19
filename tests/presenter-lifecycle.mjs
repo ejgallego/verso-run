@@ -630,8 +630,8 @@ function makeConsoleHarness(description, { context = "site", Console = RunConsol
   Preact.render(null, h.mount);
 }
 
-// 9. P1-9: Cast backend rebind without disabledReason clears old HTML view while keeping draft.
-{
+// Cast may change the result type and backend in the same render.
+for (const kind of ["html", "sequence"]) {
   const desc = {
     program: "p", declaration: "Demo.card", callable: "card",
     form: { input: { kind: "string", multiline: false }, presentation: { kind: "html" } },
@@ -655,11 +655,15 @@ function makeConsoleHarness(description, { context = "site", Console = RunConsol
   await flush(6);
   assert.equal(h.hostEl.dataset.state, "success");
 
-  // Rebind backend directly without toggling disabledReason:
-  h.render({ backend: h.createBackend() });
+  const next = kind === "html" ? desc : { ...desc, form: { ...desc.form, presentation: { kind } } };
+  h.render({ backend: h.createBackend(), description: next });
+  assert.equal(h.workers[0].terminated, true);
+  assert.equal(h.hostEl.dataset.state, "idle");
   await flush(6);
   assert.equal(h.hostEl.dataset.state, "idle");
-  assert.equal(frame.getAttribute("srcdoc"), null, "backend rebind must clear prior srcdoc");
+  if (kind === "html") assert.equal(frame.getAttribute("srcdoc"), null);
+  else assert.equal(h.hostEl.querySelector("iframe"), null);
+  assert.equal(h.resultEvents.at(-1).detail.state, "success");
   assert.equal(h.hostEl.querySelector("input").value, "CustomDraft", "draft must survive backend rebind");
   Preact.render(null, h.mount);
 }
@@ -786,6 +790,13 @@ async function startAutomaton(Console = RunConsole) {
   h.submit(); // Restart while playing -> spawns worker #3
   await flush(6);
   assert.equal(h.workers.length, 3);
+  const observed = [];
+  h.hostEl.addEventListener("lean-run-result", e => {
+    if (e.detail.state === "success") {
+      observed.push([e.detail.result.label, h.hostEl.dataset.state,
+        h.workers[2].messages.some(m => m.operation === "advance")]);
+    }
+  });
   const run3 = h.workers[2].messages.find(m => m.operation === "invoke");
   h.workers[2].emit({
     requestId: run3.requestId, state: "success",
@@ -796,6 +807,7 @@ async function startAutomaton(Console = RunConsole) {
   h.flushPaints();
   h.flushPaints();
   await flush(8);
+  assert.deepEqual(observed, [["R3 Gen 0", "success", false]]);
   // Playing resumed -> exactly ONE advance requested on worker #3.
   const w3Advs1 = h.workers[2].messages.filter(m => m.operation === "advance");
   assert.equal(w3Advs1.length, 1);

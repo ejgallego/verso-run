@@ -258,9 +258,13 @@ renders. The console owns the draft input, focus and DOM. After committing
 the matching snapshot, it takes the pending `lean-run-result` event once.
 An older render cannot take a newer event, even if both states say success.
 
-Changing backends closes the old binding and retires its pending frame,
-player and worker. A draft survives a refresh of the same declaration and
-initial input. Stop also terminates a worker during startup or synchronous
+The console displays a snapshot only for the description, backend and
+availability that produced it. A Cast refresh can change the result type
+before React closes the old binding. The new presenter starts idle while
+the old frame, player and worker retire. A draft survives a refresh of the
+same declaration and initial input.
+
+Stop also terminates a worker during startup or synchronous
 execution. The next Run creates a fresh worker. Concurrent placements can
 share a fetch. Cancelling its last waiter aborts the fetch. Failed acquisitions
 are evicted so an explicit retry can start again.
@@ -269,6 +273,9 @@ Editing an input cancels pending scalar, HTML or recorded work. A completed
 result stays visible and is marked stale when the input differs from the
 submitted value. Live edits apply on Restart, which can replace an advance
 in progress. A staged frame from the old run can no longer become visible.
+When restarting during playback, the console delivers the new initial
+frame's success event before requesting the next step. Pausing before
+delivery or stopping from a listener cancels automatic playback.
 
 Natural inputs use validated decimal text. VIR returns nonnegative JavaScript
 `BigInt` values; the worker formats exact decimal display text before posting the
