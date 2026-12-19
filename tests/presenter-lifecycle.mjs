@@ -1,7 +1,53 @@
 import assert from "node:assert/strict";
-import { waitForPreview } from "../web/presenter.js";
+import { Presentation, waitForPreview } from "../web/presenter.js";
 import * as Preact from "../web/vendor/preact.js";
 import { createRunUi } from "../web/ui.js";
+
+// The worker can publish a frame before its promise resumes. Exercise both
+// completion orders without timers, rendering, or a particular UI scheduler.
+{
+  const view = new Presentation();
+  for (const result of ["shown", "skipped"]) {
+    let release;
+    const worker = new Promise(resolve => { release = resolve; });
+    const early = view.advance(() => {
+      const token = view.token;
+      assert.ok(view.finish(token, result));
+      assert.equal(view.finish(token, "shown"), false);
+      return worker;
+    });
+    let complete = false;
+    early.then(() => { complete = true; });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(complete, false);
+    release();
+    assert.equal(await early, result);
+
+    const late = view.advance(async () => {});
+    const token = view.token;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(view.finish(token, result));
+    assert.equal(await late, result);
+  }
+
+  const held = view.advance(async () => {});
+  const retired = view.token;
+  view.reset();
+  const replacement = view.advance(async () => {});
+  await assert.rejects(held, { name: "AbortError" });
+  assert.equal(view.finish(retired, "shown"), false);
+  view.finish(view.token, "shown");
+  assert.equal(await replacement, "shown");
+
+  const paint = view.advance(async () => {});
+  view.reset(new Error("paint failed"));
+  await assert.rejects(paint, /paint failed/);
+  await assert.rejects(view.advance(() => { throw new Error("sync failure"); }), /sync failure/);
+  const failed = view.advance(async () => { throw new Error("worker failed"); });
+  const stale = view.token;
+  await assert.rejects(failed, /worker failed/);
+  assert.equal(view.finish(stale, "shown"), false);
+}
 
 // 1. Control paint and abort independently of the event loop to test every
 // loaded/hidden/abort race on waitForPreview.
@@ -472,7 +518,7 @@ for (const name of [
 }
 
 // Helper for full RunConsole tests with a controllable fake worker backend.
-function makeConsoleHarness(description, { context = "site" } = {}) {
+function makeConsoleHarness(description, { context = "site", Console = RunConsole } = {}) {
   const { doc, flushPaints } = createFakeDom();
   const hostEl = doc.createElement("div");
   hostEl.className = "lean-run";
@@ -518,7 +564,7 @@ function makeConsoleHarness(description, { context = "site" } = {}) {
   let backend = createBackend();
   const render = (overrides = {}) => {
     if ("backend" in overrides) backend = overrides.backend;
-    Preact.render(Preact.createElement(RunConsole, {
+    Preact.render(Preact.createElement(Console, {
       description,
       backend,
       context,
@@ -602,15 +648,13 @@ function makeConsoleHarness(description, { context = "site" } = {}) {
   Preact.render(null, h.mount);
 }
 
-// 10. P0-3, P1-4, & P1-10: Automaton Restart cancels retired advance iframe, preserves
-// backpressure across Restart, and visibilitychange pauses playback in Cast context.
-{
+async function startAutomaton(Console = RunConsole) {
   const desc = {
     program: "p", declaration: "Demo.life", callable: "life",
     form: { input: { kind: "string", multiline: true }, presentation: { kind: "automaton" } },
     initialInput: "##", collapsed: false,
   };
-  const h = makeConsoleHarness(desc, { context: "infoview" });
+  const h = makeConsoleHarness(desc, { context: "infoview", Console });
   await flush(4);
 
   // Initial Run -> commit gen 0.
@@ -628,6 +672,35 @@ function makeConsoleHarness(description, { context = "site" } = {}) {
   h.flushPaints();
   await flush(6);
   assert.equal(h.hostEl.dataset.state, "success");
+
+  return { h, nextIframe };
+}
+
+// A live toolbar can fail after its frame has finished painting.
+{
+  let broken = false;
+  const { RunConsole: Console } = createRunUi({
+    ...Preact,
+    createElement(type, props, ...children) {
+      if (broken && props?.className === "lean-run-view-toolbar") throw new Error("broken toolbar");
+      return Preact.createElement(type, props, ...children);
+    },
+  });
+  const { h } = await startAutomaton(Console);
+  broken = true;
+  h.render();
+  await flush(6);
+  assert.equal(h.hostEl.dataset.state, "failed");
+  assert.equal(h.workers[0].terminated, true);
+  assert.deepEqual(h.resultEvents.slice(-2).map(e => e.detail.state), ["success", "failed"]);
+  assert.match(h.resultEvents.at(-1).outputText, /broken toolbar/);
+  Preact.render(null, h.mount);
+}
+
+// 10. P0-3, P1-4, & P1-10: Automaton Restart cancels retired advance iframe, preserves
+// backpressure across Restart, and visibilitychange pauses playback in Cast context.
+{
+  const { h, nextIframe } = await startAutomaton();
 
   // Click Step -> worker returns Gen 1, hold the iframe load (do NOT dispatch load yet!).
   h.hostEl.querySelector(".lean-run-step").dispatchEvent(new Event("click", { bubbles: true }));
@@ -712,6 +785,14 @@ function makeConsoleHarness(description, { context = "site" } = {}) {
     1,
     "backpressure must hold advance #2 until advance #1 frame commits",
   );
+  const pending = nextIframe();
+  h.controllerRef.current.stop();
+  pending.dispatchEvent(new Event("load"));
+  h.flushPaints();
+  h.flushPaints();
+  await flush(6);
+  assert.equal(h.hostEl.dataset.state, "stopped");
+  assert.equal(h.resultEvents.at(-1).detail.state, "stopped");
   Preact.render(null, h.mount);
 }
 

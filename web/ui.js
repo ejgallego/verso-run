@@ -3,7 +3,7 @@ import { ExperimentHost } from "./host.js";
 import { Playback, DisplayPlayback } from "./playback.js";
 import { validateInput } from "./contract.js";
 import { formatError } from "./lifetime.js";
-import { PREVIEW_TIMEOUT_MS, previewScope, releaseCanvas, waitForPreview } from "./presenter.js";
+import { Presentation, PREVIEW_TIMEOUT_MS, previewScope, releaseCanvas, waitForPreview } from "./presenter.js";
 
 // States in which a placement is working and Run must not start another call.
 export const busyStates = new Set(["loading", "running", "loading view", "advancing"]);
@@ -473,14 +473,12 @@ export function createRunUi(React) {
 
     const hostRef = useRef(null);
     const playerRef = useRef(null);
-    const tokenRef = useRef(0);
-    const settledTokenRef = useRef(0);
+    const [presentation] = useState(() => new Presentation());
     const stateRef = useRef("idle");
     const readyRef = useRef(false);
     const rerunRef = useRef(false);
     const resumeAfterStartRef = useRef(false);
     const viewPayloadRef = useRef(null);
-    const commitResolverRef = useRef(null);
     const viewTimerRef = useRef(null);
     const disabledRef = useRef(Boolean(disabledReason));
     const activeRef = useRef(true);
@@ -518,17 +516,6 @@ export function createRunUi(React) {
       pendingEmitRef.current = { state: nextState, result, seq: transitionSeqRef.current };
     };
 
-    const settleCommit = (expectedToken = null) => {
-      // Both painted and superseded frames can settle before the host
-      // promise resumes and installs its waiter. Cancellation has no token.
-      if (expectedToken !== null) settledTokenRef.current = expectedToken;
-      const entry = commitResolverRef.current;
-      if (!entry) return;
-      if (expectedToken !== null && entry.token !== expectedToken) return;
-      commitResolverRef.current = null;
-      entry.resolve(expectedToken !== null);
-    };
-
     const transition = (nextState, text = "") => {
       captureFocus();
       const seq = ++transitionSeqRef.current;
@@ -555,7 +542,6 @@ export function createRunUi(React) {
     };
 
     const clearView = keep => {
-      settleCommit();
       if (keep && viewPayloadRef.current) {
         setRetained(true);
         // For automata, cancel any in-flight staged frame immediately while
@@ -574,32 +560,25 @@ export function createRunUi(React) {
     };
 
     const resetTransientState = () => {
-      tokenRef.current++;
+      presentation.reset();
       transitionSeqRef.current++;
       pendingEmitRef.current = null;
       clearTimeout(viewTimerRef.current);
-      settleCommit();
       rerunRef.current = false;
       resumeAfterStartRef.current = false;
       readyRef.current = false;
       setReady(false);
       setPlaying(false);
-      setRetained(false);
-      viewPayloadRef.current = null;
-      setViewPayload(null);
+      clearView(false);
       setProgress(null);
       setInputError("");
       setOutputText("");
-      setCustomStoppable(false);
     };
 
     const displayViewError = (token, error) => {
-      if (token !== undefined && token !== tokenRef.current) return;
-      settleCommit();
-      setRetained(false);
-      viewPayloadRef.current = null;
-      setViewPayload(null);
-      setCustomStoppable(false);
+      if (token !== undefined && token !== presentation.token) return;
+      presentation.reset(error);
+      clearView(false);
       if (isLive) {
         readyRef.current = false;
         setReady(false);
@@ -612,10 +591,11 @@ export function createRunUi(React) {
     };
 
     const onViewReady = (token, customValue) => {
-      if (token !== tokenRef.current) return;
+      if (token !== presentation.token) return;
       setRetained(false);
       const current = viewPayloadRef.current;
       if (isLive) {
+        presentation.finish(token, "shown");
         const frame = current?.stage?.data;
         if (isDisplay) playerRef.current.commit(current.stage.demand);
         const ok = frame?.error?.kind === "none";
@@ -628,9 +608,6 @@ export function createRunUi(React) {
           const shownState = ok ? "success" : "invalid input";
           transition(shownState, shownState === "invalid input" ? (frame.error.value ?? "") : "");
           queueEmit(shownState, ok ? frame : null);
-          // Settle this completed commit BEFORE play() starts the next advance
-          // and installs its own commit resolver.
-          settleCommit(token);
           if (ok && shouldResume && !pausedRef.current && (!isDisplay || current.stage.demand === "step")) playerRef.current?.play();
         } else {
           if (!ok) {
@@ -640,7 +617,6 @@ export function createRunUi(React) {
           }
           transition(ok ? "success" : "failed");
           queueEmit(ok ? "success" : "failed", ok ? frame : null);
-          settleCommit(token);
         }
         return;
       }
@@ -650,7 +626,6 @@ export function createRunUi(React) {
       const state = invalid ? "invalid input" : "success";
       transition(state);
       queueEmit(state, invalid ? null : customValue ?? current?.data ?? null);
-      settleCommit(token);
     };
 
     const handlePause = () => {
@@ -707,8 +682,7 @@ export function createRunUi(React) {
           return;
         }
         if (isLive && nextState === "success" && readyRef.current && viewPayloadRef.current) {
-          const token = ++tokenRef.current;
-          const next = liveFrame(value, token, false);
+          const next = liveFrame(value, presentation.token, false);
           viewPayloadRef.current = next;
           setViewPayload(next);
           return;
@@ -722,12 +696,10 @@ export function createRunUi(React) {
         const canRetain = isHtml || isSequence || isLive;
         const keep = canRetain && rerunRef.current && ["idle", "loading", "running", "success"].includes(nextState);
         rerunRef.current = keep && nextState !== "success";
-        if (!keep || nextState === "stopped" || nextState === "idle" || nextState === "failed") {
-          tokenRef.current++;
-        }
+        if (!keep || nextState === "idle" || nextState === "success") presentation.reset();
         clearView(keep);
         if (nextState === "success" && hasView) {
-          const token = ++tokenRef.current;
+          const token = presentation.token;
           if (isLive) {
             const next = liveFrame(value, token, true);
             viewPayloadRef.current = next;
@@ -755,17 +727,9 @@ export function createRunUi(React) {
       hostRef.current = host;
 
       const Player = isDisplay ? DisplayPlayback : Playback;
-      const player = isLive ? new Player(async target => {
-        let resolveCommit;
-        const waitCommit = new Promise(resolve => { resolveCommit = resolve; });
-        if (isDisplay && target !== null) await host.dispatch(target);
-        else await host.advance();
-        if (!alive) throw new DOMException("Presentation stopped", "AbortError");
-        const expectedToken = tokenRef.current;
-        if (settledTokenRef.current === expectedToken) return;
-        commitResolverRef.current = { token: expectedToken, resolve: resolveCommit };
-        if (!await waitCommit) throw new DOMException("Presentation stopped", "AbortError");
-      }, () => {
+      const player = isLive ? new Player(target => presentation.advance(() =>
+        isDisplay && target !== null ? host.dispatch(target) : host.advance()
+      ), () => {
         if (!alive) return;
         setPlaying(Boolean(player.playing));
       }) : null;
@@ -775,9 +739,8 @@ export function createRunUi(React) {
       transition("idle");
       return () => {
         alive = false;
-        tokenRef.current++;
+        presentation.reset();
         clearTimeout(viewTimerRef.current);
-        settleCommit();
         player?.reset();
         host.dispose();
         hostRef.current = null;
@@ -869,7 +832,7 @@ export function createRunUi(React) {
 
     const stop = (nextState = "stopped") => {
       captureFocus();
-      tokenRef.current++;
+      presentation.reset();
       rerunRef.current = false;
       clearTimeout(viewTimerRef.current);
       hostRef.current?.stop(nextState);
@@ -924,7 +887,7 @@ export function createRunUi(React) {
         // Synchronously invalidate any in-flight advance frame BEFORE stopping
         // the old session so a retiring iframe load cannot publish success for
         // the replacement run.
-        tokenRef.current++;
+        presentation.reset();
         if (rerunRef.current) clearView(true);
         if (hostRef.current?.session || hostRef.current?.pending) hostRef.current.stop("idle");
         resumeAfterStartRef.current = wasPlaying;
@@ -1056,9 +1019,9 @@ export function createRunUi(React) {
           else void playerRef.current?.step();
         },
         acceptStage: stage => {
-          if (stage.token !== tokenRef.current) return false;
+          if (stage.token !== presentation.token) return false;
           if (isDisplay && !playerRef.current.acceptFrame(stage.demand)) {
-            settleCommit(stage.token);
+            presentation.finish(stage.token, "skipped");
             return false;
           }
           return true;
@@ -1082,7 +1045,7 @@ export function createRunUi(React) {
         onError: displayViewError,
         onStoppableChange: setCustomStoppable,
         onPausedStash: token => {
-          if (token === tokenRef.current) transition("paused");
+          if (token === presentation.token) transition("paused");
         },
         importModule: importCustomModule,
       });
@@ -1146,7 +1109,10 @@ export function createRunUi(React) {
       h("output", { className: "lean-run-output", "aria-label": "Result" }, outputText),
       viewNode ? h(ErrorBoundary, {
         resetKey: viewPayload?.stage?.token ?? viewPayload?.token ?? 0,
-        onError: error => displayViewError(viewPayloadRef.current?.stage?.token ?? viewPayloadRef.current?.token, error),
+        // The displayed view outlives its paint token. Ignore a replaced view.
+        onError: error => {
+          if (viewPayloadRef.current === viewPayload) displayViewError(undefined, error);
+        },
       }, viewNode) : null,
     );
   }

@@ -366,10 +366,14 @@ null result. Errors in later steps stay in the trace for inspection.
 A recording owns its cursor and its frames. It can seek directly and replay
 without asking the worker for another result. Selecting a step cancels the
 timer and any pending paint wait. Consecutive steps with the same HTML reuse
-the frame document. Playback pauses at an error or the final step. A live
-advance instead asks the worker for one transition and waits for the new board
-to replace the previous one. Neither view starts playing on page load or when
-a hidden tab becomes visible.
+the frame document. Playback pauses at an error or the final step. Neither
+view starts playing on page load or when a hidden tab becomes visible.
+
+For a live advance, `Presentation` in `web/presenter.js` assigns a token before
+sending the worker request. Playback waits for both the worker reply and the
+decision to show or skip that frame. Either can finish first. Stop, restart,
+failure and unmount retire the token so a late callback cannot release a
+newer advance. `LiveFrames` owns the paint resources for each staged frame.
 
 ### On-demand automata
 
