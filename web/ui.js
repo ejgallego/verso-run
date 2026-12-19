@@ -711,6 +711,7 @@ export function createRunUi(React) {
         onReady: onViewReady, onError: displayViewError,
       });
     } else if (isLive) {
+      const run = ready ? viewPayload.stage.run : null;
       viewNode = h(AutomatonView, {
         hasBoard: Boolean(viewPayload),
         content: description.form.presentation.frame,
@@ -720,15 +721,17 @@ export function createRunUi(React) {
         ready: ready && !paused,
         playing,
         playLeads,
-        player: execution.player, behind,
+        behind, delay: snapshot.delay,
+        onDelay: ms => execution.setDelay(run, ms),
+        onTarget: target => execution.retarget(run, target),
         playRef,
         stepRef,
         onPlayToggle: () => {
           if (document.hidden) return;
           captureFocus();
-          execution.togglePlay();
+          execution.togglePlay(run);
         },
-        onStep: () => { if (!document.hidden) execution.step(); },
+        onStep: () => { if (!document.hidden) execution.step(run); },
         acceptStage: stage => execution.acceptStage(stage),
         onCommit: onViewReady,
         onError: displayViewError,
