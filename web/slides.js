@@ -1,4 +1,4 @@
-import { enhance, busyStates } from "./renderer.js";
+import { enhance } from "./renderer.js";
 
 const deckKeys = new Set(["Escape", "PageUp", "PageDown"]);
 const tabKeys = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "Enter", " "]);

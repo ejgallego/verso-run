@@ -1,9 +1,7 @@
 import * as React from "./vendor/preact.js";
-import { createRunUi, busyStates } from "./ui.js";
+import { createRunUi } from "./ui.js";
 import { parseDescription } from "./contract.js";
 import { siteBackend } from "./backend.js";
-
-export { busyStates };
 
 const { RunConsole } = createRunUi(React);
 

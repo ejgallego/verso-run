@@ -1,12 +1,7 @@
 import { createTemporalViews } from "./temporal.js";
-import { ExperimentHost } from "./host.js";
-import { Playback, DisplayPlayback } from "./playback.js";
-import { validateInput } from "./contract.js";
+import { Execution, busyStates, canSubmit } from "./execution.js";
 import { formatError } from "./lifetime.js";
-import { Presentation, PREVIEW_TIMEOUT_MS, previewScope, releaseCanvas, waitForPreview } from "./presenter.js";
-
-// States in which a placement is working and Run must not start another call.
-export const busyStates = new Set(["loading", "running", "loading view", "advancing"]);
+import { PREVIEW_TIMEOUT_MS, previewScope, releaseCanvas, waitForPreview } from "./presenter.js";
 
 const DWELL_MS = 500;
 const RELEASE_MS = 15000;
@@ -440,27 +435,17 @@ export function createRunUi(React) {
     const isCanvas = kind === "canvas";
     const isScene3D = kind === "scene3d";
     const isCustom = kind === "custom";
-    const hasView = isHtml || isSequence || isLive || isCanvas || isScene3D || isCustom;
     const isMultiline = Boolean(description.form.input.multiline);
     const numeric = scalar === "nat" || scalar === "uint64";
     const resultName = entryResultName(description.declaration);
 
     const startInput = initialDraft ?? description.initialInput ?? "";
     const [inputValue, setInputValue] = useState(startInput);
-    const [state, setState] = useState("idle");
-    const [commitSeq, setCommitSeq] = useState(0);
-    const [outputText, setOutputText] = useState("");
-    const [inputError, setInputError] = useState("");
-    const [progress, setProgress] = useState(null);
-    const [retained, setRetained] = useState(false);
-    const [ready, setReady] = useState(false);
-    const [playing, setPlaying] = useState(false);
-    const [appliedInput, setAppliedInput] = useState(null);
-    const [resultInput, setResultInput] = useState(null);
-    const [viewPayload, setViewPayload] = useState(null);
-    const [customStoppable, setCustomStoppable] = useState(false);
-    const [active, setActive] = useState(true);
-    const [paused, setPaused] = useState(() => typeof document !== "undefined" && document.hidden);
+    const [execution] = useState(() => new Execution(typeof document !== "undefined" && document.hidden));
+    const [snapshot, setSnapshot] = useState(execution.current);
+    const { state, ready, playing, progress, retained, resultInput, viewPayload, customStoppable, paused } = snapshot;
+    const inputError = state === "invalid input" ? snapshot.text : "";
+    const outputText = state === "invalid input" ? "" : snapshot.text;
 
     const consoleRef = useRef(null);
     const inputRef = useRef(null);
@@ -471,27 +456,7 @@ export function createRunUi(React) {
     const stepRef = useRef(null);
     const focusedRef = useRef(null);
 
-    const hostRef = useRef(null);
-    const playerRef = useRef(null);
-    const [presentation] = useState(() => new Presentation());
-    const stateRef = useRef("idle");
-    const readyRef = useRef(false);
-    const rerunRef = useRef(false);
-    const resumeAfterStartRef = useRef(false);
-    const viewPayloadRef = useRef(null);
     const viewTimerRef = useRef(null);
-    const disabledRef = useRef(Boolean(disabledReason));
-    const activeRef = useRef(true);
-    const pausedRef = useRef(paused);
-    const transitionSeqRef = useRef(0);
-    const pendingEmitRef = useRef(null);
-
-    stateRef.current = state;
-    readyRef.current = ready;
-    viewPayloadRef.current = viewPayload;
-    disabledRef.current = Boolean(disabledReason);
-    activeRef.current = active;
-    pausedRef.current = paused;
 
     // Reset input only when the declaration's own initialInput changes (e.g. a
     // different block), preserving typed edits across unrelated Cast refreshes.
@@ -512,252 +477,47 @@ export function createRunUi(React) {
       if (typeof document !== "undefined") focusedRef.current = document.activeElement;
     };
 
-    const queueEmit = (nextState, result = null) => {
-      pendingEmitRef.current = { state: nextState, result, seq: transitionSeqRef.current };
-    };
-
-    const transition = (nextState, text = "") => {
-      captureFocus();
-      const seq = ++transitionSeqRef.current;
-      pendingEmitRef.current = null;
-      stateRef.current = nextState;
-      const el = outerElement();
-      // Non-terminal/clearing states update data-state immediately so synchronous
-      // Stop checks and back-to-back submits never observe a previous terminal state.
-      // Terminal result states commit data-state in useLayoutEffect so observers
-      // waking on data-state always see committed output, error, and view DOM.
-      if (el && !disabledRef.current && !["success", "failed", "invalid input"].includes(nextState)) {
-        el.dataset.state = nextState;
-      }
-      setState(nextState);
-      setCommitSeq(seq);
-      if (nextState !== "loading") setProgress(null);
-      if (nextState === "invalid input") {
-        setInputError(text);
-        setOutputText("");
-      } else {
-        setInputError("");
-        setOutputText(text);
-      }
-    };
-
-    const clearView = keep => {
-      if (keep && viewPayloadRef.current) {
-        setRetained(true);
-        // For automata, cancel any in-flight staged frame immediately while
-        // keeping the last committed board visible and inert until Restart finishes.
-        if (isLive && viewPayloadRef.current.stage) {
-          const retainedOnly = { ...viewPayloadRef.current, stage: null };
-          viewPayloadRef.current = retainedOnly;
-          setViewPayload(retainedOnly);
-        }
-      } else {
-        setRetained(false);
-        viewPayloadRef.current = null;
-        setViewPayload(null);
-        setCustomStoppable(false);
-      }
-    };
-
-    const resetTransientState = () => {
-      presentation.reset();
-      transitionSeqRef.current++;
-      pendingEmitRef.current = null;
-      clearTimeout(viewTimerRef.current);
-      rerunRef.current = false;
-      resumeAfterStartRef.current = false;
-      readyRef.current = false;
-      setReady(false);
-      setPlaying(false);
-      clearView(false);
-      setProgress(null);
-      setInputError("");
-      setOutputText("");
-    };
-
-    const displayViewError = (token, error) => {
-      if (token !== undefined && token !== presentation.token) return;
-      presentation.reset(error);
-      clearView(false);
-      if (isLive) {
-        readyRef.current = false;
-        setReady(false);
-        setPlaying(false);
-        playerRef.current?.reset();
-        hostRef.current?.stop();
-      }
-      transition("failed", `Could not display the view. Try Run again. ${formatError(error)}`);
-      queueEmit("failed");
-    };
-
-    const onViewReady = (token, customValue) => {
-      if (token !== presentation.token) return;
-      setRetained(false);
-      const current = viewPayloadRef.current;
-      if (isLive) {
-        presentation.finish(token, "shown");
-        const frame = current?.stage?.data;
-        if (isDisplay) playerRef.current.commit(current.stage.demand);
-        const ok = frame?.error?.kind === "none";
-        const wasInitial = Boolean(current?.stage?.isInitial);
-        if (wasInitial) {
-          const shouldResume = resumeAfterStartRef.current;
-          resumeAfterStartRef.current = false;
-          readyRef.current = ok;
-          setReady(ok);
-          const shownState = ok ? "success" : "invalid input";
-          transition(shownState, shownState === "invalid input" ? (frame.error.value ?? "") : "");
-          queueEmit(shownState, ok ? frame : null);
-          if (ok && shouldResume && !pausedRef.current && (!isDisplay || current.stage.demand === "step")) playerRef.current?.play();
-        } else {
-          if (!ok) {
-            readyRef.current = false;
-            setReady(false);
-            playerRef.current?.pause();
-          }
-          transition(ok ? "success" : "failed");
-          queueEmit(ok ? "success" : "failed", ok ? frame : null);
-        }
-        return;
-      }
-      // SequenceView.error carries the input diagnostic in its only frame.
-      // A later error is part of a trace the reader can still inspect.
-      const invalid = isSequence && !current.data.steps.length && current.data.initial.error.kind === "some";
-      const state = invalid ? "invalid input" : "success";
-      transition(state);
-      queueEmit(state, invalid ? null : customValue ?? current?.data ?? null);
-    };
-
-    const handlePause = () => {
-      pausedRef.current = true;
-      resumeAfterStartRef.current = false;
-      if (isDisplay) playerRef.current?.suspend(true);
-      else playerRef.current?.pause();
-      setPaused(true);
-      if (isCustom && stateRef.current === "loading view" && viewPayloadRef.current) {
-        transition("paused");
-      }
-    };
-
-    const handleResume = () => {
-      pausedRef.current = false;
-      setPaused(false);
-      if (isDisplay) playerRef.current?.suspend(false);
-      if (isCustom && stateRef.current === "paused" && viewPayloadRef.current) {
-        transition("loading view");
-      }
-    };
-
-    // Subscribe to document visibilitychange directly inside RunConsole so both
-    // published sites and the Cast infoview pause recorded, live and custom
-    // views when hidden (StrictMode-safe symmetric cleanup).
+    // A binding owns its host and live playback. Replacing it retires every
+    // pending presentation but leaves the reader's draft in the form.
     useLayoutEffect(() => {
-      if (typeof document === "undefined") return;
-      const onVisibilityChange = () => {
-        if (document.hidden) handlePause();
-        else handleResume();
-      };
-      document.addEventListener("visibilitychange", onVisibilityChange);
-      return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-    }, [isCustom, isDisplay]);
-
-    // Own the ExperimentHost and Playback for the lifetime of this
-    // description + backend pair. Every rebind clears previous generation state
-    // while preserving the reader's typed draft.
-    useLayoutEffect(() => {
-      resetTransientState();
-      if (disabledReason || !backend) return;
-      let alive = true;
-      const liveFrame = (value, token, isInitial) => ({
-        kind, hasBoard: true,
-        stage: isDisplay
-          ? { data: value.frame, controls: value.controls, demand: value.demand, token, isInitial }
-          : { data: value, token, isInitial },
-      });
-      const host = new ExperimentHost(description, (nextState, value = "", meta = null) => {
-        if (!alive) return;
-        if (["idle", "stopped", "failed"].includes(nextState)) resumeAfterStartRef.current = false;
-        if (isLive && nextState === "advancing") {
-          transition(nextState);
-          return;
-        }
-        if (isLive && nextState === "success" && readyRef.current && viewPayloadRef.current) {
-          const next = liveFrame(value, presentation.token, false);
-          viewPayloadRef.current = next;
-          setViewPayload(next);
-          return;
-        }
-        if (isLive) {
-          readyRef.current = false;
-          setReady(false);
-          setPlaying(false);
-          playerRef.current?.reset();
-        }
-        const canRetain = isHtml || isSequence || isLive;
-        const keep = canRetain && rerunRef.current && ["idle", "loading", "running", "success"].includes(nextState);
-        rerunRef.current = keep && nextState !== "success";
-        if (!keep || nextState === "idle" || nextState === "success") presentation.reset();
-        clearView(keep);
-        if (nextState === "success" && hasView) {
-          const token = presentation.token;
-          if (isLive) {
-            const next = liveFrame(value, token, true);
-            viewPayloadRef.current = next;
-            transition("loading view");
-            setViewPayload(next);
-            return;
+      const close = execution.bind(description, disabledReason ? null : backend, (next, transition) => {
+        if (transition) {
+          captureFocus();
+          // Stop is synchronous. Terminal states must wait for the result DOM.
+          const el = outerElement();
+          if (el && !disabledReason && !["success", "failed", "invalid input"].includes(next.state)) {
+            el.dataset.state = next.state;
           }
-          const next = { kind, data: value, meta, token, isInitial: true };
-          viewPayloadRef.current = next;
-          if (isCustom && pausedRef.current) {
-            setViewPayload(next);
-            transition("paused");
-            return;
-          }
-          transition("loading view");
-          setViewPayload(next);
-        } else {
-          transition(nextState, value);
-          queueEmit(nextState, nextState === "success" ? value : null);
         }
-      }, backend, nextProgress => {
-        if (!alive || stateRef.current !== "loading") return;
-        setProgress(nextProgress);
+        setSnapshot(next);
       });
-      hostRef.current = host;
-
-      const Player = isDisplay ? DisplayPlayback : Playback;
-      const player = isLive ? new Player(target => presentation.advance(() =>
-        isDisplay && target !== null ? host.dispatch(target) : host.advance()
-      ), () => {
-        if (!alive) return;
-        setPlaying(Boolean(player.playing));
-      }) : null;
-      if (isDisplay) player.suspend(pausedRef.current);
-      playerRef.current = player;
-
-      transition("idle");
       return () => {
-        alive = false;
-        presentation.reset();
         clearTimeout(viewTimerRef.current);
-        player?.reset();
-        host.dispose();
-        hostRef.current = null;
-        playerRef.current = null;
+        close();
       };
     }, [backend, description, disabledReason]);
+
+    const onViewReady = (token, value) => execution.viewReady(token, value);
+    const displayViewError = (token, error) => execution.viewError(token, error);
+    const handlePause = () => execution.setPaused(true);
+    const handleResume = () => execution.setPaused(false);
+    useLayoutEffect(() => {
+      if (typeof document === "undefined") return;
+      const changed = () => execution.setPaused(document.hidden);
+      document.addEventListener("visibilitychange", changed);
+      return () => document.removeEventListener("visibilitychange", changed);
+    }, [execution]);
 
     // Compute stale, status text, and button states declaratively.
     const effectiveState = disabledReason ? "disabled" : state;
     const busy = busyStates.has(effectiveState);
     const stale = !disabledReason && !isLive && !isCustom && effectiveState === "success" &&
       resultInput !== null && inputValue !== resultInput;
-    const editedLive = isLive && ready && appliedInput !== null && inputValue !== appliedInput;
-    const demand = isDisplay ? playerRef.current?.demand : null;
+    const editedLive = isLive && ready && resultInput !== null && inputValue !== resultInput;
+    const { demand, behind, hasSession } = snapshot;
     // An overtaken frame is visible progress within the same update. Keep
     // the live status steady until the player catches up with the reader.
-    const advancing = effectiveState === "advancing" || (isDisplay && playerRef.current?.behind);
+    const advancing = effectiveState === "advancing" || behind;
     const playLeads = isLive ? ready && !editedLive && Boolean(viewPayload) && (!isDisplay || demand === "step") :
       isSequence && !stale && effectiveState === "success" && viewPayload?.data.steps.length > 0;
     const traceStatus = playing ? "Playing" : "Trace ready";
@@ -779,15 +539,16 @@ export function createRunUi(React) {
       progress?.phase === "download" && progress.total > 0;
     const meterValue = showMeter ? Math.min(progress.loaded, progress.total) : 0;
 
-    const runDisabled = Boolean(disabledReason) || !active || (busy && !(isLive && ready));
+    const runDisabled = Boolean(disabledReason) || !canSubmit(snapshot);
     const stoppable = busy || customStoppable || (isSequence && effectiveState === "success") ||
-      (isLive && (ready || hostRef.current?.session));
+      (isLive && (ready || hasSession));
     const stopDisabled = Boolean(disabledReason) || !stoppable;
 
     // Synchronize host dataset attributes, transfer focus away from a button
     // that just became disabled, and dispatch queued lean-run-result events
     // AFTER DOM/attributes have committed.
     useLayoutEffect(() => {
+      if (snapshot !== execution.current) return;
       const el = outerElement();
       if (el) {
         el.dataset.state = effectiveState;
@@ -806,36 +567,16 @@ export function createRunUi(React) {
           : [runRef.current, stopRef.current, playRef.current, stepRef.current];
         order.find(control => control && !control.disabled)?.focus({ preventScroll: true });
       }
-      if (disabledReason) {
-        pendingEmitRef.current = null;
-      } else {
-        const pending = pendingEmitRef.current;
-        if (pending && el &&
-            pending.seq === commitSeq &&
-            effectiveState === stateRef.current &&
-            pending.state === effectiveState) {
-          pendingEmitRef.current = null;
-          el.dispatchEvent(new CustomEvent("lean-run-result", {
-            bubbles: true,
-            detail: { state: pending.state, result: pending.result },
-          }));
-        }
-      }
+      const detail = !disabledReason && el && execution.takeResult(snapshot);
+      if (detail) el.dispatchEvent(new CustomEvent("lean-run-result", { bubbles: true, detail }));
     });
 
     // Expose imperative controller for Slides, pagehide, Cast abort, and
     // viewport preloading without leaking React internals.
-    const prepare = () => {
-      if (disabledRef.current) return;
-      if (!["failed", "stopped"].includes(stateRef.current)) hostRef.current?.prepare();
-    };
-
+    const prepare = () => execution.prepare();
     const stop = (nextState = "stopped") => {
-      captureFocus();
-      presentation.reset();
-      rerunRef.current = false;
       clearTimeout(viewTimerRef.current);
-      hostRef.current?.stop(nextState);
+      execution.stop(nextState);
     };
 
     useLayoutEffect(() => {
@@ -844,17 +585,13 @@ export function createRunUi(React) {
         prepare,
         inView(shown) {
           clearTimeout(viewTimerRef.current);
-          if (disabledRef.current || (shown && navigator.connection?.saveData)) return;
+          if (disabledReason || (shown && navigator.connection?.saveData)) return;
           viewTimerRef.current = setTimeout(
-            shown ? prepare : () => hostRef.current?.release(),
+            shown ? prepare : () => execution.release(),
             shown ? DWELL_MS : RELEASE_MS,
           );
         },
-        setActive(shown) {
-          const next = Boolean(shown);
-          activeRef.current = next;
-          setActive(next);
-        },
+        setActive: shown => execution.setActive(Boolean(shown)),
         stop,
         pause: handlePause,
         resume: handleResume,
@@ -864,55 +601,23 @@ export function createRunUi(React) {
 
     const onSubmit = event => {
       event.preventDefault();
-      // Check synchronous refs so rapid back-to-back submits before commit
-      // cannot overwrite resultInput / appliedInput for an already-running call.
-      if (disabledRef.current || !activeRef.current ||
-          (busyStates.has(stateRef.current) && !(isLive && readyRef.current))) {
-        return;
-      }
-      const currentInput = inputRef.current ? inputRef.current.value : inputValue;
-      if (currentInput !== inputValue) setInputValue(currentInput);
-      try {
-        validateInput(scalar, currentInput);
-      } catch (error) {
-        hostRef.current?.reset();
-        transition("invalid input", error.message);
-        queueEmit("invalid input");
-        return;
-      }
-      const canRetain = isHtml || isSequence || isLive;
-      rerunRef.current = canRetain && Boolean(viewPayloadRef.current) && stateRef.current !== "invalid input";
-      if (isLive) {
-        const wasPlaying = Boolean(playerRef.current?.playing);
-        // Synchronously invalidate any in-flight advance frame BEFORE stopping
-        // the old session so a retiring iframe load cannot publish success for
-        // the replacement run.
-        presentation.reset();
-        if (rerunRef.current) clearView(true);
-        if (hostRef.current?.session || hostRef.current?.pending) hostRef.current.stop("idle");
-        resumeAfterStartRef.current = wasPlaying;
-        setAppliedInput(currentInput);
-      }
-      setResultInput(currentInput);
-      hostRef.current?.invoke(currentInput).catch(() => {});
+      const input = inputRef.current?.value ?? inputValue;
+      if (input !== inputValue) setInputValue(input);
+      execution.submit(input);
     };
 
     const onInputChange = event => {
       const next = event.target.value;
       setInputValue(next);
-      if (isLive) return;
-      if (stateRef.current === "success" && !isCustom) {
-        const nextStale = resultInput !== null && next !== resultInput;
-        const el = outerElement();
-        if (el && !disabledRef.current) el.toggleAttribute("data-stale", nextStale);
-        const textNode = statusRef.current?.firstChild;
-        if (textNode && textNode.nodeType === 3) {
-          textNode.data = nextStale ? "Edited \u2014 Run to update" : (isSequence ? traceStatus : "Success");
-        }
-        return;
+      if (!execution.edit()) return;
+      const { resultInput } = execution.current;
+      const nextStale = resultInput !== null && next !== resultInput;
+      const el = outerElement();
+      if (el && !disabledReason) el.toggleAttribute("data-stale", nextStale);
+      const textNode = statusRef.current?.firstChild;
+      if (textNode?.nodeType === 3) {
+        textNode.data = nextStale ? "Edited \u2014 Run to update" : (isSequence ? traceStatus : "Success");
       }
-      rerunRef.current = false;
-      hostRef.current?.reset();
     };
 
     const onTextareaKeyDown = event => {
@@ -991,12 +696,12 @@ export function createRunUi(React) {
     } else if (isSequence) {
       viewNode = h(SequenceView, {
         payload: viewPayload, title: resultName, retained: retained || effectiveState === "loading view", paused,
-        playLeads, playing, onPlayingChange: setPlaying,
+        playLeads, playing, onPlayingChange: value => execution.setPlaying(value),
         onReady: onViewReady, onError: displayViewError,
       });
     } else if (isLive) {
       viewNode = h(AutomatonView, {
-        hasBoard: Boolean(viewPayload?.hasBoard),
+        hasBoard: Boolean(viewPayload),
         content: description.form.presentation.frame,
         stage: viewPayload?.stage ?? null,
         title: resultName,
@@ -1004,28 +709,16 @@ export function createRunUi(React) {
         ready: ready && (!isDisplay || !paused),
         playing,
         playLeads,
-        player: playerRef.current,
+        player: execution.player, behind,
         playRef,
         stepRef,
         onPlayToggle: () => {
-          if (!readyRef.current || document.hidden) return;
+          if (document.hidden) return;
           captureFocus();
-          if (playerRef.current?.playing) playerRef.current.pause();
-          else playerRef.current?.play();
+          execution.togglePlay();
         },
-        onStep: () => {
-          if (!readyRef.current || document.hidden) return;
-          if (isDisplay) playerRef.current?.requestStep();
-          else void playerRef.current?.step();
-        },
-        acceptStage: stage => {
-          if (stage.token !== presentation.token) return false;
-          if (isDisplay && !playerRef.current.acceptFrame(stage.demand)) {
-            presentation.finish(stage.token, "skipped");
-            return false;
-          }
-          return true;
-        },
+        onStep: () => { if (!document.hidden) execution.step(); },
+        acceptStage: stage => execution.acceptStage(stage),
         onCommit: onViewReady,
         onError: displayViewError,
       });
@@ -1043,10 +736,8 @@ export function createRunUi(React) {
         paused,
         onReady: onViewReady,
         onError: displayViewError,
-        onStoppableChange: setCustomStoppable,
-        onPausedStash: token => {
-          if (token === presentation.token) transition("paused");
-        },
+        onStoppableChange: value => execution.setStoppable(value),
+        onPausedStash: token => execution.pausedStash(token),
         importModule: importCustomModule,
       });
     }
@@ -1111,7 +802,7 @@ export function createRunUi(React) {
         resetKey: viewPayload?.stage?.token ?? viewPayload?.token ?? 0,
         // The displayed view outlives its paint token. Ignore a replaced view.
         onError: error => {
-          if (viewPayloadRef.current === viewPayload) displayViewError(undefined, error);
+          if (execution.current.viewPayload === viewPayload) displayViewError(undefined, error);
         },
       }, viewNode) : null,
     );
