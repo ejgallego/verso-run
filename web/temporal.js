@@ -1,7 +1,7 @@
 import { MAX_FRAMES, frameErrorText } from "./contract.js";
 import { Playback } from "./playback.js";
 import { formatError } from "./lifetime.js";
-import { LiveFrames, previewScope, waitForPreview } from "./presenter.js";
+import { paintLiveFrame, previewScope, releaseCanvas, waitForPreview } from "./presenter.js";
 
 let nextPanelId = 0;
 
@@ -266,11 +266,9 @@ export function createTemporalViews(React, useInert, loadCanvas) {
     playRef, stepRef, onPlayToggle, onStep, acceptStage, onCommit, onError,
   }) {
     const rootRef = useRef(null);
-    const framesRef = useRef(null);
-    if (!framesRef.current) framesRef.current = new LiveFrames(loadCanvas);
-    const frames = framesRef.current;
-    const [activeSlot, setActiveSlot] = useState(0);
+    const surfaces = [useRef(null), useRef(null)];
     const [shownFrame, setShownFrame] = useState(null);
+    const activeSlot = shownFrame?.slot ?? 0;
     useInert(rootRef, retained);
 
     const visible = Boolean(hasBoard ?? stage);
@@ -293,20 +291,14 @@ export function createTemporalViews(React, useInert, loadCanvas) {
     }, [showToolbar]);
 
     useLayoutEffect(() => {
-      if (!visible) {
-        frames.reset();
-        setActiveSlot(0);
-        setShownFrame(null);
-      }
-    }, [visible]);
-
-    // Both buffers belong to the board. A stage can be superseded while the
-    // previous frame stays visible.
-    useLayoutEffect(() => {
+      if (!visible) setShownFrame(null);
       if (!visible || content !== "canvas") return;
-      return frames.releaser();
+      // Capture both buffers before React detaches their refs.
+      const canvases = surfaces.map(ref => ref.current);
+      return () => canvases.forEach(releaseCanvas);
     }, [visible, content]);
 
+    // Only an accepted paint swaps the slot, label and controls together.
     useLayoutEffect(() => {
       if (!stage) return;
       let frameError = "";
@@ -316,14 +308,13 @@ export function createTemporalViews(React, useInert, loadCanvas) {
         onError(stage.token, error);
         return;
       }
-      const { done, cancel } = frames.stage(content, stage.data.content, stage.isInitial);
-      done.then(
-        slot => {
-          if (slot === null) return;
-          if (acceptStage && !acceptStage(stage)) return;
-          frames.show(slot);
-          setActiveSlot(slot);
+      const slot = 1 - activeSlot;
+      const scope = previewScope(stage.isInitial);
+      paintLiveFrame(surfaces[slot].current, content, stage.data.content, loadCanvas, scope.signal).then(
+        () => {
+          if (scope.closed || (acceptStage && !acceptStage(stage))) return;
           setShownFrame({
+            slot,
             label: stage.data.label, errorText: frameError,
             caption: content === "canvas" ? stage.data.content.caption : "",
             demand: stage.demand, controls: stage.controls,
@@ -331,15 +322,17 @@ export function createTemporalViews(React, useInert, loadCanvas) {
           });
           onCommit(stage.token);
         },
-        error => onError(stage.token, new Error(formatError(error))),
-      );
-      return cancel;
+        error => {
+          if (scope.signal.reason?.name !== "AbortError") onError(stage.token, new Error(formatError(error)));
+        },
+      ).finally(() => scope.close());
+      return () => scope.close();
     }, [stage?.token]);
 
     const slotProps = slot => {
       const current = slot === activeSlot;
       const props = {
-        ref: frames.refs[slot],
+        ref: surfaces[slot],
         "data-preview": current ? "current" : "next",
         "aria-hidden": current ? "false" : "true",
       };

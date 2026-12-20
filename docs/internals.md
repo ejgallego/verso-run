@@ -351,12 +351,10 @@ On the browser side, `web/ui.js` defines a single declarative React component
 tree (`createRunUi(React)`) shared between published sites (mounted via
 `web/renderer.js` and vendored `preact/compat` in `web/vendor/preact.js`) and
 the Cast infoview (rendered directly on VS Code's React in `web/cast/widget.js`).
-`web/presenter.js` owns the sandboxed iframe load/paint wait and `LiveFrames`,
-which stages live HTML and canvas frames; validator-only
-`web/canvas-contract.js` and `web/scene3d-contract.js` check 2D/3D payloads in
-the worker on demand, while `web/canvas.js` and `web/scene3d.js` are dynamically
-imported on the main thread for 2D/WebGL2 rendering, orbit controls, and WebGL2
-context/resource disposal. On Run,
+`web/presenter.js` paints live frames and waits for sandboxed iframe loads.
+The worker checks 2D and 3D payloads with `web/canvas-contract.js` and
+`web/scene3d-contract.js` on demand. The main thread loads `web/canvas.js`
+and `web/scene3d.js` for drawing, orbit controls and WebGL2 cleanup. On Run,
 the view components retain a shown view on screen, inert and `aria-busy`, until
 the next result replaces it or the run ends without a result; `AutomatonView`
 stages the new first frame behind the old board. Because built-in views need
@@ -386,7 +384,8 @@ For a live advance, `Presentation` in `web/presenter.js` assigns a token before
 sending the worker request. Playback waits for both the worker reply and the
 decision to show or skip that frame. Either can finish first. Stop, restart,
 failure and unmount retire the token so a late callback cannot release a
-newer advance. `LiveFrames` owns the paint resources for each staged frame.
+newer advance. Each live frame has a paint scope that cancels its timer and
+listeners when the frame settles or the view retires it.
 
 ### On-demand automata
 
@@ -409,13 +408,15 @@ reconstruction of a transition function.
 The worker retains the callback and current model. Advance messages call it and
 transfer one rendered `Frame String`; neither the callback nor a DOM handle
 crosses `postMessage`. Reinitialisation creates a fresh worker so old session
-handles cannot accumulate. `AutomatonView` uses `LiveFrames` to stage the next
-sandbox document in a second iframe, then commits the frame and its label
-together after loading. The visible iframe stays on its document during a
-transition. If the tab becomes hidden
-after the document has loaded, the pending paint wait settles; an unloaded
-document must still load or be cancelled. Abort, visibility and load listeners
-belong to that one wait and are removed on settlement.
+handles cannot accumulate. `AutomatonView` stages the next sandbox document in
+the hidden iframe. Once the view accepts a frame, it updates the visible
+slot, label and controls together. If it skips a frame, the same hidden
+slot receives the next paint. Canvas displays follow the same rule.
+
+If the tab becomes hidden after the document has loaded, the pending paint
+wait settles. An unloaded document must still load or be cancelled. Abort,
+visibility and load listeners belong to that one wait and are removed on
+settlement.
 JavaScript owns asynchronous scheduling with one request in flight and a delay between
 completed transitions; Pause keeps the session, while Stop/navigation terminate
 it. Input edits remain a draft until Restart. Generation checks also discard late
