@@ -32,6 +32,16 @@ lean_lib VersoLeanRunViews where
     .one `VersoLeanRun.Canvas, .one `VersoLeanRun.Scene3D,
     .one `VersoLeanRun.Result]
 
+-- Build the trusted playback program before embedding it in publishers.
+lean_lib VersoLeanRunPlayback where
+  srcDir := "src/playback"
+  roots := #[`VersoLeanRun.Playback]
+
+lean_lib VersoLeanRunPlaybackAssets where
+  srcDir := "src/playback-assets"
+  roots := #[`VersoLeanRun.PlaybackAssets]
+  needs := #[`+VersoLeanRun.Playback:virResourcePack]
+
 lean_lib VersoLeanRunAuthoring where
   srcDir := "src/authoring"
   roots := #[]

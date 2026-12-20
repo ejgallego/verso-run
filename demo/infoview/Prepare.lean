@@ -6,6 +6,23 @@ Author: Emilio J. Gallego Arias
 import Lean.Data.Json
 import Vir.Resources.Runtime
 import Vir.Resources.Validate
+import VersoLeanRun.PlaybackAssets
+
+-- The webview opens programs from bytes. Preserve VIR's package order
+-- and the same independently derived signatures used by published sites.
+private def playback : Except String Lean.Json := do
+  let program := VersoLeanRun.playbackProgram
+  program.validate.mapError reprStr
+  let some index := program.entryPath? "programSet" >>= program.file?
+    | throw "Missing playback package set"
+  let some text := String.fromUTF8? index.bytes | throw "Invalid playback package set"
+  let entries ← (← (← Lean.Json.parse text).getObjVal? "packages").getArr?
+  let packages ← entries.mapM fun entry => do
+    let path ← entry.getObjValAs? String "path"
+    let some file := program.file? path | throw s!"Missing playback package {path}"
+    pure <| Lean.toJson (file.bytes.data.map UInt8.toNat)
+  return Lean.Json.mkObj [
+    ("expectedExports", ← VersoLeanRun.playbackExports), ("packages", .arr packages)]
 
 def main : IO Unit := do
   let bundle := Vir.Resources.Runtime.bundle
@@ -20,6 +37,7 @@ def main : IO Unit := do
     | throw <| IO.userError "The canonical runtime descriptor is not valid UTF-8"
   let descriptor ← IO.ofExcept <| Lean.Json.parse encodedDescriptor
   IO.FS.createDirAll ".vir"
+  IO.FS.writeFile ".vir/playback.json" (← IO.ofExcept playback).compress
   IO.FS.writeBinFile ".vir/infoview.wasm" wasm.bytes
   IO.FS.writeFile ".vir/infoview-runtime.json" (Lean.Json.mkObj [
     ("contentId", .str bundle.contentId), ("descriptor", descriptor)]).compress

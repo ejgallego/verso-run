@@ -363,8 +363,9 @@ Slides, and the Cast infoview share the exact same built-in view pipeline.
 
 ### Playback timing
 
-The recorded and live views in `web/temporal.js` share a toolbar and the
-`Playback` scheduler in `web/playback.js`. Each placement has its own clock.
+The recorded and live views in `web/temporal.js` share a toolbar and timing
+rules. Recordings use `Playback` in `web/playback.js`. Each live placement
+has its own `LivePlayer` and at most one timer.
 Play advances immediately. The next delay starts after the current advance
 finishes, including the preview load and paint wait. Changing the delay replaces
 a pending timer. It cannot start a second advance while the first is running.
@@ -387,6 +388,55 @@ asks the view to swap surfaces synchronously. Both paths release the
 playback clock. A skip keeps the previous demand. Stop, restart, failure
 and unmount invalidate the stage, including during the swap itself.
 A paint scope releases the timer and listeners on completion or retirement.
+
+### Live playback
+
+Manual, Blog, Slides and Cast use one Lean controller. It decides which
+edits replace a pending target, when an explicit Step can run and which
+frames reach the reader. The page must allow WebAssembly compilation for
+live displays and automata. A Manual publisher rejects those examples
+when `contentSecurityPolicy.allowWebAssemblyCompilation` is false. A
+stricter policy imposed by the host fails when the program opens.
+
+The publisher detects live forms in the collected document. It adds
+`VersoLeanRun.Playback` to the program inventory only for those sites.
+The playback carrier derives the expected signatures of `create` and
+`drive` from their declarations at build time. The program pack and
+signatures have a separate entry in `publication.json`. Cast bundles
+the same program bytes and signatures with the widget and uses the
+editor's checked Wasm bytes. Missing or incompatible contracts fail
+before invoking the model.
+
+The first live placement opens the trusted controller alongside its model
+worker. Other placements can join that opening. Each holds a separate
+opaque state cell in the shared UI program. Cancelling the last waiter
+aborts an unfinished opening. The program stays available across restarts
+and is disposed on permanent page exit. Scalar calls and recordings never
+open it.
+
+`Playback.update` is pure. Each event produces a toolbar snapshot, a
+publication decision and at most one timer or worker action. A skipped
+frame updates the snapshot for the next notification. A refresh updates
+the controls immediately. A swap commits the staged frame. The host
+delivers the initial result before sending `published`, so a result
+listener can stop a restart before it resumes playback. Play publishes
+its new state before the host sends `start`. An intervening pause, edit
+or suspension can therefore prevent an unwanted advance.
+
+The queue is polymorphic in the target. VIR keeps a reference to each
+complete target while it waits. The scheduler never reads the contents.
+The host creates a new target for each edit and the worker validates
+the values against the model's controls before dispatch.
+
+Controller calls run synchronously on the page. Keep them short. The
+browser still owns timers, painting, worker requests and cancellation.
+Stop cancels the timer, drops the cell and terminates the computation
+worker without calling into Lean. Reclaiming the cell is left to the
+runtime. Model computation always runs in the independent worker.
+
+`tests/Playback.lean` checks the transition rules. The browser replay
+in `tests/live-replay.js` checks the published controller across edits,
+ticks, worker replies, frame presentation and synchronous listeners.
 
 ### On-demand automata
 
@@ -418,9 +468,8 @@ If the tab becomes hidden after the document has loaded, the pending paint
 wait settles. An unloaded document must still load or be cancelled. Abort,
 visibility and load listeners belong to that one wait and are removed on
 settlement.
-JavaScript owns asynchronous scheduling with one request in flight and a delay between
-completed transitions; Pause keeps the session, while Stop/navigation terminate
-it. Input edits remain a draft until Restart. Generation checks also discard late
+The host allows one request in flight and waits between completed
+transitions. Pause keeps the session. Stop and navigation terminate it. Input edits remain a draft until Restart. Generation checks also discard late
 completions after a reset.
 Page load and slide entry are idle. Restart resumes only previously active
 playback; hiding, Stop, cached-page exit or genre exit cancels pending resume
@@ -471,13 +520,13 @@ across advances, so multiple edits can arrive before React renders. Stop,
 Restart and host replacement retire the controls. A suspended run keeps
 queued work but ignores new input.
 
-`DisplayPlayback` replaces consecutive waiting targets with the newest complete one.
+The live player replaces consecutive waiting targets with the newest complete one.
 An explicit Step separates edits and runs against the preceding target if
 the model still proposes a step. Moving any slider pauses Play.
 
 A queued target can overtake a frame while the worker computes it or the
 presenter paints it. The host checks the stage token before asking
-`DisplayPlayback.acceptFrame` whether to show the result. It skips the first
+the player whether to show the result. It skips the first
 overtaken frame and then shows each completed frame until the queue catches
 up. This bounds consecutive skips without a second timer. A pending Step
 at the head of the queue preserves its preceding frame. Completion and

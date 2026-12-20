@@ -2,6 +2,7 @@ import Viewport
 import Curve
 import Vir.Resources.Assets
 import Vir.Resources.Site
+import VersoLeanRun.PlaybackAssets
 import Vir.Compiler.Interface.Classify.Signature
 import Vir.Compiler.Interface.Encode
 import Lean.Elab.Term
@@ -23,7 +24,8 @@ def assets : Vir.Resources.ResourceSet := include_vir_assets (modules := #[Viewp
 
 def main (args : List String) : IO Unit := do
   let [dir] := args | throw <| IO.userError "expected one output directory"
-  let site ← IO.ofExcept <| assets.forSite "resources" |>.mapError reprStr
+  let inventory := { assets with programs := assets.programs.push playbackProgram }
+  let site ← IO.ofExcept <| inventory.forSite "resources" |>.mapError reprStr
   let root : System.FilePath := dir
   for file in site.files do
     let path := root / file.path
@@ -35,6 +37,8 @@ def main (args : List String) : IO Unit := do
       ("runtimeModule", toJson site.runtimeModule),
       ("runtimeManifest", toJson site.runtimeManifest),
       ("programPack", toJson pack),
+      ("playback", Json.mkObj [
+        ("pack", toJson site.programPacks[2]!), ("expectedExports", ← IO.ofExcept playbackExports)]),
       ("entry", toJson entry),
       ("controls", controls),
       ("expectedExports", Json.mkObj [(entry, ← IO.ofExcept <| Json.parse signature)])]

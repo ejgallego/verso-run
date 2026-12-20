@@ -28,10 +28,11 @@ export function formatError(error) {
 // Pending work is shared only while at least one caller still needs it; aborting
 // one caller never cancels a peer's request, while aborting all callers cancels
 // the underlying load. Rejected loads evict themselves so explicit retries start fresh.
-export function singleFlight(load, { timeoutMs = 0, timeoutMessage = "Request timed out" } = {}) {
+export function singleFlight(load, { timeoutMs = 0, timeoutMessage = "Request timed out", dispose } = {}) {
   let current;
   return {
-    acquire(signal) {
+    get value() { return current?.value; },
+    acquire(signal, input) {
       if (signal?.aborted) return Promise.reject(signal.reason);
       if (!current) {
         const controller = new AbortController();
@@ -41,14 +42,23 @@ export function singleFlight(load, { timeoutMs = 0, timeoutMessage = "Request ti
           ? setTimeout(() => controller.abort(new Error(timeoutMessage)), timeoutMs)
           : null;
         let started;
-        try { started = Promise.resolve(load(controller.signal)); }
+        try { started = Promise.resolve(load(controller.signal, input)); }
         catch (error) { started = Promise.reject(error); }
-        entry.promise = started.catch(error => {
+        entry.promise = started.then(value => {
+          // Transfer ownership in the same turn as settlement. A late
+          // result of a cancelled load has no cache owner.
+          if (controller.signal.aborted) {
+            dispose?.(value);
+            throw controller.signal.reason;
+          }
+          entry.value = value;
+          entry.settled = true;
+          return value;
+        }).catch(error => {
           // A late failure of abandoned work cannot evict a newer retry.
           if (current === entry) current = undefined;
           throw error;
         }).finally(() => {
-          entry.settled = true;
           if (deadline !== null) clearTimeout(deadline);
         });
       }
@@ -71,7 +81,8 @@ export function singleFlight(load, { timeoutMs = 0, timeoutMessage = "Request ti
     evict() {
       const entry = current;
       current = undefined;
-      if (entry && !entry.settled) entry.controller.abort();
+      if (entry?.settled) dispose?.(entry.value);
+      else entry?.controller.abort();
     },
   };
 }

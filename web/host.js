@@ -1,5 +1,6 @@
 import { validateInput, validateTarget, parseForm, hasSession } from "./contract.js";
 import { Scope, formatError, waitForSignal } from "./lifetime.js";
+import { prepareController } from "./live.js";
 import { siteBackend } from "./backend.js";
 
 // Opening a program can take a minute on a slow network, so it has no fixed
@@ -70,6 +71,7 @@ export class ExperimentHost {
     this.progress = null;
     let stall;
     const touch = () => {
+      if (scope.closed) return;
       clearTimeout(stall);
       stall = setTimeout(() => this.drop(new Error(
         `Loading stopped: nothing arrived for ${STALL_MS / 1000} seconds. Choose Run to retry.`)), STALL_MS);
@@ -83,12 +85,25 @@ export class ExperimentHost {
         const acquired = await this.backend.acquireCall(this.description, scope.signal);
         if (!current()) return;
         touch();
+        // Overlap the shared UI program with the independent model worker.
+        const ui = hasSession(this.description.form) && prepareController(acquired.openPlayback, scope.signal, touch);
+        if (ui) ui.catch(error => { if (current()) this.drop(error); });
         this.rendererUrl = acquired.rendererUrl ?? null;
         const worker = this.backend.createWorker();
         this.worker = worker;
         this.used = false;
-        worker.onmessage = ({ data }) => {
+        const receive = data => {
           if (worker === this.worker && generation === this.generation) this.receive(worker, data);
+        };
+        worker.onmessage = ({ data }) => {
+          if (ui && data.state === "opened") {
+            touch();
+            ui.then(program => {
+              if (!current()) return;
+              this.controller = program;
+              receive(data);
+            }, () => {});
+          } else receive(data);
         };
         worker.onerror = event => {
           if (worker !== this.worker || generation !== this.generation) return;
@@ -151,6 +166,11 @@ export class ExperimentHost {
     void (async () => {
       try {
         if (generation !== this.generation || this.pending?.requestId !== requestId || scope.signal.aborted) return;
+        // A prepared worker may outlive a failed shared controller.
+        if (operation === "invoke" && this.controller && this.controller.status !== "active") {
+          this.worker.terminate();
+          this.discard();
+        }
         if (!this.worker || this.opening) {
           const opened = this.open();
           // A Run that joins an opening in progress shows how far it has come.
@@ -169,6 +189,7 @@ export class ExperimentHost {
     return promise;
   }
   discard() {
+    this.controller = null;
     this.worker = null;
     this.rendererUrl = null;
     this.session = false;

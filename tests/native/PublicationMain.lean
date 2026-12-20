@@ -77,14 +77,16 @@ private def checkBindings : IO Unit := do
 /-- Exercise public registration with real embedded bundles, using the normal generator. -/
 def main (args : List String) : IO UInt32 := do
   let mode :: options := args
-    | throw <| IO.userError "usage: lean-run-publication-check bindings|duplicate|missing|conflict [MANUAL OPTIONS]"
+    | throw <| IO.userError "usage: lean-run-publication-check bindings|duplicate|missing|conflict|restricted [MANUAL OPTIONS]"
   if mode == "bindings" then
     checkBindings
     return 0
   let programs ← match mode with
+    | "restricted" => pure LeanRunGate.resources.programs
     | "duplicate" => pure (LeanRunGate.resources.programs ++ LeanRunGate.resources.programs)
     | "missing" => pure #[]
     | "conflict" => pure (LeanRunGate.resources.programs.push conflictingBundle)
     | _ => throw <| IO.userError s!"unknown publication check {mode}"
   manualMain (%doc LeanRunGate.Chapter) (options := options)
+    (config := { contentSecurityPolicy := { allowWebAssemblyCompilation := mode != "restricted" } })
     (extraSteps := [VersoLeanRun.publish { LeanRunGate.resources with programs }])

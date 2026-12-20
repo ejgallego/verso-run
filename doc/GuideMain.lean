@@ -4,7 +4,8 @@ import VersoLeanRun.Publish
 open Verso Genre Manual
 
 def main := manualMain (%doc VersoRunGuide)
-  (config := { extraCss := {CSS.mk r#"
+  (config := { contentSecurityPolicy := { allowWebAssemblyCompilation := true }
+               extraCss := {CSS.mk r#"
 main pre {
   padding: 0.8em 1em;
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent);

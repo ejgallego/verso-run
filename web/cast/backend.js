@@ -42,6 +42,7 @@ export function editorBackend(page, runtime, createWorker) {
         if (joined?.aborted) throw joined.reason;
         if (!current()) throw new Error("The displayed page was replaced");
         return {
+          openPlayback: signal => runtime.openPlayback(wasmBytes, signal),
           programRequest: {
             wasmBytes,
             runtimeManifest: runtime.manifest,

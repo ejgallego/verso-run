@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { Playback, DisplayPlayback } from "../web/playback.js";
+import { Playback } from "../web/playback.js";
+import { LivePlayer } from "../web/live.js";
+import { openPlayback } from "./playback-runtime.mjs";
+const program = await openPlayback();
+const player = send => new LivePlayer(program, send, () => {}, {
+  display: true, delay: 200, hidden: false, fail: assert.fail,
+});
 // Control the clock separately from frame completion. Changing the delay
 // replaces a scheduled tick and never starts work during presentation.
 const timers = new Map();
@@ -34,130 +40,142 @@ try {
 
   // Only an adjacent target can supersede a frame. A Step queued
   // before the next target and terminal replies must always be shown.
-  const drag = new DisplayPlayback(() => {});
-  drag.commit("step");
-  drag.retarget([1]);
-  assert.equal(drag.acceptFrame("step"), false);
-  assert.equal(drag.acceptFrame("step"), true);
-  drag.reset();
-  drag.commit("step");
-  drag.retarget([2]);
-  assert.equal(drag.acceptFrame("refine"), false);
-  drag.reset();
-  drag.commit("step");
-  drag.requestStep();
-  drag.retarget([3]);
-  assert.equal(drag.acceptFrame("step"), true);
-  drag.reset();
+  const drag = player(() => {});
+  drag.event("present", "step");
+  drag.event("edit", [1]);
+  assert.equal(drag.event("present", "step"), false);
+  assert.equal(drag.event("present", "step"), true);
+  drag.event("restart");
+  drag.event("present", "step");
+  drag.event("edit", [2]);
+  assert.equal(drag.event("present", "refine"), false);
+  drag.event("restart");
+  drag.event("present", "step");
+  drag.event("step");
+  drag.event("edit", [3]);
+  assert.equal(drag.event("present", "step"), true);
+  drag.event("restart");
   for (const end of ["done", "error"]) {
-    drag.commit("idle");
-    drag.retarget([4]);
-    assert.equal(drag.acceptFrame(end), true);
-    drag.commit(end);
+    drag.event("present", "idle");
+    drag.event("edit", [4]);
+    assert.equal(drag.event("present", end), true);
     assert.equal(timers.size, 0);
-    drag.reset();
+    drag.event("restart");
   }
 
   const sent = [];
-  const live = new DisplayPlayback(value => sent.push(value));
+  const live = player(value => sent.push(value));
   const runNext = () => {
     assert.deepEqual([...timers.values()], [0]);
     return timers.keys().next().value();
   };
-  live.commit("idle");
+  live.event("present", "idle");
   assert.equal(timers.size, 0);
-  live.retarget("1");
-  live.retarget("2");
+  live.event("edit", "1");
+  live.event("edit", "2");
   runNext();
-  live.retarget("3");
-  live.retarget("4");
+  live.event("edit", "3");
+  live.event("edit", "4");
   assert.equal(timers.size, 0);
-  live.commit("refine");
-  live.suspend(true);
+  live.event("present", "refine");
+  live.event("suspend", true);
   assert.equal(timers.size, 0);
-  live.suspend(false);
+  live.event("suspend", false);
   runNext();
   assert.deepEqual(sent, ["2", "4"]);
-  live.commit("refine");
+  live.event("present", "refine");
   runNext();
   assert.deepEqual(sent, ["2", "4", null]);
-  live.commit("step");
+  live.event("present", "step");
   assert.equal(timers.size, 0);
-  live.suspend(true);
-  live.play();
-  live.step();
+  live.event("suspend", true);
+  live.event("toggle");
+  live.event("step");
   assert.equal(live.playing, false);
-  assert.equal(live.pending, false);
   assert.equal(timers.size, 0);
-  live.suspend(false);
+  live.event("suspend", false);
 
   // The host waits for a new frame after each command.
   const drain = expected => {
     for (const command of expected) {
       runNext();
       assert.deepEqual(sent.shift(), command);
-      live.commit("step");
+      live.event("present", "step");
     }
     assert.equal(timers.size, 0);
   };
   // Delay and Pause govern automatic ticks, even when Play starts while
   // a manually requested transition is still being presented.
   sent.length = 0;
-  live.requestStep();
-  live.requestStep();
-  live.requestStep();
-  live.setDelay(2000);
+  live.event("step");
+  live.event("step");
+  live.event("step");
+  live.event("delay", 2000);
   runNext();
-  live.play();
-  live.commit("step");
+  live.event("toggle");
+  live.event("present", "step");
   assert.deepEqual(sent.shift(), null);
   assert.deepEqual([...timers.values()], [0]);
-  live.pause();
+  live.event("toggle");
   drain([null, null]);
 
-  live.retarget([7, 2]);
-  live.requestStep();
-  live.retarget([7, 6]);
+  live.event("edit", [7, 2]);
+  live.event("step");
+  live.event("edit", [7, 6]);
   runNext();
-  live.play();
-  live.commit("step");
+  live.event("toggle");
+  live.event("present", "step");
   assert.deepEqual(sent.shift(), [7, 2]);
-  live.pause();
-  live.suspend(true);
+  live.event("toggle");
+  live.event("suspend", true);
   assert.equal(timers.size, 0);
-  live.suspend(false);
+  live.event("suspend", false);
   drain([null, [7, 6]]);
-  live.requestStep();
-  live.reset();
+  live.event("step");
+  live.event("restart");
   assert.equal(timers.size, 0);
-  live.commit("step");
+  live.event("present", "step");
 
   // A Step is an ordering boundary. Adjacent edits can still coalesce.
-  live.retarget([1, 2]);
-  live.retarget([3, 2]);
-  live.requestStep();
-  live.requestStep();
-  live.retarget([4, 2]);
-  live.retarget([4, 5]);
+  live.event("edit", [1, 2]);
+  live.event("edit", [3, 2]);
+  live.event("step");
+  live.event("step");
+  live.event("edit", [4, 2]);
+  live.event("edit", [4, 5]);
   drain([[3, 2], null, null, [4, 5]]);
-  live.requestStep();
-  live.requestStep();
+  live.event("step");
+  live.event("step");
   runNext();
-  live.commit("idle");
+  live.event("present", "idle");
   assert.equal(timers.size, 0);
-  live.commit("step");
-  live.step();
-  live.retarget("5");
-  live.commit("done");
-  live.retarget("6");
-  assert.equal(timers.size, 0);
-  live.reset();
-  live.commit("refine");
+  live.event("present", "step");
+  live.event("step");
   runNext();
-  live.reset();
+  live.event("edit", "5");
+  live.event("present", "done");
+  live.event("edit", "6");
   assert.equal(timers.size, 0);
+  live.event("restart");
+  live.event("present", "refine");
+  runNext();
+  live.event("restart");
+  assert.equal(timers.size, 0);
+  sent.length = 0;
+  const target = { window: { x: 132, y: 14 }, limit: 10 };
+  live.event("present", "step");
+  live.event("edit", target);
+  live.event("step");
+  live.event("edit", [23]);
+  runNext();
+  assert.equal(sent.shift(), target, "the opaque target retains its identity through VIR");
+  live.event("present", "step");
+  drain([null, [23]]);
+  live.dispose();
+  drag.dispose();
   console.log("display coalesces targets, respects visibility, and stops on reset or completion");
 } finally {
+  program.dispose();
   globalThis.setTimeout = schedule;
   globalThis.clearTimeout = cancel;
 }

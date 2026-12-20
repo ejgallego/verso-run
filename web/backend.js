@@ -37,7 +37,13 @@ export function createSiteBackend() {
         if (presenter.workerModule != null) programRequest.resultModule = url(presenter.workerModule);
         rendererUrl = url(presenter.rendererModule);
       }
-      return { programRequest, rendererUrl };
+      const openPlayback = (signal, progress) => {
+        const { pack, expectedExports } = plan.playback ?? {};
+        if (!pack || !expectedExports?.["VersoLeanRun.Playback.create"] || !expectedExports["VersoLeanRun.Playback.drive"])
+          throw Error("Missing live playback contract");
+        return openProgram({ ...programRequest, programPack: url(pack) }, expectedExports, signal, progress);
+      };
+      return { programRequest, rendererUrl, openPlayback };
     },
     createWorker() {
       return new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
@@ -47,13 +53,17 @@ export function createSiteBackend() {
 
 export const siteBackend = createSiteBackend();
 
-export async function openSiteProgram(request, description, signal, report = () => {}) {
+export function openSiteProgram(request, description, signal, report) {
+  return openProgram(request, { [description.callable]: request.expectedExport }, signal, report);
+}
+
+export async function openProgram(request, expectedExports, signal, report = () => {}) {
   const { createProgram } = await import(request.runtimeModule);
   return createProgram({
     runtimeManifestUrl: new URL(request.runtimeManifest),
     programPackUrl: new URL(request.programPack),
     signal,
-    expectedExports: { [description.callable]: request.expectedExport },
+    expectedExports,
     onProgress({ phase, loaded, total }) {
       // The manifest and pack arrive concurrently. Only the subsequent runtime
       // payloads have one stable total suitable for a determinate progress bar.

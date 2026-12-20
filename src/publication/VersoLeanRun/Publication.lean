@@ -10,6 +10,7 @@ public import VersoLeanRun.ResultPresenter
 public import Std.Data.TreeMap.Basic
 public import Vir.Resources
 public import VersoLeanRun.Views
+import VersoLeanRun.PlaybackAssets
 public section
 open Vir.Resources
 namespace VersoLeanRun
@@ -83,7 +84,11 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
     (resourcePrefix : String := "lean-run/resources")
     (presenters : Array ResultPresenter := #[]) : Except String Publication := do
   let programs := resources.programs
-  let site ← (resources.forSite resourcePrefix).mapError reprStr
+  let live := rendered.any (·.form.isLive)
+  -- Keep the caller's runtime. VIR validates the controller with every
+  -- other program and preserves the order of the input inventory.
+  let inventory := if live then { resources with programs := programs.push playbackProgram } else resources
+  let site ← (inventory.forSite resourcePrefix).mapError reprStr
   -- Key by placement document and author entry, not by form instance. Keep the
   -- first source location for diagnostics; ordered maps give stable output.
   let mut bindings : PublicationBindings := {}
@@ -109,6 +114,12 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
     ("runtimeModule", .str site.runtimeModule),
     ("runtimeManifest", .str site.runtimeManifest),
     ("programs", Lean.Json.mkObj programsJson)]
+  if live then
+    let some pack := site.programPacks[programs.size]?
+      | throw "Missing live playback program in site inventory"
+    fields := ("playback", Lean.Json.mkObj [
+      ("pack", .str pack),
+      ("expectedExports", ← playbackExports)]) :: fields
   let mut files := site.files
   for (name, contents) in [("renderer.js", include_str "../../../web/renderer.js"),
       ("ui.js", include_str "../../../web/ui.js"),
@@ -128,6 +139,7 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
       ("result-view.js", include_str "../../../web/result-view.js"),
       ("lifetime.js", include_str "../../../web/lifetime.js"),
       ("temporal.js", include_str "../../../web/temporal.js"),
+      ("live.js", include_str "../../../web/live.js"),
       ("playback.js", include_str "../../../web/playback.js")] do
     files := files.push { path := "lean-run/" ++ name, bytes := contents.toUTF8 }
   let reserved := #["publication.json", "bootstrap.js", "console.css", "page.css", "slides.js", "slides.css"]

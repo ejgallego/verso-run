@@ -15,11 +15,12 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--output', type=Path, default=root / '_out/viewport')
 args = parser.parse_args()
 site = args.output.resolve()
-subprocess.run(['lake', 'build', '+Viewport:virResourcePack', '+Curve:virResourcePack'], cwd=root, check=True)
+subprocess.run(['lake', 'build', '+Viewport:virResourcePack', '+Curve:virResourcePack',
+                'VersoLeanRun.PlaybackAssets'], cwd=root, check=True)
 subprocess.run(['lake', 'env', 'lean', '--run', str(fixture / 'Publish.lean'), str(site)], cwd=root, check=True)
 for name in ['host.js', 'pan.js', 'worker.js', 'index.html']:
     shutil.copy2(fixture / name, site / name)
-for name in ['playback.js', 'canvas.js', 'canvas-contract.js', 'lifetime.js', 'presenter.js']:
+for name in ['backend.js', 'live.js', 'canvas.js', 'canvas-contract.js', 'lifetime.js', 'presenter.js']:
     shutil.copy2(root / 'web' / name, site / name)
 
 

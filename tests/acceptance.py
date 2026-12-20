@@ -3,6 +3,7 @@ from harness import chromium_executable, run_command, inventory, serve_directory
 from signatures import type_name
 from display_session import check_display, check_canvas_display, check_curve
 from mandelbrot import check_mandelbrot
+from lean_playback import playback_site, check_playback
 import argparse, copy, functools, json, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -48,6 +49,7 @@ wire_path.write_text(wire_lines[0])
 command(['node', 'tests/form-wire.mjs', str(wire_path)], 'form-wire')
 record('native form tags agree with browser codecs and canonical VIR contracts')
 record('typed form round-trips and unsupported metadata rejection')
+command(['lake', 'exe', 'lean-run-infoview-assets'], 'playback-bytes')
 command(['node', 'tests/host-lifecycle.mjs'], 'host-lifecycle')
 command(['node', 'tests/execution.mjs'], 'execution')
 command(['node', 'tests/playback.mjs'], 'playback')
@@ -141,10 +143,14 @@ shutil.copytree(site/'html-multi', server_root/'root', dirs_exist_ok=True)
 shutil.copytree(site/'html-multi', server_root/'nested'/'prefix'/'manual', dirs_exist_ok=True)
 shutil.copytree(site/'html-single', server_root/'single', dirs_exist_ok=True)
 shutil.copytree(foreign_site, server_root/'single/foreign-root', dirs_exist_ok=True)
+controller = playback_site(command, OUTPUT, server_root, plan)
+record('native playback proofs, compiler contracts, required Manual WebAssembly policy and isolated UI program')
 with serve_directory(server_root) as base:
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, executable_path=chromium_executable(p))
+        stats = check_playback(browser, base, controller)
+        record('Lean playback handles cancellation, shared startup and worker isolation', **stats)
         check_display(browser, base + 'root/Pascal___s-triangle/', OUTPUT)
         record('HTML display reuses rows, coalesces two sliders during iframe load and restarts cleanly')
         check_canvas_display(browser, base + "root/Color-sampler/", OUTPUT)

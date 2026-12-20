@@ -374,6 +374,21 @@ For other genres, use the {ref "guide-blog-publish-a-site"}[Blog site] or
 [resource integration notes](https://github.com/ejgallego/verso-run/blob/main/docs/internals.md#resource-ownership-and-site-integration)
 explain how the build and publication steps fit together.
 
+Live displays and automata use a Lean playback controller on the page.
+When adding one to a Manual built with this checkout, enable WebAssembly
+compilation in the generator. The publisher checks the document and
+includes the controller automatically.
+
+```
+def main := manualMain (%doc MyChapter)
+  (config := { contentSecurityPolicy := { allowWebAssemblyCompilation := true } })
+  (extraSteps := [VersoLeanRun.publish MyResources.resources])
+```
+
+Without that setting, publishing a Manual with a live example fails.
+The greeting above and recorded sequences work with the default page policy.
+The model still runs in a dedicated worker, so Stop can interrupt a long step.
+
 # Checked source quotations
 %%%
 tag := "guide-authoring-source-quotations"

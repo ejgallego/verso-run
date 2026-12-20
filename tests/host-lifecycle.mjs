@@ -1,3 +1,5 @@
+import { prepareController } from "../web/live.js";
+import { openPlayback } from "./playback-runtime.mjs";
 import assert from "node:assert/strict";
 
 const stringForm = { input: { kind: "string", multiline: false }, presentation: { kind: "text" } };
@@ -47,6 +49,65 @@ async function fixture({ honorAbort = true, holdWorker = false, experiment = des
   return { requests, workers, host: onState => new ExperimentHost(experiment, onState, backend, onProgress) };
 }
 async function test(name, run) { await run(); checks.push(name); console.log("PASS", name); }
+
+await test("A last-waiter abort at controller settlement leaves a single live program after retry", async () => {
+  for (let offset = 0; offset < 6; ++offset) {
+    const first = await openPlayback();
+    const abort = new AbortController();
+    const attempt = outcome(prepareController(async () => first, abort.signal));
+    for (let i = 0; i < offset; ++i) await Promise.resolve();
+    abort.abort();
+    await attempt;
+    const retry = await prepareController(openPlayback);
+    assert.equal(retry.status, "active");
+    if (retry !== first) assert.equal(first.status, "disposed");
+    retry.dispose();
+  }
+});
+
+await test("Controller progress renews each waiting host's deadline until it stops", async () => {
+  const { ExperimentHost, STALL_MS } = await import("../web/host.js");
+  const timers = new Set();
+  let progress;
+  const backend = {
+    async acquireCall() {
+      return { openPlayback: (signal, report) => new Promise((_, reject) => {
+        progress = report;
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      }) };
+    },
+    createWorker() {
+      return { postMessage({ requestId }) { this.onmessage({ data: { requestId, state: "opened" } }); },
+        terminate() {} };
+    },
+  };
+  const host = () => new ExperimentHost({ ...description, form: automatonForm }, undefined, backend);
+  const a = host(), b = host();
+  globalThis.setTimeout = (fn, ms) => { assert.equal(ms, STALL_MS); timers.add(fn); return fn; };
+  globalThis.clearTimeout = fn => timers.delete(fn);
+  try {
+    a.prepare(); b.prepare();
+    await tick();
+    const original = [...timers];
+    assert.equal(original.length, 2);
+    progress();
+    assert.ok(original.every(fn => !timers.has(fn)));
+    assert.equal(timers.size, 2);
+    a.stop();
+    progress();
+    assert.equal(timers.size, 1);
+    b.stop();
+    progress();
+    assert.equal(timers.size, 0);
+  } finally {
+    a.dispose(); b.dispose();
+    globalThis.setTimeout = realSetTimeout;
+    globalThis.clearTimeout = realClearTimeout;
+  }
+});
+
+await assert.rejects(prepareController(undefined), /Missing live playback program/);
+await prepareController(openPlayback);
 
 await test("A host keeps its own checked placement even if the caller changes the source", async () => {
   const source = structuredClone(description);

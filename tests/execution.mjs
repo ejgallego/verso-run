@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { mock } from "node:test";
 import { Execution } from "../web/execution.js";
+import { openPlayback } from "./playback-runtime.mjs";
+import { prepareController } from "../web/live.js";
+
+await prepareController(openPlayback);
 
 // Hold worker replies and rendering independently. No DOM or React.
 const execution = new Execution();
@@ -13,7 +17,7 @@ function takeResult(snapshot) {
 
 const workers = [];
 const backend = {
-  async acquireCall() { return { programRequest: {} }; },
+  async acquireCall() { return { programRequest: {}, openPlayback }; },
   createWorker() {
     const worker = {
       messages: [],
@@ -79,7 +83,7 @@ const bind = (kind, notify = () => {}) => execution.bind({
   assert.equal(execution.current.ready, false);
   execution.present(initial, () => {});
   assert.equal(execution.current.ready, true);
-  execution.step(execution.current.viewPayload.stage.run);
+  execution.control(execution.current.viewPayload.stage.run, "step");
   worker.reply("success", { ...frame, label: "Next" });
   const late = execution.current.viewPayload.stage;
   execution.submit("2");
@@ -110,7 +114,7 @@ const bind = (kind, notify = () => {}) => execution.bind({
   const close = bind("automaton", snapshot => {
     if (!listening || snapshot.playing) return;
     notices.push([snapshot.state, snapshot.ready]);
-    execution.step(run);
+    execution.control(run, "step");
   });
   execution.submit("1");
   await flush();
@@ -122,7 +126,7 @@ const bind = (kind, notify = () => {}) => execution.bind({
     return stage.run;
   };
   run = show({ kind: "none" });
-  execution.togglePlay(run);
+  execution.control(run, "toggle");
   listening = true;
   show({ kind: "some", value: "boom" });
   listening = false;
@@ -153,7 +157,7 @@ const bind = (kind, notify = () => {}) => execution.bind({
     return { worker, run: await paint(worker) };
   };
   const { worker, run } = await start();
-  const edit = n => execution.retarget(run, [n]);
+  const edit = n => execution.control(run, "edit", [n]);
   const next = (operation, input) => {
     const count = worker.messages.length;
     mock.timers.tick(0);
@@ -163,7 +167,7 @@ const bind = (kind, notify = () => {}) => execution.bind({
   };
   edit(1);
   edit(2);
-  execution.step(run);
+  execution.control(run, "step");
   edit(3);
   next("dispatch", [2]);
   assert.equal(await paint(worker), run);
@@ -182,9 +186,9 @@ const bind = (kind, notify = () => {}) => execution.bind({
   await paint(worker);
   assert.equal(execution.current.behind, false);
 
-  execution.togglePlay(run);
+  execution.control(run, "toggle");
   await paint(worker);
-  execution.setDelay(run, 500);
+  execution.control(run, "delay", 500);
   mock.timers.tick(499);
   assert.equal(execution.current.state, "success");
   mock.timers.tick(1);
@@ -195,13 +199,13 @@ const bind = (kind, notify = () => {}) => execution.bind({
   assert.equal(worker.terminated, true);
   assert.notEqual(replacement.run, run);
   edit(7);
-  execution.setDelay(run, 100);
-  execution.step(run);
-  execution.togglePlay(run);
+  execution.control(run, "delay", 100);
+  execution.control(run, "step");
+  execution.control(run, "toggle");
   mock.timers.tick(1000);
   assert.equal(execution.current.delay, 500);
   assert.equal(replacement.worker.messages.length, 2);
-  execution.retarget(replacement.run, [8]);
+  execution.control(replacement.run, "edit", [8]);
   execution.stop();
   mock.timers.tick(1000);
   assert.equal(replacement.worker.terminated, true);
@@ -213,6 +217,7 @@ const bind = (kind, notify = () => {}) => execution.bind({
 // Hiding and restoring the tab between paint and commit cancels auto-play.
 {
   const close = bind("automaton");
+  let program;
   for (const input of ["1", "2"]) {
     execution.submit(input);
     await flush();
@@ -221,7 +226,7 @@ const bind = (kind, notify = () => {}) => execution.bind({
     execution.present(execution.current.viewPayload.stage, () => {});
     if (input === "1") {
       assert.equal(takeResult(execution.current).state, "success");
-      execution.togglePlay(execution.current.viewPayload.stage.run);
+      execution.control(execution.current.viewPayload.stage.run, "toggle");
       assert.equal(worker.messages.at(-1).operation, "advance");
     }
   }
@@ -291,36 +296,60 @@ const bind = (kind, notify = () => {}) => execution.bind({
     return [w, stage.run];
   };
   const [first, a] = await start();
-  execution.step(a);
+  execution.control(a, "step");
   first.reply("success", frame);
-  execution.step(a);
+  execution.control(a, "step");
   assert.equal(first.messages.length, 3, "Step during paint");
   execution.present(execution.current.viewPayload.stage, () => {});
-  execution.step(a);
+  execution.control(a, "step");
   assert.equal(first.messages.length, 4, "paint releases the clock synchronously");
   const [second, b] = await start();
   assert.ok(first.terminated && execution.current.ready);
-  execution.step(b);
+  execution.control(b, "step");
   second.reply("success", frame);
   const stopped = execution.current.viewPayload.stage;
   execution.present(stopped, () => execution.stop());
   assert.equal(execution.current.state, "stopped");
   assert.equal(takeResult(execution.current).state, "stopped");
   const [third, c] = await start();
-  execution.step(c);
+  execution.control(c, "step");
   third.reply("success", frame);
   execution.present(execution.current.viewPayload.stage, () => { throw Error("swap failed"); });
   assert.ok(third.terminated);
   assert.equal(execution.current.state, "failed");
   assert.match(execution.current.text, /swap failed/);
   const [last, d] = await start();
-  execution.togglePlay(d);
+  execution.control(d, "toggle");
   last.reply("failed", "worker failed");
   await flush();
   assert.equal(execution.current.state, "failed");
   assert.equal(execution.current.playing, false);
   assert.ok(last.terminated);
   unbind();
+}
+
+// A failed shared controller can predate the first Run or die after Restart
+// retired its worker. Both use the newly opened program on the next frame.
+{
+  const close = bind("automaton");
+  execution.prepare();
+  await flush();
+  const warm = workers.at(-1);
+  let program = await prepareController(openPlayback);
+  program.dispose();
+  for (const input of ["1", "2"]) {
+    execution.submit(input);
+    if (input === "2") program.dispose();
+    await flush();
+    const worker = workers.at(-1);
+    assert.equal(worker.messages.at(-1).operation, "invoke");
+    worker.reply("success", { label: "Frame", content: "ok", error: { kind: "none" } });
+    execution.present(execution.current.viewPayload.stage, () => {});
+    assert.equal(execution.current.state, "success");
+    assert.ok(warm.terminated);
+    program = await prepareController(openPlayback);
+  }
+  close();
 }
 
 console.log("execution guards submissions, event commits, Stop, restart, rebind and paused views");
