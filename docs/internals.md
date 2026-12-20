@@ -395,7 +395,9 @@ Manual, Blog, Slides and Cast use one Lean controller. It decides which
 edits replace a pending target, when an explicit Step can run and which
 frames reach the reader. The page must allow WebAssembly compilation for
 live displays and automata. A Manual publisher rejects those examples
-when `contentSecurityPolicy.allowWebAssemblyCompilation` is false. A
+when `contentSecurityPolicy.allowWebAssemblyCompilation` is false.
+The Blog adapter requests WebAssembly compilation in Verso's site policy
+only if the collected pages and visible posts include live forms. A
 stricter policy imposed by the host fails when the program opens.
 
 The publisher detects live forms in the collected document. It adds

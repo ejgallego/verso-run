@@ -48,6 +48,8 @@ Live displays and automata run a Lean playback controller on the page.
 Allow WebAssembly compilation in the page's Content Security Policy,
 including any policy sent by your web server. For a Manual, see the
 {ref "guide-authoring-setup"}[generator configuration].
+The Blog publisher allows WebAssembly across the site when a published
+page or post includes a live example. Hidden drafts do not count.
 A host that blocks compilation reports a loading error on live examples.
 Recorded traces and scalar calls only use WebAssembly in their workers.
 
