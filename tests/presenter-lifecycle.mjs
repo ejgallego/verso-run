@@ -517,6 +517,51 @@ for (const name of [
   Preact.render(null, mount);
 }
 
+// A skipped canvas frame leaves the visible surface, label and controls
+// together. The next accepted paint reuses the same hidden buffer.
+{
+  const { doc } = createFakeDom();
+  const mount = doc.createElement("div");
+  const commits = [];
+  async function render(token, accept) {
+    const settled = deferred();
+    const frame = { width: token + 8, height: 6, pixels: { kind: "none" },
+      commands: [], caption: `Image ${token}` };
+    Preact.render(Preact.createElement(AutomatonView, {
+      content: "canvas", ready: true,
+      stage: {
+        token, run: 1, isInitial: token === 1, demand: "idle",
+        data: { label: `Frame ${token}`, content: frame, error: { kind: "none" } },
+        controls: [{ label: `Slider ${token}`, min: 0, max: 5, value: 2 }],
+      },
+      acceptStage: () => { settled.resolve(); return accept; },
+      onCommit: id => commits.push(id),
+      onError: (_, error) => settled.reject(error),
+    }), mount);
+    await settled.promise;
+    await flush();
+  }
+  const check = (current, next, id) => {
+    assert.equal(current.dataset.preview, "current");
+    assert.equal(next.dataset.preview, "next");
+    assert.equal(current.width, id + 8);
+    assert.equal(current.getAttribute("aria-label"), `Image ${id}`);
+    assert.equal(mount.querySelector("output").textContent, `Frame ${id}`);
+    assert.equal(mount.querySelector("input").getAttribute("aria-label"), `Slider ${id}`);
+  };
+  await render(1, true);
+  const [a, b] = mount.querySelectorAll("canvas");
+  check(b, a, 1);
+  await render(2, false);
+  assert.equal(a.width, 10);
+  check(b, a, 1);
+  await render(3, true);
+  check(a, b, 3);
+  assert.deepEqual(commits, [1, 3]);
+  Preact.render(null, mount);
+  for (const canvas of [a, b]) assert.deepEqual([canvas.width, canvas.height], [0, 0]);
+}
+
 // Helper for full RunConsole tests with a controllable fake worker backend.
 function makeConsoleHarness(description, { context = "site", Console = RunConsole } = {}) {
   const { doc, flushPaints } = createFakeDom();

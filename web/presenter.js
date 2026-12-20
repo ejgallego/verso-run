@@ -88,56 +88,14 @@ export function waitForPreview(frame, signal) {
   });
 }
 
-// A live view owns two surfaces of one kind: sandboxed iframes for HTML or
-// canvases for drawings. Each frame paints into the hidden surface while the
-// current one stays visible, so a slow or superseded frame never blanks the view.
-export class LiveFrames {
-  constructor(loadCanvas, timeout = PREVIEW_TIMEOUT_MS) {
-    this.loadCanvas = loadCanvas;
-    this.timeout = timeout;
-    this.surfaces = [null, null];
-    this.active = 0;
-    // Stable ref callbacks, so a re-render does not detach the surfaces.
-    this.refs = [0, 1].map(slot => element => { this.surfaces[slot] = element; });
-  }
-  // The caller owns one stage at a time. Cancel it before replacing or
-  // resetting the view, as AutomatonView does in its layout effect cleanup.
-  // Paint into the hidden surface. `done` resolves with that slot once the frame
-  // can be shown, or with null if `cancel` ran first. A paint failure or a
-  // timeout rejects. Showing the slot is the caller's decision.
-  stage(kind, content, initial = false) {
-    const slot = 1 - this.active;
-    const surface = this.surfaces[slot];
-    const scope = previewScope(initial, this.timeout);
-    const paint = async () => {
-      if (!surface) throw new Error("Missing staged live preview");
-      if (kind === "canvas") {
-        const { drawCanvas } = await waitForSignal(this.loadCanvas(), scope.signal);
-        if (!scope.signal.aborted) drawCanvas(surface, content);
-      } else {
-        surface.setAttribute("srcdoc", content);
-        await waitForPreview(surface, scope.signal);
-      }
-    };
-    const done = paint().then(
-      () => {
-        if (scope.signal.aborted) return null;
-        scope.close();
-        return slot;
-      },
-      error => {
-        if (scope.signal.aborted && scope.signal.reason?.name !== "TimeoutError") return null;
-        scope.close();
-        throw error;
-      },
-    );
-    return { done, cancel: () => scope.close() };
-  }
-  show(slot) { this.active = slot; }
-  reset() { this.active = 0; }
-  // Capture both canvases now: React clears refs before effect cleanups run.
-  releaser() {
-    const canvases = this.surfaces.slice();
-    return () => canvases.forEach(releaseCanvas);
+// Paint the surface chosen by the view. Only the view can make it visible.
+export async function paintLiveFrame(surface, kind, content, loadCanvas, signal) {
+  if (!surface) throw new Error("Missing staged live preview");
+  if (kind === "canvas") {
+    const { drawCanvas } = await waitForSignal(loadCanvas(), signal);
+    if (!signal.aborted) drawCanvas(surface, content);
+  } else {
+    surface.setAttribute("srcdoc", content);
+    await waitForPreview(surface, signal);
   }
 }
