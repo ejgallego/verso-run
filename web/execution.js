@@ -2,7 +2,6 @@ import { validateInput } from "./contract.js";
 import { ExperimentHost } from "./host.js";
 import { formatError, Scope } from "./lifetime.js";
 import { Playback, DisplayPlayback } from "./playback.js";
-import { Presentation } from "./presenter.js";
 
 export const busyStates = new Set(["loading", "running", "loading view", "advancing"]);
 
@@ -17,7 +16,7 @@ export function canSubmit({ state, active, ready }) {
 // A placement observes one snapshot at a time. Commands always read the
 // newest one, even when the renderer has not committed it yet.
 export class Execution {
-  #presentation = new Presentation();
+  #token = 0;
   #pending = null;
   #notify;
   #host;
@@ -51,9 +50,13 @@ export class Execution {
       scope.add(() => host.dispose());
       if (this.#live) {
         const Player = this.#display ? DisplayPlayback : Playback;
-        const player = this.#player = new Player(target => this.#presentation.advance(() =>
-          this.#display && target !== null ? host.dispatch(target) : host.advance()
-        ), () => {
+        const player = this.#player = new Player(target => {
+          const run = this.current.viewPayload.stage.run;
+          const request = this.#display && target !== null ? host.dispatch(target) : host.advance();
+          request.catch(error => {
+            if (!scope.closed && run === this.current.viewPayload?.stage?.run) this.viewError(undefined, error);
+          });
+        }, () => {
           if (!scope.closed) this.setPlaying(player.playing);
         });
         if (this.#display) player.suspend(this.current.paused);
@@ -61,7 +64,7 @@ export class Execution {
       }
     }
     scope.add(() => {
-      this.#presentation.reset();
+      ++this.#token;
       this.#pending = this.#notify = this.#host = this.#player = null;
       this.#update(idle);
     });
@@ -104,7 +107,7 @@ export class Execution {
   }
 
   #liveFrame(value, isInitial) {
-    const token = this.#presentation.token;
+    const token = ++this.#token;
     // Bind controls to the initial frame, not to each changing snapshot.
     const run = isInitial ? token : this.current.viewPayload.stage.run;
     const stage = this.#display
@@ -122,7 +125,7 @@ export class Execution {
     this.#player?.reset();
     const keep = this.#restart && ["idle", "loading", "running", "success"].includes(state);
     this.#restart = keep && state !== "success";
-    if (!keep || state === "idle" || state === "success") this.#presentation.reset();
+    ++this.#token;
     const view = { ...emptyView };
     if (keep) {
       // Cancel a staged advance while retaining the last visible board.
@@ -131,7 +134,7 @@ export class Execution {
     }
     if (state === "success" && this.#kind !== "text") {
       view.viewPayload = this.#live ? this.#liveFrame(value, true)
-        : { data: value, meta, token: this.#presentation.token };
+        : { data: value, meta, token: this.#token };
       const paused = this.#kind === "custom" && this.current.paused;
       this.#transition(paused ? "paused" : "loading view", view);
     } else {
@@ -167,28 +170,34 @@ export class Execution {
     this.#host?.reset();
   }
 
-  acceptStage(stage) {
-    if (stage.token !== this.#presentation.token) return false;
-    if (!this.#display || this.#player.acceptFrame(stage.demand)) return true;
-    this.#presentation.finish(stage.token, "skipped");
-    return false;
+  // The host releases its request before staging the worker result.
+  // Only the paint remains. Consume its token before entering the renderer.
+  present(stage, swap) {
+    if (stage.token !== this.#token || stage !== this.current.viewPayload?.stage) return;
+    ++this.#token;
+    const { data, demand, isInitial } = stage;
+    if (this.#display && !this.#player.acceptFrame(demand)) {
+      this.#player.finish();
+      return;
+    }
+    try { swap(); }
+    catch (error) {
+      if (stage === this.current.viewPayload?.stage) this.viewError(undefined, error);
+      return;
+    }
+    if (stage !== this.current.viewPayload?.stage) return;
+    const ready = data.error.kind === "none";
+    if (this.#display) this.#player.commit(demand);
+    else this.#player.finish(ready);
+    this.#resume &&= isInitial && ready && !this.current.paused && (!this.#display || demand === "step");
+    const state = ready ? "success" : isInitial ? "invalid input" : "failed";
+    const text = state === "invalid input" ? data.error.value : "";
+    this.#transition(state, { retained: false, ready, playing: this.#player.playing, text }, ready ? data : null);
   }
 
   viewReady(token, customValue) {
-    if (token !== this.#presentation.token) return;
+    if (token !== this.#token) return;
     const payload = this.current.viewPayload;
-    if (this.#live) {
-      this.#presentation.finish(token, "shown");
-      const { data, demand, isInitial } = payload.stage;
-      if (this.#display) this.#player.commit(demand);
-      const ready = data.error.kind === "none";
-      this.#resume &&= isInitial && ready && !this.current.paused && (!this.#display || demand === "step");
-      if (!ready) this.#player.pause();
-      const state = ready ? "success" : isInitial ? "invalid input" : "failed";
-      const text = state === "invalid input" ? data.error.value : "";
-      this.#transition(state, { retained: false, ready, text }, ready ? data : null);
-      return;
-    }
     // An error in a later trace frame remains inspectable.
     const invalid = this.#kind === "sequence" && !payload.data.steps.length && payload.data.initial.error.kind === "some";
     this.#transition(invalid ? "invalid input" : "success", { retained: false },
@@ -196,8 +205,8 @@ export class Execution {
   }
 
   viewError(token, error) {
-    if (token !== undefined && token !== this.#presentation.token) return;
-    this.#presentation.reset(error);
+    if (token !== undefined && token !== this.#token) return;
+    ++this.#token;
     if (this.#live) this.stop();
     const text = `Could not display the view. Try Run again. ${formatError(error)}`;
     this.#transition("failed", { ...emptyView, text }, null);
@@ -215,7 +224,7 @@ export class Execution {
   }
 
   pausedStash(token) {
-    if (token === this.#presentation.token) this.#transition("paused");
+    if (token === this.#token) this.#transition("paused");
   }
 
   setActive(active) {
@@ -246,7 +255,7 @@ export class Execution {
   step(run) {
     if (!this.#canControl(run)) return;
     if (this.#display) this.#player.requestStep();
-    else void this.#player.step();
+    else this.#player.step();
   }
 
   togglePlay(run) {

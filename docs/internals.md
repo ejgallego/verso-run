@@ -380,12 +380,13 @@ timer and any pending paint wait. Consecutive steps with the same HTML reuse
 the frame document. Playback pauses at an error or the final step. Neither
 view starts playing on page load or when a hidden tab becomes visible.
 
-For a live advance, `Presentation` in `web/presenter.js` assigns a token before
-sending the worker request. Playback waits for both the worker reply and the
-decision to show or skip that frame. Either can finish first. Stop, restart,
-failure and unmount retire the token so a late callback cannot release a
-newer advance. Each live frame has a paint scope that cancels its timer and
-listeners when the frame settles or the view retires it.
+The host clears the pending request before delivering its one final
+result. Once the hidden surface has painted, `Execution.present` checks
+the staged frame and consumes its token. It either skips the frame or
+asks the view to swap surfaces synchronously. Both paths release the
+playback clock. A skip keeps the previous demand. Stop, restart, failure
+and unmount invalidate the stage, including during the swap itself.
+A paint scope releases the timer and listeners on completion or retirement.
 
 ### On-demand automata
 

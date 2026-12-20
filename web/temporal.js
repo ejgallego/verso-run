@@ -78,10 +78,14 @@ export function createTemporalViews(React, useInert, loadCanvas) {
         cursor.current = next;
         setSelected(next);
         await painted;
-        return next < last && target.error.kind === "none";
+        if (scope.closed) return;
+        if (next < last && target.error.kind === "none") player.finish();
+        else player.reset();
       } catch (error) {
-        if (error?.name !== "AbortError") onError(error);
-        return false;
+        if (error?.name !== "AbortError") {
+          player.reset();
+          onError(error);
+        }
       } finally {
         if (loading.current === scope) loading.current = null;
         scope.close();
@@ -263,7 +267,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
 
   function AutomatonView({
     hasBoard, stage, content = "html", title, retained, ready, playing, playLeads, delay, onDelay, onTarget, behind,
-    playRef, stepRef, onPlayToggle, onStep, acceptStage, onCommit, onError,
+    playRef, stepRef, onPlayToggle, onStep, onPresent, onError,
   }) {
     const rootRef = useRef(null);
     const surfaces = [useRef(null), useRef(null)];
@@ -312,15 +316,14 @@ export function createTemporalViews(React, useInert, loadCanvas) {
       const scope = previewScope(stage.isInitial);
       paintLiveFrame(surfaces[slot].current, content, stage.data.content, loadCanvas, scope.signal).then(
         () => {
-          if (scope.closed || (acceptStage && !acceptStage(stage))) return;
-          setShownFrame({
+          if (scope.closed) return;
+          onPresent(stage, () => setShownFrame({
             slot,
             label: stage.data.label, errorText: frameError,
             caption: content === "canvas" ? stage.data.content.caption : "",
             demand: stage.demand, controls: stage.controls,
             run: stage.run,
-          });
-          onCommit(stage.token);
+          }));
         },
         error => {
           if (scope.signal.reason?.name !== "AbortError") onError(stage.token, new Error(formatError(error)));

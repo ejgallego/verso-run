@@ -53,7 +53,6 @@ function stop(reason) {
   run = null;
   old?.player.reset();
   old?.worker.terminate();
-  old?.settle?.();
   pan?.cancel();
   releaseCanvas(canvas);
   byId("work").textContent = "";
@@ -78,11 +77,10 @@ function start() {
     step.disabled = !ready || player.playing;
     play.disabled = !ready;
   }
-  const player = new DisplayPlayback(target => new Promise(resolve => {
-    run.settle = resolve;
+  const player = new DisplayPlayback(target => {
     worker.postMessage(first ? { plan, target } : target);
     first = false;
-  }), () => queueMicrotask(sync));
+  }, sync);
   player.setDelay(50);
   run = { player, worker, sync };
   step.onclick = () => player.requestStep();
@@ -98,8 +96,8 @@ function start() {
         byId("work").textContent = data.frame.content.caption;
         byId("playback").hidden = data.demand !== "step";
         player.commit(data.demand);
-      }
-      run.settle();
+        sync();
+      } else player.finish();
     } catch (error) { stop(String(error)); }
   };
   toggle.textContent = "Stop";
