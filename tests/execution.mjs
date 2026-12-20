@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { mock } from "node:test";
 import { Execution } from "../web/execution.js";
 
-// Hold worker replies and rendering independently. No DOM, clock or React.
+// Hold worker replies and rendering independently. No DOM or React.
 const execution = new Execution();
 
 function takeResult(snapshot) {
@@ -34,7 +35,8 @@ const bind = kind => execution.bind({
   declaration: "Demo.test",
   form: {
     input: { kind: "nat" },
-    presentation: kind === "custom" ? { kind, resultType: "Demo.Packet" } : { kind },
+    presentation: kind === "custom" ? { kind, resultType: "Demo.Packet" } :
+      kind === "display" ? { kind, frame: "html" } : { kind },
   },
 }, backend, () => {});
 
@@ -77,7 +79,7 @@ const bind = kind => execution.bind({
   assert.equal(execution.current.ready, false);
   execution.viewReady(initial.token);
   assert.equal(execution.current.ready, true);
-  execution.step();
+  execution.step(execution.current.viewPayload.stage.run);
   worker.reply("success", { ...frame, label: "Next" });
   const late = execution.current.viewPayload.stage;
   execution.submit("2");
@@ -100,6 +102,83 @@ const bind = kind => execution.bind({
   close();
 }
 
+// A single run accepts edits across multiple presentations. The clock,
+// worker and paint can each be held independently.
+{
+  const close = bind("display");
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const paint = async (worker, show = true) => {
+    worker.reply("success", { frame: { error: { kind: "none" } }, demand: "step" });
+    const { stage } = execution.current.viewPayload;
+    assert.equal(execution.acceptStage(stage), show);
+    if (show) execution.viewReady(stage.token);
+    await flush();
+    return stage.run;
+  };
+  const start = async () => {
+    execution.submit("1");
+    await flush();
+    const worker = workers.at(-1);
+    return { worker, run: await paint(worker) };
+  };
+  const { worker, run } = await start();
+  const edit = n => execution.retarget(run, [n]);
+  const next = (operation, input) => {
+    const count = worker.messages.length;
+    mock.timers.tick(0);
+    assert.equal(worker.messages.length, count + 1);
+    assert.equal(worker.messages.at(-1).operation, operation);
+    assert.deepEqual(worker.messages.at(-1).input, input);
+  };
+  edit(1);
+  edit(2);
+  execution.step(run);
+  edit(3);
+  next("dispatch", [2]);
+  assert.equal(await paint(worker), run);
+  next("advance");
+  await paint(worker, false);
+  execution.setPaused(true);
+  edit(4);
+  mock.timers.tick(1000);
+  assert.equal(worker.messages.at(-1).operation, "advance");
+  execution.setPaused(false);
+  next("dispatch", [3]);
+  edit(5);
+  await paint(worker); // Show progress after one skipped frame.
+  assert.equal(execution.current.behind, true);
+  next("dispatch", [5]);
+  await paint(worker);
+  assert.equal(execution.current.behind, false);
+
+  execution.togglePlay(run);
+  await paint(worker);
+  execution.setDelay(run, 500);
+  mock.timers.tick(499);
+  assert.equal(execution.current.state, "success");
+  mock.timers.tick(1);
+  assert.equal(execution.current.state, "advancing");
+  edit(6);
+  assert.equal(execution.current.playing, false);
+  const replacement = await start();
+  assert.equal(worker.terminated, true);
+  assert.notEqual(replacement.run, run);
+  edit(7);
+  execution.setDelay(run, 100);
+  execution.step(run);
+  execution.togglePlay(run);
+  mock.timers.tick(1000);
+  assert.equal(execution.current.delay, 500);
+  assert.equal(replacement.worker.messages.length, 2);
+  execution.retarget(replacement.run, [8]);
+  execution.stop();
+  mock.timers.tick(1000);
+  assert.equal(replacement.worker.terminated, true);
+  assert.equal(replacement.worker.messages.length, 2);
+  close();
+  mock.timers.reset();
+}
+
 // Hiding and restoring the tab between paint and commit cancels auto-play.
 {
   const close = bind("automaton");
@@ -111,7 +190,7 @@ const bind = kind => execution.bind({
     execution.viewReady(execution.current.viewPayload.stage.token);
     if (input === "1") {
       assert.equal(takeResult(execution.current).state, "success");
-      execution.togglePlay();
+      execution.togglePlay(execution.current.viewPayload.stage.run);
       assert.equal(worker.messages.at(-1).operation, "advance");
     }
   }

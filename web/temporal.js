@@ -22,7 +22,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
   const { createElement: h, useLayoutEffect, useRef, useState } = React;
 
   function PlaybackControls({
-    player, playing, behind, ready, replay, primary, playRef, onPlayToggle, position, children,
+    delay, onDelay, playing, behind, ready, replay, primary, playRef, onPlayToggle, position, children,
   }) {
     return h("div", { className: "lean-run-view-toolbar", role: "group", "aria-label": "Playback" },
       h("button", {
@@ -39,8 +39,8 @@ export function createTemporalViews(React, useInert, loadCanvas) {
         h("select", {
           "aria-label": "Delay between steps",
           disabled: !ready,
-          defaultValue: String(player?.delay ?? 200),
-          onChange: event => player.setDelay(Number(event.target.value)),
+          defaultValue: String(delay ?? 200),
+          onChange: event => onDelay(Number(event.target.value)),
         }, [100, 200, 500, 1000, 2000].map(ms =>
           h("option", { key: ms, value: String(ms) }, ms / 1000 + " s"))),
       ),
@@ -149,7 +149,8 @@ export function createTemporalViews(React, useInert, loadCanvas) {
 
     return h("div", { className: "lean-run-sequence-controls" },
       h(PlaybackControls, {
-        player, playing, position, primary: playLeads, replay: last > 0 && selected === last,
+        delay: player.delay, onDelay: ms => player.setDelay(ms),
+        playing, position, primary: playLeads, replay: last > 0 && selected === last,
         ready: last > 0 && !suspended,
         onPlayToggle: () => {
           if (player.playing) player.pause();
@@ -232,7 +233,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
     }) : null);
   }
 
-  function TargetSliders({ controls, player, disabled, finished }) {
+  function TargetSliders({ controls, onTarget, disabled, finished }) {
     const [draft, setDraft] = useState(() => controls.map(c => c.value));
     // Multiple inputs can fire before React commits the previous edit.
     const latest = useRef(draft);
@@ -254,14 +255,14 @@ export function createTemporalViews(React, useInert, loadCanvas) {
             next[i] = event.currentTarget.valueAsNumber;
             latest.current = next;
             setDraft(next);
-            player.retarget(next);
+            onTarget(next);
           },
         }));
     }));
   }
 
   function AutomatonView({
-    hasBoard, stage, content = "html", title, retained, ready, playing, playLeads, player, behind,
+    hasBoard, stage, content = "html", title, retained, ready, playing, playLeads, delay, onDelay, onTarget, behind,
     playRef, stepRef, onPlayToggle, onStep, acceptStage, onCommit, onError,
   }) {
     const rootRef = useRef(null);
@@ -322,12 +323,12 @@ export function createTemporalViews(React, useInert, loadCanvas) {
           if (acceptStage && !acceptStage(stage)) return;
           frames.show(slot);
           setActiveSlot(slot);
-          setShownFrame(previous => ({
+          setShownFrame({
             label: stage.data.label, errorText: frameError,
             caption: content === "canvas" ? stage.data.content.caption : "",
             demand: stage.demand, controls: stage.controls,
-            run: stage.isInitial ? stage.token : previous?.run,
-          }));
+            run: stage.run,
+          });
           onCommit(stage.token);
         },
         error => onError(stage.token, new Error(formatError(error))),
@@ -360,7 +361,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
       "aria-busy": retained ? "true" : undefined,
     }, visible ? h("div", { className: "lean-run-automaton-controls" },
       shownFrame?.controls && h(TargetSliders, {
-        key: shownFrame.run, controls: shownFrame.controls, player,
+        key: shownFrame.run, controls: shownFrame.controls, onTarget,
         finished: shownFrame.demand === "done" || shownFrame.demand === "error",
         disabled: !ready || retained || shownFrame.demand === "done",
       }),
@@ -368,7 +369,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
         h("output", { className: "lean-run-sequence-position",
           "aria-live": behind ? "off" : "polite" }, shownFrame.label) :
       h(PlaybackControls, {
-        player, playing, behind, ready, primary: playLeads, playRef, onPlayToggle,
+        delay, onDelay, playing, behind, ready, primary: playLeads, playRef, onPlayToggle,
         position: shownFrame?.label ?? "",
       },
         h("button", {

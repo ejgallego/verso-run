@@ -463,12 +463,18 @@ The host draws into the inactive canvas and swaps only after checking the
 stage token and any pending target. Both canvases stay allocated across frame
 changes. Removing the board releases both drawing buffers.
 
-The host replaces consecutive waiting targets with the newest complete one.
+Live controls send Play, Step, delay and complete targets to `Execution`.
+They identify the run by its initial frame token. The token stays the same
+across advances, so multiple edits can arrive before React renders. Stop,
+Restart and host replacement retire the controls. A suspended run keeps
+queued work but ignores new input.
+
+`DisplayPlayback` replaces consecutive waiting targets with the newest complete one.
 An explicit Step separates edits and runs against the preceding target if
 the model still proposes a step. Moving any slider pauses Play.
 
 A queued target can overtake a frame while the worker computes it or the
-presenter paints it. The host checks the run token before asking
+presenter paints it. The host checks the stage token before asking
 `DisplayPlayback.acceptFrame` whether to show the result. It skips the first
 overtaken frame and then shows each completed frame until the queue catches
 up. This bounds consecutive skips without a second timer. A pending Step
