@@ -37,12 +37,10 @@ export function createSiteBackend() {
         if (presenter.workerModule != null) programRequest.resultModule = url(presenter.workerModule);
         rendererUrl = url(presenter.rendererModule);
       }
-      const openPlayback = (signal, progress) => {
-        const { pack, expectedExports } = plan.playback ?? {};
-        if (!pack || !expectedExports?.["VersoLeanRun.Playback.create"] || !expectedExports["VersoLeanRun.Playback.drive"])
-          throw Error("Missing live playback contract");
-        return openProgram({ ...programRequest, programPack: url(pack) }, expectedExports, signal, progress);
-      };
+      const { pack, expectedExports } = plan.playback ?? {};
+      const openPlayback = pack && expectedExports?.["VersoLeanRun.Playback.create"] && expectedExports["VersoLeanRun.Playback.drive"]
+        ? (signal, progress) => openProgram({ ...programRequest, programPack: url(pack) }, expectedExports, signal, progress)
+        : null;
       return { programRequest, rendererUrl, openPlayback };
     },
     createWorker() {

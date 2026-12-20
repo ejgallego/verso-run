@@ -17,6 +17,10 @@ theorem hiding_cancels_resume (s : State α) :
   simp [update, finish, schedule]
   split <;> simp_all
 
+theorem visibility_published_with_host (s : State α) (hidden : Bool) :
+    (update s (.suspend hidden)).2.publication = .hold := by
+  simp [update, finish]
+
 theorem stale_tick (s : State α) (id : Nat) (h : id ≠ s.stamp) :
     (update s (.tick id)).1 = s ∧ (update s (.tick id)).2.effect = .keep := by
   simp [update, finish, Ne.symm h]

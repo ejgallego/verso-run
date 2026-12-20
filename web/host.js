@@ -15,6 +15,7 @@ export class ExperimentHost {
     this.onProgress = onProgress;
     this.backend = backend;
     this.worker = null;
+    this.controller = null;
     this.rendererUrl = null;
     this.generation = 0;
     this.request = 0;
@@ -86,8 +87,10 @@ export class ExperimentHost {
         if (!current()) return;
         touch();
         // Overlap the shared UI program with the independent model worker.
-        const ui = hasSession(this.description.form) && prepareController(acquired.openPlayback, scope.signal, touch);
-        if (ui) ui.catch(error => { if (current()) this.drop(error); });
+        const openController = () => prepareController(acquired.openPlayback, scope.signal, touch);
+        const fail = error => { if (current()) this.drop(error); };
+        const ui = hasSession(this.description.form) && openController();
+        if (ui) ui.catch(fail);
         this.rendererUrl = acquired.rendererUrl ?? null;
         const worker = this.backend.createWorker();
         this.worker = worker;
@@ -98,11 +101,14 @@ export class ExperimentHost {
         worker.onmessage = ({ data }) => {
           if (ui && data.state === "opened") {
             touch();
-            ui.then(program => {
+            ui.then(async program => {
+              if (!current()) return;
+              // Another placement may have lost the program while this worker opened.
+              if (program.status !== "active") program = await openController();
               if (!current()) return;
               this.controller = program;
               receive(data);
-            }, () => {});
+            }).catch(fail);
           } else receive(data);
         };
         worker.onerror = event => {
@@ -178,8 +184,11 @@ export class ExperimentHost {
           await waitForSignal(opened, scope.signal);
           if (generation !== this.generation || this.pending?.requestId !== requestId || scope.signal.aborted) return;
         }
+        if (operation === "invoke" && hasSession(this.description.form)) {
+          if (this.controller?.status !== "active") throw Error("Live playback stopped. Choose Run to retry.");
+          this.session = true;
+        }
         this.used = true;
-        if (operation === "invoke" && hasSession(this.description.form)) this.session = true;
         this.worker.postMessage({ operation, requestId, description: this.description, input });
       } catch (error) {
         if (generation === this.generation && this.pending?.requestId === requestId) this.fail(error);

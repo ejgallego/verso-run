@@ -58,7 +58,7 @@ def main : IO Unit := do
         #[{ id := `LeanRunBlog.Post, contents := %doc LeanRunBlog.Post }]])
   let resources := LeanRunGate.resources
   let direct ← IO.ofExcept <| VersoLeanRun.preparePublication experiments resources
-  check ((direct.plan.getObjVal? "playback").isError) "scalar-only site acquired a playback program"
+  check ((direct.plan.getObjVal? "playback").toOption.isNone) "scalar-only site acquired a playback program"
   let site ← IO.ofExcept <| resources.forSite "lean-run/resources" |>.mapError reprStr
   check ((← IO.ofExcept <| direct.plan.getObjValAs? String "runtimeManifest") == site.runtimeManifest)
     "publication replaced its supplied runtime"

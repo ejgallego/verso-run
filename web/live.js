@@ -6,15 +6,15 @@ const drive = "VersoLeanRun.Playback.drive";
 // A page owns one trusted program. Each placement owns its state cell and
 // its stall deadline. A cancelled opening must never dispose a peer's program.
 const waiting = new Set();
-const shared = singleFlight(async (signal, open) => {
-  if (typeof WebAssembly === "undefined") throw Error("Live playback requires WebAssembly on the page");
-  if (!open) throw Error("Missing live playback program");
+const shared = singleFlight((signal, open) => {
   return open(signal, () => { for (const touch of waiting) touch(); });
 }, { dispose: program => program.dispose() });
 
 globalThis.addEventListener?.("pagehide", event => { if (!event.persisted) shared.evict(); });
 
 export function prepareController(open, signal, touch) {
+  if (typeof WebAssembly === "undefined") return Promise.reject(Error("Live playback requires WebAssembly on the page"));
+  if (!open) return Promise.reject(Error("Missing live playback contract"));
   if (shared.value && shared.value.status !== "active") shared.evict();
   if (touch) waiting.add(touch);
   return shared.acquire(signal, open).finally(() => waiting.delete(touch));
@@ -30,6 +30,7 @@ export class LivePlayer {
   }
 
   event(kind, value) {
+    if (!this.cell) return false;
     const event = value === undefined ? { kind } : { kind, value };
     const { toolbar, effect, publication } = this.runtime.call(drive, this.cell, event);
     Object.assign(this, toolbar);

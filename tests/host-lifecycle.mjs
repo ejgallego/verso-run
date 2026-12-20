@@ -9,6 +9,7 @@ const description = { program: "Test", declaration: "Test.echo", callable: "Test
 const signature = { args: [{ native: {type: {tag: "string"}}, value: {tag: "string"} }],
   result: { native: {type: {tag: "string"}}, value: {tag: "string"} }, effect: "pure" };
 const plan = { runtimeModule: "runtime.js", runtimeManifest: "runtime.json",
+  playback: { pack: "playback.virres", expectedExports: { "VersoLeanRun.Playback.create": {}, "VersoLeanRun.Playback.drive": {} } },
   programs: { Test: { "Test.echo": { pack: "program.virres", expectedExport: signature } } } };
 const realSetTimeout = globalThis.setTimeout;
 const realClearTimeout = globalThis.clearTimeout;
@@ -106,8 +107,16 @@ await test("Controller progress renews each waiting host's deadline until it sto
   }
 });
 
-await assert.rejects(prepareController(undefined), /Missing live playback program/);
+await assert.rejects(prepareController(undefined), /Missing live playback contract/);
 await prepareController(openPlayback);
+
+await test("A warmed controller cannot supply a missing publication contract", async () => {
+  const { requests, host } = await fixture({ experiment: { ...description, form: automatonForm } });
+  const h = host(), result = outcome(h.invoke("seed"));
+  requests[0].reply({ ...plan, playback: undefined });
+  assert.match((await promptly(result)).error.message, /Missing live playback contract/);
+  h.dispose();
+});
 
 await test("A host keeps its own checked placement even if the caller changes the source", async () => {
   const source = structuredClone(description);

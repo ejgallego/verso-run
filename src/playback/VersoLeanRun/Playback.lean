@@ -153,7 +153,9 @@ def update (s : State α) (e : Event α) : State α × Decision α :=
     let next := { s with resume := false }
     control <| if s.playing then schedule { next with playing := false } else play next
   | .suspend hidden =>
-    control <| schedule { s with hidden, playing := s.playing && !hidden, resume := s.resume && !hidden }
+    -- The host publishes visibility and the updated toolbar together.
+    let (p, effect) := schedule { s with hidden, playing := s.playing && !hidden, resume := s.resume && !hidden }
+    finish p effect .hold
   | .delay ms =>
     let next := { s with delay := ms }
     let (p, effect) := if s.phase == .armed && s.playing && s.waiting.steps == 0 && s.waiting.last.isNone

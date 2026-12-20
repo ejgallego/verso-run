@@ -16,6 +16,7 @@ function takeResult(snapshot) {
 }
 
 const workers = [];
+let holdOpen = false;
 const backend = {
   async acquireCall() { return { programRequest: {}, openPlayback }; },
   createWorker() {
@@ -23,7 +24,7 @@ const backend = {
       messages: [],
       postMessage(message) {
         this.messages.push(message);
-        if (message.operation === "open") this.reply("opened");
+        if (message.operation === "open" && !holdOpen) this.reply("opened");
       },
       reply(state, result) {
         this.onmessage({ data: { requestId: this.messages.at(-1).requestId, state, result } });
@@ -83,7 +84,9 @@ const bind = (kind, notify = () => {}) => execution.bind({
   assert.equal(execution.current.ready, false);
   execution.present(initial, () => {});
   assert.equal(execution.current.ready, true);
+  execution.control(initial.run, "restart");
   execution.control(execution.current.viewPayload.stage.run, "step");
+  assert.equal(worker.messages.at(-1).operation, "advance");
   worker.reply("success", { ...frame, label: "Next" });
   const late = execution.current.viewPayload.stage;
   execution.submit("2");
@@ -217,7 +220,6 @@ const bind = (kind, notify = () => {}) => execution.bind({
 // Hiding and restoring the tab between paint and commit cancels auto-play.
 {
   const close = bind("automaton");
-  let program;
   for (const input of ["1", "2"]) {
     execution.submit(input);
     await flush();
@@ -328,6 +330,26 @@ const bind = (kind, notify = () => {}) => execution.bind({
   unbind();
 }
 
+// The shared program can fail after it opens but before the model worker does.
+{
+  const close = bind("automaton");
+  holdOpen = true;
+  execution.prepare();
+  await flush();
+  const worker = workers.at(-1);
+  const program = await prepareController(openPlayback);
+  program.dispose();
+  execution.submit("1");
+  worker.reply("opened");
+  holdOpen = false;
+  await flush();
+  assert.deepEqual(worker.messages.map(m => m.operation), ["open", "invoke"]);
+  worker.reply("success", { label: "Frame", content: "ok", error: { kind: "none" } });
+  execution.present(execution.current.viewPayload.stage, () => {});
+  assert.equal(execution.current.state, "success");
+  close();
+}
+
 // A failed shared controller can predate the first Run or die after Restart
 // retired its worker. Both use the newly opened program on the next frame.
 {
@@ -339,7 +361,11 @@ const bind = (kind, notify = () => {}) => execution.bind({
   program.dispose();
   for (const input of ["1", "2"]) {
     execution.submit(input);
-    if (input === "2") program.dispose();
+    if (input === "2") {
+      program.dispose();
+      execution.setPaused(true);
+      execution.setPaused(false);
+    }
     await flush();
     const worker = workers.at(-1);
     assert.equal(worker.messages.at(-1).operation, "invoke");

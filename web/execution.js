@@ -93,6 +93,10 @@ export class Execution {
 
   #retire() {
     ++this.#token;
+    this.#dropPlayer();
+  }
+
+  #dropPlayer() {
     this.#player?.dispose();
     this.#player = null;
   }
@@ -201,6 +205,9 @@ export class Execution {
 
   setPaused(paused) {
     if (paused === this.current.paused) return;
+    // A restart keeps the old board. Losing its player must not invalidate
+    // the replacement frame, which will inherit the current visibility.
+    if (this.#player && this.current.retained && this.#player.runtime.status !== "active") this.#dropPlayer();
     if (this.#player) this.#drive("suspend", paused);
     if (this.#kind === "custom" && this.current.viewPayload &&
         this.current.state === (paused ? "loading view" : "paused")) {
@@ -223,6 +230,7 @@ export class Execution {
   }
 
   control(run, kind, value) {
+    if (!["toggle", "step", "edit", "delay"].includes(kind)) return;
     const { active, ready, paused, viewPayload } = this.current;
     if (this.#live && active && ready && !paused && viewPayload.stage.run === run) this.#drive(kind, value);
   }
@@ -230,10 +238,7 @@ export class Execution {
   #drive(kind, value) {
     try {
       const runtime = this.#host.controller;
-      if (kind === "present" && this.#player && this.#player.runtime !== runtime) {
-        this.#player.dispose();
-        this.#player = null;
-      }
+      if (this.#player && kind === "present" && this.#player.runtime !== runtime) this.#dropPlayer();
       const player = this.#player ??= new LivePlayer(runtime, target => {
         // A Play notification can synchronously stop or replace the run.
         if (player !== this.#player || !this.current.ready) return;
