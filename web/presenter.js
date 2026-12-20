@@ -1,41 +1,5 @@
 import { Scope, waitForSignal } from "./lifetime.js";
 
-// Each placement has one current view. A live advance also holds playback
-// until both the worker and the presenter finish, in either order.
-export class Presentation {
-  token = 0;
-  #pending = null;
-
-  reset(error) {
-    this.#pending?.reject(error ?? new DOMException("Presentation stopped", "AbortError"));
-    this.#pending = null;
-    return ++this.token;
-  }
-
-  // Both showing and intentionally skipping a frame release the next step.
-  finish(token, result) {
-    if (token !== this.token) return false;
-    this.#pending?.resolve(result);
-    this.#pending = null;
-    ++this.token;
-    return true;
-  }
-
-  async advance(send) {
-    const token = this.reset();
-    const paint = new Promise((resolve, reject) => { this.#pending = { resolve, reject }; });
-    // Dispatch synchronously, turning even a thrown exception into a rejection.
-    const worker = new Promise(resolve => resolve(send()));
-    try {
-      const [result] = await Promise.all([paint, worker]);
-      return result;
-    } finally {
-      // A failed worker may never have staged a frame. Leave a newer run alone.
-      if (this.token === token) this.reset();
-    }
-  }
-}
-
 // Release the drawing buffer even when a detached element is still reachable.
 export function releaseCanvas(canvas) {
   if (!canvas) return;

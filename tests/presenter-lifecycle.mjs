@@ -1,53 +1,7 @@
 import assert from "node:assert/strict";
-import { Presentation, waitForPreview } from "../web/presenter.js";
+import { waitForPreview } from "../web/presenter.js";
 import * as Preact from "../web/vendor/preact.js";
 import { createRunUi } from "../web/ui.js";
-
-// The worker can publish a frame before its promise resumes. Exercise both
-// completion orders without timers, rendering, or a particular UI scheduler.
-{
-  const view = new Presentation();
-  for (const result of ["shown", "skipped"]) {
-    let release;
-    const worker = new Promise(resolve => { release = resolve; });
-    const early = view.advance(() => {
-      const token = view.token;
-      assert.ok(view.finish(token, result));
-      assert.equal(view.finish(token, "shown"), false);
-      return worker;
-    });
-    let complete = false;
-    early.then(() => { complete = true; });
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(complete, false);
-    release();
-    assert.equal(await early, result);
-
-    const late = view.advance(async () => {});
-    const token = view.token;
-    await new Promise(resolve => setImmediate(resolve));
-    assert.ok(view.finish(token, result));
-    assert.equal(await late, result);
-  }
-
-  const held = view.advance(async () => {});
-  const retired = view.token;
-  view.reset();
-  const replacement = view.advance(async () => {});
-  await assert.rejects(held, { name: "AbortError" });
-  assert.equal(view.finish(retired, "shown"), false);
-  view.finish(view.token, "shown");
-  assert.equal(await replacement, "shown");
-
-  const paint = view.advance(async () => {});
-  view.reset(new Error("paint failed"));
-  await assert.rejects(paint, /paint failed/);
-  await assert.rejects(view.advance(() => { throw new Error("sync failure"); }), /sync failure/);
-  const failed = view.advance(async () => { throw new Error("worker failed"); });
-  const stale = view.token;
-  await assert.rejects(failed, /worker failed/);
-  assert.equal(view.finish(stale, "shown"), false);
-}
 
 // 1. Control paint and abort independently of the event loop to test every
 // loaded/hidden/abort race on waitForPreview.
@@ -534,8 +488,10 @@ for (const name of [
         data: { label: `Frame ${token}`, content: frame, error: { kind: "none" } },
         controls: [{ label: `Slider ${token}`, min: 0, max: 5, value: 2 }],
       },
-      acceptStage: () => { settled.resolve(); return accept; },
-      onCommit: id => commits.push(id),
+      onPresent: (stage, swap) => {
+        if (accept) { swap(); commits.push(stage.token); }
+        settled.resolve();
+      },
       onError: (_, error) => settled.reject(error),
     }), mount);
     await settled.promise;

@@ -31,14 +31,14 @@ const backend = {
   },
 };
 const flush = () => new Promise(resolve => setImmediate(resolve));
-const bind = kind => execution.bind({
+const bind = (kind, notify = () => {}) => execution.bind({
   declaration: "Demo.test",
   form: {
     input: { kind: "nat" },
     presentation: kind === "custom" ? { kind, resultType: "Demo.Packet" } :
       kind === "display" ? { kind, frame: "html" } : { kind },
   },
-}, backend, () => {});
+}, backend, notify);
 
 {
   const close = bind("text");
@@ -77,7 +77,7 @@ const bind = kind => execution.bind({
   worker.reply("success", frame);
   const initial = execution.current.viewPayload.stage;
   assert.equal(execution.current.ready, false);
-  execution.viewReady(initial.token);
+  execution.present(initial, () => {});
   assert.equal(execution.current.ready, true);
   execution.step(execution.current.viewPayload.stage.run);
   worker.reply("success", { ...frame, label: "Next" });
@@ -86,19 +86,48 @@ const bind = kind => execution.bind({
   assert.equal(execution.current.retained, true);
   assert.equal(execution.current.viewPayload.stage, null);
   assert.equal(worker.terminated, true);
-  assert.equal(execution.acceptStage(late), false);
+  execution.present(late, assert.fail);
   await flush();
   workers.at(-1).reply("success", frame);
   const replacement = execution.current;
-  execution.viewReady(late.token);
+  execution.present(late, assert.fail);
   execution.viewError(late.token, new Error("late paint"));
   assert.equal(execution.current, replacement);
   execution.stop();
-  execution.viewReady(replacement.viewPayload.stage.token);
+  execution.present(replacement.viewPayload.stage, assert.fail);
   assert.equal(execution.current.state, "stopped");
   assert.equal(execution.current.viewPayload, null);
   assert.equal(takeResult(replacement), null);
   assert.deepEqual(takeResult(execution.current), { state: "stopped", result: null });
+  close();
+}
+
+// A listener may request a Step as soon as Play stops. An error frame
+// must disable the controls in that same notification.
+{
+  let run, listening = false;
+  const notices = [];
+  const close = bind("automaton", snapshot => {
+    if (!listening || snapshot.playing) return;
+    notices.push([snapshot.state, snapshot.ready]);
+    execution.step(run);
+  });
+  execution.submit("1");
+  await flush();
+  const worker = workers.at(-1);
+  const show = error => {
+    worker.reply("success", { label: "Frame", content: "test", error });
+    const { stage } = execution.current.viewPayload;
+    execution.present(stage, () => {});
+    return stage.run;
+  };
+  run = show({ kind: "none" });
+  execution.togglePlay(run);
+  listening = true;
+  show({ kind: "some", value: "boom" });
+  listening = false;
+  assert.deepEqual(worker.messages.map(m => m.operation), ["open", "invoke", "advance"]);
+  assert.deepEqual(notices, [["failed", false]]);
   close();
 }
 
@@ -110,8 +139,10 @@ const bind = kind => execution.bind({
   const paint = async (worker, show = true) => {
     worker.reply("success", { frame: { error: { kind: "none" } }, demand: "step" });
     const { stage } = execution.current.viewPayload;
-    assert.equal(execution.acceptStage(stage), show);
-    if (show) execution.viewReady(stage.token);
+    let swaps = 0;
+    execution.present(stage, () => ++swaps);
+    execution.present(stage, () => ++swaps);
+    assert.equal(swaps, Number(show));
     await flush();
     return stage.run;
   };
@@ -187,7 +218,7 @@ const bind = kind => execution.bind({
     await flush();
     const worker = workers.at(-1);
     worker.reply("success", { label: input, content: input, error: { kind: "none" } });
-    execution.viewReady(execution.current.viewPayload.stage.token);
+    execution.present(execution.current.viewPayload.stage, () => {});
     if (input === "1") {
       assert.equal(takeResult(execution.current).state, "success");
       execution.togglePlay(execution.current.viewPayload.stage.run);
@@ -244,4 +275,52 @@ const bind = kind => execution.bind({
   assert.deepEqual(takeResult(execution.current), { state: "success", result: "rendered" });
   close();
 }
+
+// The worker can deliver a result and paint it in the same turn, before
+// its request promise resumes. An old failure must never retire a successor.
+{
+  const unbind = bind("automaton");
+  const frame = { label: "Ready", content: "ok", error: { kind: "none" } };
+  const start = async () => {
+    execution.submit("1");
+    await flush();
+    const w = workers.at(-1);
+    w.reply("success", frame);
+    const { stage } = execution.current.viewPayload;
+    execution.present(stage, () => {});
+    return [w, stage.run];
+  };
+  const [first, a] = await start();
+  execution.step(a);
+  first.reply("success", frame);
+  execution.step(a);
+  assert.equal(first.messages.length, 3, "Step during paint");
+  execution.present(execution.current.viewPayload.stage, () => {});
+  execution.step(a);
+  assert.equal(first.messages.length, 4, "paint releases the clock synchronously");
+  const [second, b] = await start();
+  assert.ok(first.terminated && execution.current.ready);
+  execution.step(b);
+  second.reply("success", frame);
+  const stopped = execution.current.viewPayload.stage;
+  execution.present(stopped, () => execution.stop());
+  assert.equal(execution.current.state, "stopped");
+  assert.equal(takeResult(execution.current).state, "stopped");
+  const [third, c] = await start();
+  execution.step(c);
+  third.reply("success", frame);
+  execution.present(execution.current.viewPayload.stage, () => { throw Error("swap failed"); });
+  assert.ok(third.terminated);
+  assert.equal(execution.current.state, "failed");
+  assert.match(execution.current.text, /swap failed/);
+  const [last, d] = await start();
+  execution.togglePlay(d);
+  last.reply("failed", "worker failed");
+  await flush();
+  assert.equal(execution.current.state, "failed");
+  assert.equal(execution.current.playing, false);
+  assert.ok(last.terminated);
+  unbind();
+}
+
 console.log("execution guards submissions, event commits, Stop, restart, rebind and paused views");

@@ -89,7 +89,7 @@ with serve_directory(Path(args.site).resolve()) as base, sync_playwright() as p:
                         stage: active, title: 'Policy check', retained: false,
                         ready: Boolean(active), playing: false, playLeads: false,
                         onPlayToggle: () => {}, onStep: () => {},
-                        onCommit: onDone, onError: (_t, e) => onFail(e),
+                        onPresent: (stage, swap) => { swap(); onDone(stage.token); }, onError: (_t, e) => onFail(e),
                     });
                 Preact.render(el, host);
             };

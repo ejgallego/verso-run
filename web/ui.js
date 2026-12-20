@@ -732,8 +732,7 @@ export function createRunUi(React) {
           execution.togglePlay(run);
         },
         onStep: () => { if (!document.hidden) execution.step(run); },
-        acceptStage: stage => execution.acceptStage(stage),
-        onCommit: onViewReady,
+        onPresent: (stage, swap) => execution.present(stage, swap),
         onError: displayViewError,
       });
     } else if (isCanvas) {

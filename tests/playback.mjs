@@ -1,27 +1,5 @@
 import assert from "node:assert/strict";
 import { Playback, DisplayPlayback } from "../web/playback.js";
-let requests = [];
-const player = new Playback(() => new Promise((resolve, reject) => requests.push({resolve, reject})), () => {}, 10);
-const tick = () => new Promise(resolve => setTimeout(resolve, 30));
-player.play(); player.play(); void player.step();
-assert.equal(requests.length, 1);
-player.pause(); requests[0].resolve(); await tick();
-assert.equal(requests.length, 1);
-assert.equal(player.pending, false);
-player.play(); assert.equal(requests.length, 2);
-requests[1].resolve(); await tick(); assert.equal(requests.length, 3);
-assert.equal(player.pending, true);
-player.reset(); player.play(); assert.equal(requests.length, 4);
-requests[2].resolve(); await tick();
-assert.equal(player.pending, true); assert.equal(requests.length, 4);
-player.pause(); requests[3].resolve(); await tick();
-assert.equal(player.pending, false); assert.equal(requests.length, 4);
-void player.step(); assert.equal(requests.length, 5);
-requests[4].reject(new Error("worker failed")); await tick();
-assert.equal(player.playing, false); assert.equal(player.pending, false);
-player.reset();
-console.log("automaton scheduling preserves backpressure, pause, reset generations and failure recovery");
-
 // Control the clock separately from frame completion. Changing the delay
 // replaces a scheduled tick and never starts work during presentation.
 const timers = new Map();
@@ -29,27 +7,30 @@ const { setTimeout: schedule, clearTimeout: cancel } = globalThis;
 globalThis.setTimeout = (callback, ms) => { timers.set(callback, ms); return callback; };
 globalThis.clearTimeout = callback => timers.delete(callback);
 try {
-  const pending = [];
-  const recording = new Playback(() => new Promise(resolve => pending.push(resolve)), () => {}, 1000);
+  let count = 0;
+  const recording = new Playback(() => ++count, () => {}, 1000);
   recording.play();
   recording.setDelay(500);
-  assert.equal(pending.length, 1);
+  recording.step();
+  assert.equal(count, 1);
   assert.equal(timers.size, 0);
-  pending.shift()(true);
-  await Promise.resolve();
+  recording.finish();
   assert.deepEqual([...timers.values()], [500]);
   recording.setDelay(100);
   assert.deepEqual([...timers.values()], [100]);
   recording.play();
-  assert.equal(pending.length, 0);
+  assert.equal(count, 1);
   const [tick] = timers.keys();
   tick();
-  assert.equal(pending.length, 1);
-  pending.shift()(false);
-  await Promise.resolve();
+  assert.equal(count, 2);
+  recording.finish(false);
   assert.equal(recording.playing, false);
   assert.equal(timers.size, 0);
   assert.throws(() => recording.setDelay(0), RangeError);
+
+  const stopped = new Playback(assert.fail, () => { if (stopped.playing) stopped.reset(); });
+  stopped.play();
+  assert.equal(stopped.pending, false, "Stop from Play listener must prevent dispatch");
 
   // Only an adjacent target can supersede a frame. A Step queued
   // before the next target and terminal replies must always be shown.
@@ -78,12 +59,7 @@ try {
   }
 
   const sent = [];
-  let finish, fail;
-  const live = new DisplayPlayback(value => new Promise((resolve, reject) => {
-    sent.push(value);
-    finish = resolve;
-    fail = reject;
-  }));
+  const live = new DisplayPlayback(value => sent.push(value));
   const runNext = () => {
     assert.deepEqual([...timers.values()], [0]);
     return timers.keys().next().value();
@@ -92,43 +68,35 @@ try {
   assert.equal(timers.size, 0);
   live.retarget("1");
   live.retarget("2");
-  const first = runNext();
+  runNext();
   live.retarget("3");
   live.retarget("4");
-  live.commit("refine");
   assert.equal(timers.size, 0);
-  finish();
-  await first;
+  live.commit("refine");
   live.suspend(true);
   assert.equal(timers.size, 0);
   live.suspend(false);
-  const second = runNext();
+  runNext();
   assert.deepEqual(sent, ["2", "4"]);
   live.commit("refine");
-  finish();
-  await second;
-  const refinement = runNext();
+  runNext();
   assert.deepEqual(sent, ["2", "4", null]);
   live.commit("step");
-  finish();
-  await refinement;
   assert.equal(timers.size, 0);
   live.suspend(true);
   live.play();
-  await live.step();
+  live.step();
   assert.equal(live.playing, false);
   assert.equal(live.pending, false);
   assert.equal(timers.size, 0);
   live.suspend(false);
 
   // The host waits for a new frame after each command.
-  const drain = async expected => {
+  const drain = expected => {
     for (const command of expected) {
-      const next = runNext();
+      runNext();
       assert.deepEqual(sent.shift(), command);
       live.commit("step");
-      finish();
-      await next;
     }
     assert.equal(timers.size, 0);
   };
@@ -139,30 +107,26 @@ try {
   live.requestStep();
   live.requestStep();
   live.setDelay(2000);
-  const one = runNext();
+  runNext();
   live.play();
   live.commit("step");
-  finish();
-  await one;
   assert.deepEqual(sent.shift(), null);
   assert.deepEqual([...timers.values()], [0]);
   live.pause();
-  await drain([null, null]);
+  drain([null, null]);
 
   live.retarget([7, 2]);
   live.requestStep();
   live.retarget([7, 6]);
-  const edit = runNext();
+  runNext();
   live.play();
   live.commit("step");
-  finish();
-  await edit;
   assert.deepEqual(sent.shift(), [7, 2]);
   live.pause();
   live.suspend(true);
   assert.equal(timers.size, 0);
   live.suspend(false);
-  await drain([null, [7, 6]]);
+  drain([null, [7, 6]]);
   live.requestStep();
   live.reset();
   assert.equal(timers.size, 0);
@@ -175,35 +139,24 @@ try {
   live.requestStep();
   live.retarget([4, 2]);
   live.retarget([4, 5]);
-  await drain([[3, 2], null, null, [4, 5]]);
+  drain([[3, 2], null, null, [4, 5]]);
   live.requestStep();
   live.requestStep();
-  const last = runNext();
+  runNext();
   live.commit("idle");
-  finish();
-  await last;
   assert.equal(timers.size, 0);
   live.commit("step");
-  const manual = live.step();
+  live.step();
   live.retarget("5");
   live.commit("done");
-  finish();
-  await manual;
   live.retarget("6");
   assert.equal(timers.size, 0);
   live.reset();
   live.commit("refine");
-  const retired = runNext();
+  runNext();
   live.reset();
-  finish();
-  await retired;
   assert.equal(timers.size, 0);
-  live.commit("refine");
-  const failed = runNext();
-  fail(new Error("worker failed"));
-  await failed;
-  assert.equal(timers.size, 0);
-  console.log("display coalesces targets, respects visibility, and stops on reset, completion or failure");
+  console.log("display coalesces targets, respects visibility, and stops on reset or completion");
 } finally {
   globalThis.setTimeout = schedule;
   globalThis.clearTimeout = cancel;
