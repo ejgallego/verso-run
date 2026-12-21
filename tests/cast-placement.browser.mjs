@@ -273,11 +273,22 @@ window.checkPlacement = async () => {
     submit(0);
     await until(() => slots()[0].dataset.state === "failed");
     const callsAfterCorrupt = fixture.readAssetCalls;
+    // A live controller can reject the same bad bytes before its worker replies.
+    await editAndFinish({ nextDoc: richDocumentJson });
+    await until(() => slots().length === 6 && !slots()[3].querySelector('[type="submit"]').disabled);
+    submit(3);
+    await until(() => slots()[3].dataset.state === "failed");
+    check(fixture.readAssetCalls === callsAfterCorrupt + 1, "worker failure evicts cached Wasm");
+    const callsAfterLive = fixture.readAssetCalls;
     fixture.corruptWasm = false;
+    submit(3);
+    await until(() => ["success", "failed"].includes(slots()[3].dataset.state));
+    check(slots()[3].dataset.state === "success" && fixture.readAssetCalls === callsAfterLive + 1,
+      "controller failure evicts cached Wasm and a live retry uses fresh bytes");
+    await editAndFinish({ nextDoc: documentJson });
+    await until(() => slots().length === 4 && !slots()[0].querySelector('[type="submit"]').disabled);
     await runAndExpect(0, "Hello, Ada!");
-    check(fixture.readAssetCalls === callsAfterCorrupt + 1,
-      "integrity failure evicts cached Wasm so retry fetches fresh bytes");
-    checks.push("malformed readAsset and corrupt Wasm evict cache so retry recovers");
+    checks.push("malformed readAsset, worker and live controller integrity failures recover on retry");
 
     const callsAfterFirstGood = fixture.readAssetCalls;
     await runAndExpect(1, "42");

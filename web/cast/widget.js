@@ -124,8 +124,7 @@ export default function Widget(props) {
           expectedExports: playback.expectedExports, signal,
         });
       },
-      bytes(session, signal) { return wasmFlightFor(session, wasmPath).acquire(signal); },
-      evict(session) { wasmFlights.get(session)?.get(wasmPath)?.evict(); },
+      wasmFlight(session) { return wasmFlightFor(session, wasmPath); },
     };
   }, [manifest, wasmPath]);
   return React.createElement(RuntimeContext.Provider, { value: runtime },

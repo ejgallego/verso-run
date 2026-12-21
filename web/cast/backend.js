@@ -38,11 +38,23 @@ export function editorBackend(page, runtime, createWorker) {
             !reply.expectedExport || typeof reply.expectedExport !== "object") {
           throw new Error("The Run package does not match the displayed page");
         }
-        const wasmBytes = await runtime.bytes(page.session, joined);
+        const flight = runtime.wasmFlight(page.session);
+        const wasmBytes = await flight.acquire(joined);
         if (joined?.aborted) throw joined.reason;
         if (!current()) throw new Error("The displayed page was replaced");
+        // Both programs verify the same bytes. A late failure must spare a newer retry.
+        const onFailure = error => {
+          if (RUNTIME_FAILURE_PHASES.has(error?.phase) && flight.value === wasmBytes) flight.evict();
+        };
         return {
-          openPlayback: signal => runtime.openPlayback(wasmBytes, signal),
+          onFailure,
+          async openPlayback(signal) {
+            try { return await runtime.openPlayback(wasmBytes, signal); }
+            catch (error) {
+              if (!signal.aborted) onFailure(error);
+              throw error;
+            }
+          },
           programRequest: {
             wasmBytes,
             runtimeManifest: runtime.manifest,
@@ -57,10 +69,6 @@ export function editorBackend(page, runtime, createWorker) {
     createWorker() {
       if (!current()) throw new Error("The displayed page was replaced");
       return createWorker();
-    },
-    onFailure({ phase }) {
-      // Evict cached Wasm bytes if runtime verification fails so fixing disk assets recovers on retry.
-      if (phase && RUNTIME_FAILURE_PHASES.has(phase)) runtime.evict?.(page.session);
     },
   };
 }

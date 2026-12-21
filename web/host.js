@@ -96,7 +96,7 @@ export class ExperimentHost {
         this.worker = worker;
         this.used = false;
         const receive = data => {
-          if (worker === this.worker && generation === this.generation) this.receive(worker, data);
+          if (worker === this.worker && generation === this.generation) this.receive(worker, data, acquired.onFailure);
         };
         worker.onmessage = ({ data }) => {
           if (ui && data.state === "opened") {
@@ -124,7 +124,7 @@ export class ExperimentHost {
     })();
     return promise;
   }
-  receive(worker, data) {
+  receive(worker, data, onFailure) {
     const opening = this.opening;
     if (opening && data.requestId === opening.requestId) {
       if (data.state === "progress") {
@@ -137,7 +137,7 @@ export class ExperimentHost {
         opening.scope.close();
         opening.resolve();
       } else {
-        this.backend.onFailure?.({ error: data.error, phase: data.phase ?? null });
+        onFailure?.(data);
         this.drop(new Error(data.error));
       }
       return;
@@ -153,7 +153,7 @@ export class ExperimentHost {
     } else {
       this.discard();
       worker.terminate();
-      this.backend.onFailure?.({ error: data.error, phase: data.phase ?? null });
+      onFailure?.(data);
       this.onState("failed", data.error);
       pending.reject(new Error(data.error));
     }
@@ -205,17 +205,17 @@ export class ExperimentHost {
     this.used = false;
     this.progress = null;
   }
-  // End the opening and its worker. A waiting call fails with the reason;
-  // an opening nobody waits for ends silently.
+  // A live session can lose its worker while a reply awaits presentation.
+  // Only an unused preparation may end silently.
   drop(error) {
     if (error?.name !== "AbortError") this.failed = true;
+    if (this.pending || this.session) return this.fail(error);
     const opening = this.opening;
     this.opening = null;
     opening?.scope.close(error);
     opening?.reject(error);
     this.worker?.terminate();
     this.discard();
-    if (this.pending) this.fail(error);
   }
   fail(error) {
     const pending = this.pending;

@@ -217,6 +217,39 @@ const bind = (kind, notify = () => {}) => execution.bind({
   mock.timers.reset();
 }
 
+// A worker can fail between delivering a frame and presenting it.
+// Restart must discard edits queued behind that frame.
+{
+  const close = bind("display");
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const frame = { frame: { error: { kind: "none" } }, demand: "step" };
+  execution.submit("1");
+  await flush();
+  const first = workers.at(-1);
+  first.reply("success", frame);
+  const initial = execution.current.viewPayload.stage;
+  execution.present(initial, () => {});
+  execution.control(initial.run, "step");
+  mock.timers.tick(0);
+  first.reply("success", frame);
+  const late = execution.current.viewPayload.stage;
+  execution.control(initial.run, "edit", [9]);
+  first.onerror({ message: "worker lost", preventDefault() {} });
+  assert.equal(execution.current.state, "failed");
+  assert.ok(first.terminated && !execution.current.hasSession);
+  execution.present(late, assert.fail);
+  execution.submit("2");
+  await flush();
+  const second = workers.at(-1);
+  second.reply("success", frame);
+  execution.present(execution.current.viewPayload.stage, () => {});
+  mock.timers.tick(1);
+  assert.equal(execution.current.state, "success");
+  assert.deepEqual(second.messages.map(m => m.operation), ["open", "invoke"]);
+  close();
+  mock.timers.reset();
+}
+
 // Hiding and restoring the tab between paint and commit cancels auto-play.
 {
   const close = bind("automaton");
