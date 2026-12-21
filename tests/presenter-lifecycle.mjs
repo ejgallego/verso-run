@@ -65,6 +65,24 @@ for (const painted of [0, 1]) {
   assert.equal(f.paints.size, 0);
   assert.equal(f.listeners.size, 0);
 }
+// React can replay a layout effect after load but before its second paint.
+// A keyed recording keeps the loaded document and needs no second load event.
+for (const loaded of [false, true]) {
+  const f = previewFixture();
+  const initial = {};
+  const pending = waitForPreview(f.frame, f.controller.signal, initial);
+  if (loaded) f.load();
+  f.controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  assert.equal(f.paints.size, 0);
+  const replay = waitForPreview(f.frame, new AbortController().signal, initial);
+  assert.equal(f.paints.size, loaded ? 1 : 0);
+  if (!loaded) f.load();
+  f.paint();
+  f.paint();
+  await replay;
+  assert.equal(f.listeners.size, 0);
+}
 for (const loaded of [false, true]) {
   // Abort rejects cleanly and removes all listeners/RAF handles.
   const f = previewFixture();

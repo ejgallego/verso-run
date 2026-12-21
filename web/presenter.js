@@ -22,9 +22,11 @@ export function previewScope(initial = false, timeout = PREVIEW_TIMEOUT_MS) {
   return scope;
 }
 
-export function waitForPreview(frame, signal) {
+// A replayed layout effect can share the load observation for the same
+// document. Each wait still owns its paint callbacks and cancellation.
+export function waitForPreview(frame, signal, progress = {}) {
   return new Promise((resolve, reject) => {
-    let paint, hasLoaded = false, finished = false;
+    let paint, finished = false;
     const finish = (failed, reason) => {
       if (finished) return;
       finished = true;
@@ -37,18 +39,19 @@ export function waitForPreview(frame, signal) {
     const aborted = () => finish(true, signal.reason);
     // A loaded document will paint on return to the tab. Do not wait for RAF
     // while hidden, but never commit a document whose load is still pending.
-    const visibility = () => { if (hasLoaded && document.hidden) finish(false); };
+    const visibility = () => { if (progress.loaded && document.hidden) finish(false); };
     const loaded = () => {
-      hasLoaded = true;
+      progress.loaded = true;
       if (document.hidden) finish(false);
       else paint = requestAnimationFrame(() => {
         paint = requestAnimationFrame(() => finish(false));
       });
     };
-    frame.addEventListener("load", loaded, { once: true });
     signal.addEventListener("abort", aborted, { once: true });
     document.addEventListener("visibilitychange", visibility);
     if (signal.aborted) aborted();
+    else if (progress.loaded) loaded();
+    else frame.addEventListener("load", loaded, { once: true });
   });
 }
 

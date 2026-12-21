@@ -29,7 +29,7 @@ try {
   const [tick] = timers.keys();
   tick();
   assert.equal(count, 2);
-  recording.finish(false);
+  recording.reset();
   assert.equal(recording.playing, false);
   assert.equal(timers.size, 0);
   assert.throws(() => recording.setDelay(0), RangeError);
