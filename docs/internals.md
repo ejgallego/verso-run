@@ -11,6 +11,8 @@ module.
 | Library | Source directory | Owned modules |
 | --- | --- | --- |
 | `VersoLeanRunViews` | `src/views/` | `Views`, `Frame`, `Sequence`, `Display`, `DisplaySession`, `Automaton`, `Canvas`, `Scene3D`, `Result` |
+| `VersoLeanRunPlayback` | `src/playback/` | `Playback` orders live requests and decides when to show a frame |
+| `VersoLeanRunPlaybackAssets` | `src/playback-assets/` | `PlaybackAssets` supplies the controller pack and expected export signatures to native generators |
 | `VersoLeanRunAuthoring` | `src/authoring/` | `Model`, `Callable`, `Anchored`, `Inline`, `Render`, `Collect`, `Contract`, `Preview` |
 | `VersoLeanRun` | `src/manual/` | Manual facade and `Manual` |
 | `VersoLeanRunPublish` | `src/publication/` | `Publish`, `Publication`, `ResultPresenter` |
@@ -436,7 +438,13 @@ Stop cancels the timer, drops the cell and terminates the computation
 worker without calling into Lean. Reclaiming the cell is left to the
 runtime. Model computation always runs in the independent worker.
 
-`tests/Playback.lean` checks the transition rules. The browser replay
+The session stays live between a worker reply and presentation. Losing the
+worker during this interval retires the staged frame, timer and queued edits.
+Restart then opens a fresh session. Only a failed preparation with no reader
+waiting for it can end silently.
+
+`tests/Playback.lean` checks the transition rules, including the order of
+edits around a Step and the bound of one consecutive skip. The browser replay
 in `tests/live-replay.js` checks the published controller across edits,
 ticks, worker replies, frame presentation and synchronous listeners.
 

@@ -13,7 +13,8 @@ shell.
 | Server RPC | Resolve one admitted built-in Run entry from a checked `Page` snapshot and emit its `.irpkg` | `VersoLeanRun.Cast.Server` (`program`) |
 | Lean view bridge | Configure `VersoCast.Manual.Preview.create` with KaTeX math and native `RunPlacement` leaves | `VersoLeanRun.Cast` (`View`, `widget`) |
 | Native page host | Anchor RPC at line 0, track edits/close/open/server restarts, own `selection.signal`, call `usePage`/`renderPage` | `web/cast/page.js` |
-| Native placement host | Manage per-block RAII `Scope(page.signal)`, preserve typed input across unrelated edits, cache Wasm bytes per session | `web/cast/widget.js`, `web/cast/backend.js` |
+| Native placement host | Stop each placement on page abort, preserve typed input across unrelated edits, cache Wasm bytes per session | `web/cast/widget.js`, `web/cast/backend.js` |
+| Live playback | Share one trusted Lean program across placements, with a separate cell and timer for each live view | `VersoLeanRun.Playback`, `web/live.js` |
 | Worker execution | Run compiled `.irpkg` bytes via `prepareRuntime` + `runtime.createProgram` in a dedicated module worker | `web/worker-core.js`, `web/cast/worker.js` |
 
 ## Ownership and lifecycle
@@ -31,26 +32,18 @@ shell.
    version, runs `decode(session, selection.signal, reply)`, retains the
    last-good snapshot across edits, cleans up without needing a live Lean
    runtime, and propagates fatal runtime errors to React's error boundary.
-3. **Placement RAII (`web/cast/widget.js`)**: `RunPlacement` renders the shared
-   `<RunConsole>` component from `web/ui.js` directly on VS Code's React (no
-   vendored Preact or `innerHTML` bridge) from the block's `description`. When
-   the displayed page matches the active selection, `RunPlacement` attaches
-   `editorBackend(...)` inside a `Scope(page.signal)` from `web/lifetime.js`,
-   while `PageAtUri` surfaces a subtle header notice if `reply.hasErrors` is
-   true. Unrelated edits elsewhere in the file keep the component mounted so
-   reader-typed inputs survive; aborting `page.signal` or unmounting disposes
-   the placement and terminates its worker synchronously.
-4. **Shared host/backend boundary (`web/host.js`, `web/backend.js`)**: Both
-   published sites (`siteBackend`) and the infoview (`editorBackend`) implement
-   the same plain `AbortSignal` backend interface (`acquireCall`, `createWorker`).
-   `ExperimentHost` reuses an already-loaded worker on repeated **Run** calls
-   without re-issuing acquisition RPCs, and `widget.js` caches
-   `Lean.Vir.Infoview.readAsset` Wasm bytes per RPC session with ref-counted
-   cancellation. All built-in views (`text`, `html`, `sequence`, `automaton`,
-   `canvas`, `scene3d`) serialize in the worker (`VersoLeanRun.Preview` for HTML/CSP)
-   and mount through the shared React UI (`web/ui.js`) and lazy-loaded 2D/3D
-   modules (`web/canvas.js`, `web/scene3d.js`) with zero extra presenter bundles
-   or RPCs.
+3. **Placement lifetime.** `RunPlacement` renders the shared `RunConsole` on
+   VS Code's React. A layout effect subscribes to `page.signal`. Aborting the
+   page stops the worker immediately. The effect removes its listener on
+   cleanup. A placement can stay mounted through unrelated edits, preserving
+   the reader's input until the replacement page is ready.
+4. **Program acquisition.** Both backends implement `acquireCall` and
+   `createWorker`. Repeated scalar calls can reuse a worker. Restarting a live
+   session creates a fresh worker. The widget caches Wasm bytes from
+   `Lean.Vir.Infoview.readAsset` by RPC session and path. The live controller
+   and model worker verify the same bytes independently. If either reports a
+   runtime verification failure, the next Run fetches fresh bytes. A late
+   failure cannot evict another attempt's replacement.
 5. **Server admission (`src/cast/VersoLeanRun/Cast/Server.lean`)**: The
    `VersoLeanRun.Cast.Server.program` RPC enforces per-entry soundness on a
    version-matched `Page` snapshot (matching Lean's `#eval` boundary):

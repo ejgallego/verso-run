@@ -1,8 +1,41 @@
 module
+import all Init.Data.Queue
 import all VersoLeanRun.Playback
 import all VersoLeanRun.DisplaySession
 
 open VersoLeanRun.Playback
+
+-- Read the compressed queue as edits (some target) and Steps (none).
+-- No equality or ordering on the targets is needed.
+private def commands (q : Requests α) : List (Option α) :=
+  List.replicate q.steps none ++
+    (q.sealed.toArray.toList ++ q.last.toList).flatMap fun (target, steps) =>
+      some target :: List.replicate steps none
+
+theorem adjacent_edits (q : Requests α) (a b : α) :
+    (q.edit a).edit b = q.edit b := by
+  simp [Requests.edit]
+
+theorem step_seals_target (q : Requests α) (a b : α) :
+    commands (((q.edit a).step).edit b) = commands (q.edit a) ++ [none, some b] := by
+  simp [commands, Requests.edit, Requests.step, Std.Queue.enqueue, Std.Queue.toArray]
+
+theorem step_keeps_frame (s : State α) (d : VersoLeanRun.Display.Demand)
+    (h : 0 < s.waiting.steps) :
+    (update s (.present d)).2.publication = .swap := by
+  simp [update, accept, finish, Nat.ne_of_gt h]
+
+private theorem schedule_preserves_behind (s : State α) : (schedule s).1.behind = s.behind := by
+  simp [schedule]
+  split <;> simp_all
+  split <;> simp_all
+
+theorem no_consecutive_skips (s : State α) (a b : VersoLeanRun.Display.Demand)
+    (skip : (update s (.present a)).2.publication = .hold) :
+    (update (update s (.present a)).1 (.present b)).2.publication = .swap := by
+  simp [update, accept, finish] at skip
+  have waiting : s.waiting.last.isSome = true := Option.isSome_iff_ne_none.mpr skip.1.1.2
+  simp [update, accept, finish, skip, schedule_preserves_behind, waiting]
 
 -- Terminal errors and final frames cannot disappear behind an edit.
 theorem terminal_visible (s : State α) :
