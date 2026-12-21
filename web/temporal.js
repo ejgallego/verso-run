@@ -271,7 +271,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
   }
 
   function AutomatonView({
-    hasBoard, stage, content = "html", title, retained, ready, playing, playLeads, delay, onDelay, onTarget, behind,
+    hasBoard, stage, content = "html", title, retained, ready, playing, canStep, playLeads, delay, onDelay, onTarget, behind,
     playRef, stepRef, onPlayToggle, onStep, onPresent, onError,
   }) {
     const rootRef = useRef(null);
@@ -377,7 +377,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
           ref: stepRef,
           type: "button",
           className: "lean-run-step",
-          disabled: !ready || playing,
+          disabled: !ready || !canStep,
           onClick: onStep,
         }, "Step"),
       ),

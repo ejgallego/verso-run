@@ -25,6 +25,16 @@ theorem step_keeps_frame (s : State α) (d : VersoLeanRun.Display.Demand)
     (update s (.present d)).2.publication = .swap := by
   simp [update, accept, finish, Nat.ne_of_gt h]
 
+theorem disabled_step_is_inert (s : State α) (h : s.canStep = false) :
+    (update s .step).1 = s ∧ (update s .step).2.effect = .keep := by
+  simp [update, h, finish]
+
+theorem busy_step (s : State α) (h : s.phase = .busy) (visible : s.hidden = false)
+    (paused : s.playing = false) (step : s.demand = some .step) :
+    s.canStep = s.display := by
+  simp [State.canStep, h, visible, paused, step]
+  cases s.display <;> rfl
+
 private theorem schedule_preserves_behind (s : State α) : (schedule s).1.behind = s.behind := by
   simp [schedule]
   split <;> simp_all

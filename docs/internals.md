@@ -237,7 +237,7 @@ and alternative embedding APIs remain deferred.
 Each placement opens its program in its own worker before it runs anything. Opening
 fetches the publication plan, starts the worker and sends it an `open` message; VIR then
 fetches, verifies and instantiates the runtime and program, and the worker replies
-`opened`. Calls follow as `invoke` and `advance` messages. The site worker forwards
+`opened`. Calls follow as `invoke`, `advance` and `dispatch` messages. The site worker forwards
 VIR’s progress reports. The console shows “Downloading Lean” while VIR fetches the
 runtime manifest and program pack in parallel. It shows the byte count while the
 runtime payloads download, then “Starting Lean” during validation and compilation.
@@ -266,9 +266,13 @@ before React closes the old binding. The new presenter starts idle while
 the old frame, player and worker retire. A draft survives a refresh of the
 same declaration and initial input.
 
-Stop also terminates a worker during startup or synchronous
-execution. The next Run creates a fresh worker. Concurrent placements can
-share a fetch. Cancelling its last waiter aborts the fetch. Failed acquisitions
+Stop, unmount, replacement and failure share one retirement path. The host
+detaches the pending call, opening and worker before invoking cleanup. Each
+callback checks the identity of the resource it belongs to. A late reply
+or failure cannot affect the replacement. Stop terminates the worker even
+during startup or synchronous execution. The next Run creates a fresh worker.
+Concurrent placements can share a fetch. Cancelling its last waiter aborts
+the fetch. Failed acquisitions
 are evicted so an explicit retry can start again.
 
 Editing an input cancels pending scalar, HTML or recorded work. A completed
@@ -419,7 +423,10 @@ and is disposed on permanent page exit. Scalar calls and recordings never
 open it.
 
 `Playback.update` is pure. Each event produces a toolbar snapshot, a
-publication decision and at most one timer or worker action. A skipped
+publication decision and at most one timer or worker action. Lean uses
+the same rule to accept a Step and to enable its button. During a pending
+frame, a display can queue a Step and an automaton waits for presentation.
+The browser forwards `advance` and `dispatch` as distinct actions. A skipped
 frame updates the snapshot for the next notification. A refresh updates
 the controls immediately. A swap commits the staged frame. The host
 delivers the initial result before sending `published`, so a result

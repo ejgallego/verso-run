@@ -69,17 +69,18 @@ function start() {
   let first = true;
   function sync() {
     if (run?.worker !== worker) return;
-    const ready = player.demand === "step" && !document.hidden;
-    const action = player.playing ? "Pause" : "Play";
+    const { demand, playing, canStep } = player.toolbar;
+    const ready = demand === "step" && !document.hidden;
+    const action = playing ? "Pause" : "Play";
     if (play.textContent !== action) {
       play.textContent = action;
-      status.setAttribute("aria-live", player.playing ? "off" : "polite");
+      status.setAttribute("aria-live", playing ? "off" : "polite");
     }
-    step.disabled = !ready || player.playing;
+    step.disabled = !ready || !canStep;
     play.disabled = !ready;
   }
-  const player = new LivePlayer(controller, target => {
-    worker.postMessage(first ? { plan, target } : target);
+  const player = new LivePlayer(controller, effect => {
+    worker.postMessage(first ? { plan, target: effect.value } : effect);
     first = false;
   }, sync, { display: true, delay: 50, hidden: document.hidden, fail: error => stop(String(error)) });
   run = { player, worker, sync };

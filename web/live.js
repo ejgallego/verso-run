@@ -33,7 +33,7 @@ export class LivePlayer {
     if (!this.cell) return false;
     const event = value === undefined ? { kind } : { kind, value };
     const { toolbar, effect, publication } = this.runtime.call(drive, this.cell, event);
-    Object.assign(this, toolbar);
+    this.toolbar = Object.freeze(toolbar);
     if (effect.kind !== "keep") clearTimeout(this.timer);
     if (effect.kind === "arm") {
       const { stamp, ms } = effect.fields;
@@ -45,8 +45,7 @@ export class LivePlayer {
     if (publication === "refresh") this.changed();
     // Re-enter Lean after Play observers have had a chance to pause or edit.
     if (this.cell && effect.kind === "start") this.event("start");
-    if (this.cell && effect.kind === "advance") this.send(null);
-    if (this.cell && effect.kind === "dispatch") this.send(effect.value);
+    if (this.cell && (effect.kind === "advance" || effect.kind === "dispatch")) this.send(effect);
     return publication === "swap";
   }
 

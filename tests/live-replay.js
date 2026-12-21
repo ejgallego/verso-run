@@ -96,6 +96,10 @@ async function replay(Execution, kind, seed, timers, openPlayback, stats) {
       await flush();
       check(timers.size <= 1 && !(timers.size && (f.worker.pending || f.staged)), "timer during work");
       check(!f.e.current.paused || !timers.size, "timer while hidden");
+      const { ready, paused, playing, demand: visibleDemand, canStep } = f.e.current;
+      const busyAutomaton = kind === "automaton" && Boolean(f.worker.pending || f.staged);
+      check(canStep === (ready && !paused && !playing && visibleDemand === "step" && !busyAutomaton),
+        "Step availability disagrees with the visible session");
       for (const [op] of f.commands.splice(0)) {
         if (op === "dispatch") ++stats.dispatches;
         if (op === "advance") ++stats.steps;

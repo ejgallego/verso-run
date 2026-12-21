@@ -816,6 +816,7 @@ async function startAutomaton(Console = RunConsole) {
   await flush(6);
   const adv1 = h.workers[0].messages.find(m => m.operation === "advance");
   assert.ok(adv1);
+  assert.equal(h.hostEl.querySelector(".lean-run-step").disabled, true);
   const heldFrame = nextIframe();
   h.workers[0].emit({
     requestId: adv1.requestId, state: "success",
@@ -823,6 +824,7 @@ async function startAutomaton(Console = RunConsole) {
   });
   await flush(6);
   assert.equal(heldFrame.getAttribute("srcdoc"), "<p>1</p>");
+  assert.equal(h.hostEl.querySelector(".lean-run-step").disabled, true, "Step waits for the visible frame");
 
   // P0-3: Restart while Gen 1 iframe is STILL loading, then release the old iframe load.
   // Replacement run is acquiring/running worker #2; old iframe MUST NOT flip data-state to success!
