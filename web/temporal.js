@@ -258,7 +258,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
           type: "range", className: "lean-run-scrubber",
           "aria-label": control.label, min: control.min, max: control.max, step: 1,
           "aria-valuetext": pending ? `${value} requested, frame target ${control.value}` : undefined,
-          value, disabled,
+          value, disabled: disabled || finished,
           onInput: event => {
             const next = latest.current.slice();
             next[i] = event.currentTarget.valueAsNumber;
@@ -281,8 +281,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
     useInert(rootRef, retained);
 
     const visible = Boolean(hasBoard ?? stage);
-    // A display shows Play and Step only while its model proposes steps.
-    const showToolbar = !(shownFrame?.controls && shownFrame.demand !== "step");
+    const showToolbar = !shownFrame || shownFrame.mode === "playback";
     // Removing the toolbar drops keyboard focus. Read focus before the commit,
     // while the old buttons are still in the document.
     const toolbarFocused = useRef(false);
@@ -322,11 +321,11 @@ export function createTemporalViews(React, useInert, loadCanvas) {
       paintLiveFrame(surfaces[slot].current, content, stage.data.content, loadCanvas, scope.signal).then(
         () => {
           if (scope.closed) return;
-          onPresent(stage, () => setShownFrame({
-            slot,
+          onPresent(stage, mode => setShownFrame({
+            slot, mode,
             label: stage.data.label, errorText: frameError,
             caption: content === "canvas" ? stage.data.content.caption : "",
-            demand: stage.demand, controls: stage.controls,
+            controls: stage.controls,
             run: stage.run,
           }));
         },
@@ -363,8 +362,8 @@ export function createTemporalViews(React, useInert, loadCanvas) {
     }, visible ? h("div", { className: "lean-run-automaton-controls" },
       shownFrame?.controls && h(TargetSliders, {
         key: shownFrame.run, controls: shownFrame.controls, onTarget,
-        finished: shownFrame.demand === "done" || shownFrame.demand === "error",
-        disabled: !ready || retained || shownFrame.demand === "done",
+        finished: shownFrame.mode === "finished",
+        disabled: !ready || retained,
       }),
       !showToolbar ?
         h("output", { className: "lean-run-sequence-position",

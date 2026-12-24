@@ -497,19 +497,19 @@ for (const name of [
   const { doc } = createFakeDom();
   const mount = doc.createElement("div");
   const commits = [];
-  async function render(token, accept) {
+  async function render(token, accept, mode) {
     const settled = deferred();
     const frame = { width: token + 8, height: 6, pixels: { kind: "none" },
       commands: [], caption: `Image ${token}` };
     Preact.render(Preact.createElement(AutomatonView, {
       content: "canvas", ready: true,
       stage: {
-        token, run: 1, isInitial: token === 1, demand: "idle",
+        token, run: 1, isInitial: token === 1,
         data: { label: `Frame ${token}`, content: frame, error: { kind: "none" } },
         controls: [{ label: `Slider ${token}`, min: 0, max: 5, value: 2 }],
       },
       onPresent: (stage, swap) => {
-        if (accept) { swap(); commits.push(stage.token); }
+        if (accept) { swap(mode); commits.push(stage.token); }
         settled.resolve();
       },
       onError: (_, error) => settled.reject(error),
@@ -525,14 +525,16 @@ for (const name of [
     assert.equal(mount.querySelector("output").textContent, `Frame ${id}`);
     assert.equal(mount.querySelector("input").getAttribute("aria-label"), `Slider ${id}`);
   };
-  await render(1, true);
+  await render(1, true, "adjust");
   const [a, b] = mount.querySelectorAll("canvas");
   check(b, a, 1);
-  await render(2, false);
+  await render(2, false, "playback");
   assert.equal(a.width, 10);
   check(b, a, 1);
-  await render(3, true);
+  assert.equal(mount.querySelector(".lean-run-step"), null);
+  await render(3, true, "playback");
   check(a, b, 3);
+  assert.ok(mount.querySelector(".lean-run-step"));
   assert.deepEqual(commits, [1, 3]);
   Preact.render(null, mount);
   for (const canvas of [a, b]) assert.deepEqual([canvas.width, canvas.height], [0, 0]);

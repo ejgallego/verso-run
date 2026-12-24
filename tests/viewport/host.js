@@ -69,8 +69,11 @@ function start() {
   let first = true;
   function sync() {
     if (run?.worker !== worker) return;
-    const { demand, playing, canStep } = player.toolbar;
-    const ready = demand === "step" && !document.hidden;
+    const { mode, activity, canStep } = player.toolbar;
+    const playback = mode === "playback";
+    byId("playback").hidden = !playback;
+    const ready = playback && !document.hidden;
+    const playing = activity === "playing";
     const action = playing ? "Pause" : "Play";
     if (play.textContent !== action) {
       play.textContent = action;
@@ -95,7 +98,6 @@ function start() {
         drawCanvas(canvas, data.frame.content);
         status.textContent = data.frame.label;
         byId("work").textContent = data.frame.content.caption;
-        byId("playback").hidden = data.demand !== "step";
         sync();
       }
     } catch (error) { stop(String(error)); }
