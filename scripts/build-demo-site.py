@@ -7,9 +7,14 @@ import subprocess
 import sys
 
 root = Path(__file__).resolve().parent.parent
-subprocess.run(["lake", "exe", "lean-run-demo", "--with-html-single", "--with-tex", "--depth", "2"],
-               cwd=root, check=True)
 site = root / "_out/html-multi"
+if site.exists():
+    shutil.rmtree(site)
+subprocess.run(["lake", "exe", "lean-run-gallery", "--depth", "2"], cwd=root, check=True)
+# One page for each feature. The deployment check runs them; no page links here.
+subprocess.run(["lake", "exe", "lean-run-demo", "--output", "_out/checks", "--depth", "2"],
+               cwd=root, check=True)
+shutil.copytree(root / "_out/checks/html-multi", site / "checks")
 subprocess.run(["lake", "exe", "lean-run-blog-demo", "--output", str(site / "blog")],
                cwd=root, check=True)
 subprocess.run(["lake", "exe", "lean-run-slides-demo", "--output", str(site / "slides")],

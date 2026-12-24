@@ -129,6 +129,10 @@ input_file anchorGalleryRules where
   path := "demo/chapters/LeanRunGallery/Rules.lean"
   text := true
 
+input_file anchorGalleryLife where
+  path := "demo/chapters/LeanRunGallery/Life.lean"
+  text := true
+
 input_file anchorGalleryQueens where
   path := "demo/chapters/LeanRunGallery/Queens.lean"
   text := true
@@ -137,8 +141,20 @@ input_file anchorGallerySorting where
   path := "demo/chapters/LeanRunGallery/Sorting.lean"
   text := true
 
+input_file anchorGalleryMandelbrot where
+  path := "demo/chapters/LeanRunGallery/Mandelbrot.lean"
+  text := true
+
 input_file anchorGalleryLorenz where
   path := "demo/chapters/LeanRunGallery/Lorenz.lean"
+  text := true
+
+input_file anchorGalleryLissajous where
+  path := "demo/chapters/LeanRunGallery/Lissajous.lean"
+  text := true
+
+input_file anchorGalleryStack where
+  path := "demo/chapters/LeanRunGallery/Stack.lean"
   text := true
 
 input_file anchorInfoviewHelper where
@@ -149,8 +165,7 @@ lean_lib LeanRunGateProgram where
   srcDir := "demo/chapters"
   roots := #[`LeanRunGate.Chapter, `LeanRunGate.Helper, `LeanRunGate.Stack,
     `LeanRunGate.Mandelbrot, `LeanRunGate.Curve]
-  needs := #[anchorGalleryRules, anchorGalleryQueens, anchorGallerySorting,
-    anchorGalleryLorenz, anchorGateHelper, anchorGateStack, anchorTypedExamples,
+  needs := #[anchorGateHelper, anchorGateStack, anchorTypedExamples,
     anchorSequenceExamples, anchorSequenceLife, anchorRenderedExamples]
 
 lean_lib LeanRunBlogExamples where
@@ -169,11 +184,24 @@ lean_lib LeanRunSlidesDocuments where
   needs := #[anchorGateHelper, anchorBlogExamples, anchorTypedExamples,
     anchorSequenceExamples, anchorSequenceLife, anchorRenderedExamples]
 
--- Models shown both in the Manual and on the landing page.
+-- The published examples, and the pictures of them on the landing page.
 lean_lib LeanRunGalleryModels where
   srcDir := "demo/chapters"
-  roots := #[`LeanRunGallery.Rules, `LeanRunGallery.Queens, `LeanRunGallery.Sorting,
-    `LeanRunGallery.Lorenz, `LeanRunGallery.Stills]
+  roots := #[`LeanRunGallery.Palette, `LeanRunGallery.Rules, `LeanRunGallery.Life,
+    `LeanRunGallery.Queens, `LeanRunGallery.Sorting, `LeanRunGallery.Mandelbrot,
+    `LeanRunGallery.Lorenz, `LeanRunGallery.Lissajous, `LeanRunGallery.Stack]
+
+lean_lib LeanRunGalleryStills where
+  srcDir := "demo/chapters"
+  roots := #[`LeanRunGallery.Stills]
+  needs := #[anchorGalleryRules, anchorGalleryLife, anchorGalleryQueens, anchorGallerySorting,
+    anchorGalleryMandelbrot, anchorGalleryLorenz, anchorGalleryLissajous, anchorGalleryStack]
+
+lean_lib LeanRunGalleryDocument where
+  srcDir := "demo/chapters"
+  roots := #[`LeanRunGallery.Examples]
+  needs := #[anchorGalleryRules, anchorGalleryLife, anchorGalleryQueens, anchorGallerySorting,
+    anchorGalleryMandelbrot, anchorGalleryLorenz, anchorGalleryLissajous, anchorGalleryStack]
 
 lean_lib LeanRunTypedExamples where
   srcDir := "demo/chapters"
@@ -194,6 +222,11 @@ lean_lib LeanRunGateResources where
   srcDir := "demo/resources"
   roots := #[`LeanRunGate.Resources]
   needs := #[`+LeanRunGate.Chapter:virResourcePack]
+
+lean_lib LeanRunGalleryResources where
+  srcDir := "demo/resources"
+  roots := #[`LeanRunGallery.Resources]
+  needs := #[`+LeanRunGallery.Examples:virResourcePack]
 
 lean_lib LeanRunBlogResources where
   srcDir := "demo/resources"
@@ -217,6 +250,13 @@ lean_lib LeanRunSlidesResources where
 
 -- Demo generators retain their existing default targets.
 
+@[default_target]
+lean_exe «lean-run-gallery» where
+  srcDir := "demo/generators"
+  root := `GalleryMain
+  needs := #[leanRunWeb]
+
+-- One small page for each feature, used by the tests.
 @[default_target]
 lean_exe «lean-run-demo» where
   srcDir := "demo/generators"
@@ -290,6 +330,10 @@ lean_exe «lean-run-blog-oracle» where
 lean_exe «lean-run-typed-oracle» where
   srcDir := "tests/native"
   root := `TypedOracleMain
+
+lean_exe «lean-run-gallery-oracle» where
+  srcDir := "tests/native"
+  root := `GalleryOracleMain
 
 lean_exe «lean-run-publication-check» where
   srcDir := "tests/native"

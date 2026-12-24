@@ -169,14 +169,18 @@ article.landing > section > p {
   margin: .25rem 0 .5rem;
   color: var(--quiet);
 }
-.gallery li > code {
-  padding: 0;
-  background: none;
-  color: var(--link);
-  font-size: .8rem;
-  overflow-wrap: anywhere;
+.gallery li > pre {
+  margin: 0;
+  padding: .7rem .8rem;
+  overflow-x: auto;
+  border-radius: 6px;
+  background: #f4f6f8;
+  font-size: .72rem;
+  line-height: 1.55;
 }
+.gallery li > pre code { padding: 0; background: none; font-size: inherit; }
 .gallery .theorem {
+  font-size: .8rem;
   margin-top: .75rem;
   padding: .75rem 1rem;
   border-left: 3px solid #0d9488;
@@ -199,12 +203,13 @@ article.landing > section > p {
     display: grid;
     grid-column: 1 / -1;
     grid-template-columns: subgrid;
-    grid-template-rows: 1fr auto auto 1fr;
+    grid-template-rows: 1fr auto auto auto 1fr;
     align-items: start;
   }
   .gallery .full a { display: contents; }
   .gallery .full .plate { grid-row: 1 / -1; grid-column: 1; width: 100%; margin: 0; }
-  .gallery .full :is(strong, .blurb, code) { grid-column: 2 / -1; }
+  .gallery .full > a > :is(strong, .blurb),
+  .gallery .full > :is(pre, code) { grid-column: 2 / -1; }
   .gallery .full strong { align-self: end; }
 }
 

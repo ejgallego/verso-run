@@ -1,5 +1,6 @@
 module
 public import VersoLeanRun.Views
+public import LeanRunGallery.Palette
 public section
 
 namespace LeanRunGallery.Rules
@@ -31,14 +32,6 @@ def State.grow (next : Next) (s : State) : State :=
   let push := fun rows : Array (Array Bool) => rows.push (next s.rule rows.back!)
   { s with rows := Nat.repeat push (min 21 missing) s.rows }
 
-private def ink := CanvasColor.rgb 12 16 28
-private def grid := CanvasColor.rgb 37 52 73
-private def teal := CanvasColor.rgb 118 227 202
-private def gold := CanvasColor.rgb 255 191 105
-
-private def square (x y side : Nat) (color : CanvasColor) : CanvasCmd :=
-  .fillRect x.toFloat y.toFloat side.toFloat side.toFloat color
-
 /-- The eight neighbourhoods, from 111 down to 000, above the cell each one produces. -/
 private def table (rule : Nat) : Array CanvasCmd := Id.run do
   let mut commands := #[]
@@ -46,8 +39,8 @@ private def table (rule : Nat) : Array CanvasCmd := Id.run do
     let code := 7 - k
     let x := 34 + k * 86
     for j in [:3] do
-      commands := commands.push (square (x + j * 17) 12 15 (if code.testBit (2 - j) then teal else grid))
-    commands := commands.push (square (x + 17) 31 15 (if rule.testBit code then gold else grid))
+      commands := commands.push (rect (x + j * 17) 12 15 15 (if code.testBit (2 - j) then teal else slate))
+    commands := commands.push (rect (x + 17) 31 15 15 (if rule.testBit code then gold else slate))
   return commands
 
 /-- Join neighbouring live cells, so each run needs one rectangle. -/
@@ -63,9 +56,12 @@ private def cells (rows : Array (Array Bool)) : Array CanvasCmd := Id.run do
         start := x + 1
   return commands
 
+private def binary (rule : Nat) : String :=
+  String.ofList ((List.range 8).map fun k => if rule.testBit (7 - k) then '1' else '0')
+
 def draw (s : State) : CanvasView :=
   .ofCommands 720 400 (#[.clear ink] ++ table s.rule ++ cells s.rows)
-    s!"Rule {s.rule} grown from one cell for {s.rows.size} rows"
+    s!"{s.rule} = {binary s.rule} in binary, one digit for each case above"
 
 def model (next : Next) : Display State Event CanvasView where
   initial := { rule := 30 }
@@ -73,7 +69,11 @@ def model (next : Next) : Display State Event CanvasView where
     | .choose rule => State.grow next { rule }
     | .grow => s.grow next
   next s := if s.rows.size < height then .refine .grow else .idle
-  observe s := { label := s!"{s.rows.size} rows", content := draw s }
+  observe s := { label := s!"Rule {s.rule}, {s.rows.size} rows", content := draw s }
+
+def play (next : Next) (rule : Nat) : RuntimeM (DisplayView CanvasView) :=
+  (model next).slider
+    { label := "Rule", max := 255, value := (min rule 255).toUInt32 } .choose
 
 -- ANCHOR: rules
 /-- Three neighbours form a number from 0 to 7.
@@ -85,13 +85,9 @@ def next (rule : Nat) (row : Row) : Row :=
     rule.testBit <| 4 * left.toNat
       + 2 * centre.toNat + right.toNat
 
-/-- Let the reader choose the rule. -/
 def explore (rule : Nat) :
     RuntimeM (DisplayView CanvasView) :=
-  let rule := (min rule 255).toUInt32
-  (model next).slider
-    { label := "Rule", max := 255, value := rule }
-    .choose
+  play next rule
 -- ANCHOR_END: rules
 
 end LeanRunGallery.Rules

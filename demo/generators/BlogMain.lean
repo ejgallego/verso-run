@@ -19,7 +19,8 @@ in place of the blog's navigation. -/
 def landingPage : Template := do
   pure html%{<article class="landing">
     <nav aria-label="Documentation"><strong>verso-run</strong>
-      <a href="../guide/">Guide</a><a href="../api/">API</a>
+      <a href="../guide/reference/">Reference</a><a href="../guide/">Guide</a>
+      <a href="../api/">API</a>
       <a href="https://github.com/ejgallego/verso-run">GitHub</a></nav>
     <h1>{← param "title"}</h1>{← param "content"}</article>}
 
