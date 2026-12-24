@@ -722,16 +722,16 @@ export function createRunUi(React) {
         playing,
         playLeads,
         behind, delay: snapshot.delay,
-        onDelay: ms => execution.setDelay(run, ms),
-        onTarget: target => execution.retarget(run, target),
+        onDelay: ms => execution.control(run, "delay", ms),
+        onTarget: target => execution.control(run, "edit", target),
         playRef,
         stepRef,
         onPlayToggle: () => {
           if (document.hidden) return;
           captureFocus();
-          execution.togglePlay(run);
+          execution.control(run, "toggle");
         },
-        onStep: () => { if (!document.hidden) execution.step(run); },
+        onStep: () => { if (!document.hidden) execution.control(run, "step"); },
         onPresent: (stage, swap) => execution.present(stage, swap),
         onError: displayViewError,
       });

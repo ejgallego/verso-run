@@ -1,29 +1,30 @@
 # Next steps
 
 Readers should be able to pan and zoom the Mandelbrot explorer while Lean
-refines the image. First, give sliders and gestures a common way to submit
-edits. That keeps scheduling and worker management out of each new control.
+refines the image. First simplify the browser code that manages a session
+and measure what it costs to load the controller in the Infoview.
 
 ## Starting point
 
 Lean owns the model, typed controls and the decision to step,
 refine, wait or finish. Each placement has an [execution controller](web/execution.js).
-[Playback](web/playback.js) orders work and [presentation](web/presenter.js)
-waits for the worker and the frame. Recorded sequences can seek locally.
-Live views retain a worker until the session ends.
+[Lean playback](src/playback/VersoLeanRun/Playback.lean) orders live edits
+and Steps. [The browser](web/live.js) applies those decisions and
+[the presenter](web/presenter.js) waits for the frame. Recorded sequences
+use a [local clock](web/playback.js) and can seek without a live session.
 
 See [internals](docs/internals.md) for the execution model and
 [validation](docs/validation.md) for native and browser checks.
 
 ## Working order
 
-### 1. Route live input through the execution controller
+### 1. Simplify the browser's ownership of a live session
 
-Live Play and Step already go through `Execution`. The [temporal controls](web/temporal.js)
-change the delay and send slider targets directly to the player. Route
-those live commands through `Execution` too. Let the controls render values
-and report edits. Keep one queue and one timer in the player. The recorded
-cursor should continue to work without a live session.
+Route Stop, replacement, unmount and worker failure through the same cleanup.
+Cover the interval between a worker reply and presentation. Keep Stop
+synchronous even when the controller fails. Preserve the distinction between
+draft input, the visible frame and a pending frame. Let the controls consume
+one toolbar state from Lean, including whether a Step can be accepted.
 
 Start with the existing controls. Test rapid edits on both sides of a Step,
 a skipped frame during a drag, suspension, Stop and a late callback after
@@ -31,7 +32,14 @@ Restart. For example, move a slider, click Step and move it again.
 The step must use the first value, and the final frame must use the second.
 A retired control must never send input to its replacement.
 
-### 2. Bring viewport input to a document
+### 2. Measure the cost of the Infoview runtime
+
+Measure the widget bundle, its time to first Run and its memory with two
+placements. Check whether the VIR widget shell can load the trusted playback
+program without embedding another runtime loader. Preserve independent
+program verification, explicit retry and cancellation.
+
+### 3. Define a complete input target and try it in a document
 
 Use the [standalone viewport experiment](docs/display-inputs.md) to decide what
 a Lean author needs to declare. Start with a single canvas and the existing
@@ -51,7 +59,7 @@ and Restart. Compare final pixels with a fresh native render. Lowering the
 iteration limit on the same viewport should require no new orbit updates.
 Changing the sampled coordinates must invalidate the old field.
 
-### 3. Qualify the interaction before generalizing it
+### 4. Qualify the interaction before generalizing it
 
 Check keyboard focus, pointer cancellation and page scrolling on narrow
 layouts. Exercise Blog, Slides navigation and the Infoview, including two

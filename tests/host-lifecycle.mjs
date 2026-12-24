@@ -1,3 +1,7 @@
+import { prepareController } from "../web/live.js";
+import { openPlayback } from "./playback-runtime.mjs";
+import { editorBackend } from "../web/cast/backend.js";
+import { singleFlight } from "../web/lifetime.js";
 import assert from "node:assert/strict";
 
 const stringForm = { input: { kind: "string", multiline: false }, presentation: { kind: "text" } };
@@ -7,6 +11,7 @@ const description = { program: "Test", declaration: "Test.echo", callable: "Test
 const signature = { args: [{ native: {type: {tag: "string"}}, value: {tag: "string"} }],
   result: { native: {type: {tag: "string"}}, value: {tag: "string"} }, effect: "pure" };
 const plan = { runtimeModule: "runtime.js", runtimeManifest: "runtime.json",
+  playback: { pack: "playback.virres", expectedExports: { "VersoLeanRun.Playback.create": {}, "VersoLeanRun.Playback.drive": {} } },
   programs: { Test: { "Test.echo": { pack: "program.virres", expectedExport: signature } } } };
 const realSetTimeout = globalThis.setTimeout;
 const realClearTimeout = globalThis.clearTimeout;
@@ -47,6 +52,95 @@ async function fixture({ honorAbort = true, holdWorker = false, experiment = des
   return { requests, workers, host: onState => new ExperimentHost(experiment, onState, backend, onProgress) };
 }
 async function test(name, run) { await run(); checks.push(name); console.log("PASS", name); }
+
+await test("A failed Cast worker or controller cannot evict a newer runtime", async () => {
+  const flight = singleFlight(async () => new Uint8Array([1]));
+  const signal = new AbortController().signal;
+  const reply = { uri: "file:///test", version: 1, callable: description.callable,
+    packageBase64: "AQ==", expectedExport: signature };
+  const page = { ...reply, signal, session: { call: async () => reply } };
+  const error = Object.assign(new Error("corrupt bytes"), { phase: "integrity" });
+  const backend = editorBackend(page, {
+    wasmFlight: () => flight,
+    async openPlayback() { throw error; },
+  });
+  const first = await backend.acquireCall(description, signal);
+  first.onFailure({ phase: "invocation" });
+  assert.equal(flight.value, first.programRequest.wasmBytes);
+  first.onFailure(error);
+  const retry = await backend.acquireCall(description, signal);
+  assert.notEqual(first.programRequest.wasmBytes, retry.programRequest.wasmBytes);
+  first.onFailure(error);
+  await assert.rejects(first.openPlayback(signal), error);
+  assert.equal(flight.value, retry.programRequest.wasmBytes);
+});
+
+await test("A last-waiter abort at controller settlement leaves a single live program after retry", async () => {
+  for (let offset = 0; offset < 6; ++offset) {
+    const first = await openPlayback();
+    const abort = new AbortController();
+    const attempt = outcome(prepareController(async () => first, abort.signal));
+    for (let i = 0; i < offset; ++i) await Promise.resolve();
+    abort.abort();
+    await attempt;
+    const retry = await prepareController(openPlayback);
+    assert.equal(retry.status, "active");
+    if (retry !== first) assert.equal(first.status, "disposed");
+    retry.dispose();
+  }
+});
+
+await test("Controller progress renews each waiting host's deadline until it stops", async () => {
+  const { ExperimentHost, STALL_MS } = await import("../web/host.js");
+  const timers = new Set();
+  let progress;
+  const backend = {
+    async acquireCall() {
+      return { openPlayback: (signal, report) => new Promise((_, reject) => {
+        progress = report;
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      }) };
+    },
+    createWorker() {
+      return { postMessage({ requestId }) { this.onmessage({ data: { requestId, state: "opened" } }); },
+        terminate() {} };
+    },
+  };
+  const host = () => new ExperimentHost({ ...description, form: automatonForm }, undefined, backend);
+  const a = host(), b = host();
+  globalThis.setTimeout = (fn, ms) => { assert.equal(ms, STALL_MS); timers.add(fn); return fn; };
+  globalThis.clearTimeout = fn => timers.delete(fn);
+  try {
+    a.prepare(); b.prepare();
+    await tick();
+    const original = [...timers];
+    assert.equal(original.length, 2);
+    progress();
+    assert.ok(original.every(fn => !timers.has(fn)));
+    assert.equal(timers.size, 2);
+    a.stop();
+    progress();
+    assert.equal(timers.size, 1);
+    b.stop();
+    progress();
+    assert.equal(timers.size, 0);
+  } finally {
+    a.dispose(); b.dispose();
+    globalThis.setTimeout = realSetTimeout;
+    globalThis.clearTimeout = realClearTimeout;
+  }
+});
+
+await assert.rejects(prepareController(undefined), /Missing live playback contract/);
+await prepareController(openPlayback);
+
+await test("A warmed controller cannot supply a missing publication contract", async () => {
+  const { requests, host } = await fixture({ experiment: { ...description, form: automatonForm } });
+  const h = host(), result = outcome(h.invoke("seed"));
+  requests[0].reply({ ...plan, playback: undefined });
+  assert.match((await promptly(result)).error.message, /Missing live playback contract/);
+  h.dispose();
+});
 
 await test("A host keeps its own checked placement even if the caller changes the source", async () => {
   const source = structuredClone(description);

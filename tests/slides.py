@@ -29,8 +29,11 @@ assert len(plan['programs']['LeanRunSlides.Deck']) == 15
 assert plan['runtimeModule'].startswith('lean-run/resources/')
 assert len(list(site.rglob('runtime.js'))) == 1
 assert len(list(site.rglob('bundle.json'))) == 1  # runtime
-assert len(list(site.rglob('*.virres'))) == 1  # program
-record('typed deck collection composes one runtime with document-selected callables')
+deck_packs = {entry['pack'] for entry in plan['programs']['LeanRunSlides.Deck'].values()}
+controller = plan['playback']['pack']
+assert len(deck_packs) == 1 and controller not in deck_packs
+assert {p.relative_to(site).as_posix() for p in site.rglob('*.virres')} == deck_packs | {controller}
+record('the deck and its playback controller publish separate programs with one runtime')
 (output/'lean-toolchain').write_text((ROOT/'lean-toolchain').read_text())
 command([str(ROOT/'.lake/build/bin/lean-run-slides-demo'), '--output', str(output/'native-only')],
         'native-only', cwd=output)

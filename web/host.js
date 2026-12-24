@@ -1,5 +1,6 @@
 import { validateInput, validateTarget, parseForm, hasSession } from "./contract.js";
 import { Scope, formatError, waitForSignal } from "./lifetime.js";
+import { prepareController } from "./live.js";
 import { siteBackend } from "./backend.js";
 
 // Opening a program can take a minute on a slow network, so it has no fixed
@@ -14,6 +15,7 @@ export class ExperimentHost {
     this.onProgress = onProgress;
     this.backend = backend;
     this.worker = null;
+    this.controller = null;
     this.rendererUrl = null;
     this.generation = 0;
     this.request = 0;
@@ -70,6 +72,7 @@ export class ExperimentHost {
     this.progress = null;
     let stall;
     const touch = () => {
+      if (scope.closed) return;
       clearTimeout(stall);
       stall = setTimeout(() => this.drop(new Error(
         `Loading stopped: nothing arrived for ${STALL_MS / 1000} seconds. Choose Run to retry.`)), STALL_MS);
@@ -83,12 +86,30 @@ export class ExperimentHost {
         const acquired = await this.backend.acquireCall(this.description, scope.signal);
         if (!current()) return;
         touch();
+        // Overlap the shared UI program with the independent model worker.
+        const openController = () => prepareController(acquired.openPlayback, scope.signal, touch);
+        const fail = error => { if (current()) this.drop(error); };
+        const ui = hasSession(this.description.form) && openController();
+        if (ui) ui.catch(fail);
         this.rendererUrl = acquired.rendererUrl ?? null;
         const worker = this.backend.createWorker();
         this.worker = worker;
         this.used = false;
+        const receive = data => {
+          if (worker === this.worker && generation === this.generation) this.receive(worker, data, acquired.onFailure);
+        };
         worker.onmessage = ({ data }) => {
-          if (worker === this.worker && generation === this.generation) this.receive(worker, data);
+          if (ui && data.state === "opened") {
+            touch();
+            ui.then(async program => {
+              if (!current()) return;
+              // Another placement may have lost the program while this worker opened.
+              if (program.status !== "active") program = await openController();
+              if (!current()) return;
+              this.controller = program;
+              receive(data);
+            }).catch(fail);
+          } else receive(data);
         };
         worker.onerror = event => {
           if (worker !== this.worker || generation !== this.generation) return;
@@ -103,7 +124,7 @@ export class ExperimentHost {
     })();
     return promise;
   }
-  receive(worker, data) {
+  receive(worker, data, onFailure) {
     const opening = this.opening;
     if (opening && data.requestId === opening.requestId) {
       if (data.state === "progress") {
@@ -116,7 +137,7 @@ export class ExperimentHost {
         opening.scope.close();
         opening.resolve();
       } else {
-        this.backend.onFailure?.({ error: data.error, phase: data.phase ?? null });
+        onFailure?.(data);
         this.drop(new Error(data.error));
       }
       return;
@@ -132,7 +153,7 @@ export class ExperimentHost {
     } else {
       this.discard();
       worker.terminate();
-      this.backend.onFailure?.({ error: data.error, phase: data.phase ?? null });
+      onFailure?.(data);
       this.onState("failed", data.error);
       pending.reject(new Error(data.error));
     }
@@ -151,6 +172,11 @@ export class ExperimentHost {
     void (async () => {
       try {
         if (generation !== this.generation || this.pending?.requestId !== requestId || scope.signal.aborted) return;
+        // A prepared worker may outlive a failed shared controller.
+        if (operation === "invoke" && this.controller && this.controller.status !== "active") {
+          this.worker.terminate();
+          this.discard();
+        }
         if (!this.worker || this.opening) {
           const opened = this.open();
           // A Run that joins an opening in progress shows how far it has come.
@@ -158,8 +184,11 @@ export class ExperimentHost {
           await waitForSignal(opened, scope.signal);
           if (generation !== this.generation || this.pending?.requestId !== requestId || scope.signal.aborted) return;
         }
+        if (operation === "invoke" && hasSession(this.description.form)) {
+          if (this.controller?.status !== "active") throw Error("Live playback stopped. Choose Run to retry.");
+          this.session = true;
+        }
         this.used = true;
-        if (operation === "invoke" && hasSession(this.description.form)) this.session = true;
         this.worker.postMessage({ operation, requestId, description: this.description, input });
       } catch (error) {
         if (generation === this.generation && this.pending?.requestId === requestId) this.fail(error);
@@ -169,23 +198,24 @@ export class ExperimentHost {
     return promise;
   }
   discard() {
+    this.controller = null;
     this.worker = null;
     this.rendererUrl = null;
     this.session = false;
     this.used = false;
     this.progress = null;
   }
-  // End the opening and its worker. A waiting call fails with the reason;
-  // an opening nobody waits for ends silently.
+  // A live session can lose its worker while a reply awaits presentation.
+  // Only an unused preparation may end silently.
   drop(error) {
     if (error?.name !== "AbortError") this.failed = true;
+    if (this.pending || this.session) return this.fail(error);
     const opening = this.opening;
     this.opening = null;
     opening?.scope.close(error);
     opening?.reject(error);
     this.worker?.terminate();
     this.discard();
-    if (this.pending) this.fail(error);
   }
   fail(error) {
     const pending = this.pending;

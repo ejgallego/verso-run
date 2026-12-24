@@ -36,7 +36,11 @@ with ExitStack() as servers:
     shared_hashes = {}
     for genre, path in [('Manual', ''), ('Blog', 'blog/'), ('Slides', 'slides/')]:
         shared_hashes[genre] = {}
-        for name in ['host.js', 'worker.js', 'contract.js', 'canvas-contract.js', 'scene3d-contract.js', 'renderer.js', 'ui.js', 'execution.js', 'vendor/preact.js', 'presenter.js', 'playback.js', 'temporal.js', 'canvas.js', 'scene3d.js']:
+        assert plans[genre]['playback'] == plans['Manual']['playback']
+        pack = plans[genre]['playback']['pack']
+        with urlopen(base + path + pack) as response:
+            assert response.read() == (root / '_out/html-multi' / path / pack).read_bytes(), genre
+        for name in ['host.js', 'worker.js', 'contract.js', 'canvas-contract.js', 'scene3d-contract.js', 'renderer.js', 'ui.js', 'execution.js', 'vendor/preact.js', 'presenter.js', 'live.js', 'playback.js', 'temporal.js', 'canvas.js', 'scene3d.js']:
             with urlopen(base + path + 'lean-run/' + name) as response:
                 contents = response.read()
             assert contents == (root / '_out/html-multi' / path / 'lean-run' / name).read_bytes(), (genre, name)
@@ -48,7 +52,7 @@ with ExitStack() as servers:
         assert json.load(response) == local_runtime
     assert build_identity['runtime'] == local_runtime['contentId']
     checks = ['Manual, Blog, and Slides publications match validated local programs and runtime',
-              'all three genres serve the exact accepted host, worker, codec, renderer and sequence bridge bytes']
+              'all three genres serve the same Lean playback program and the accepted browser assets']
 
     def oracle(role, value, genre):
         executable = 'lean-run-blog-oracle' if genre in ['Blog', 'Slides'] else 'lean-run-oracle'

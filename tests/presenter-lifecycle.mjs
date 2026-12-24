@@ -1,3 +1,5 @@
+import { prepareController } from "../web/live.js";
+import { openPlayback } from "./playback-runtime.mjs";
 import assert from "node:assert/strict";
 import { waitForPreview } from "../web/presenter.js";
 import * as Preact from "../web/vendor/preact.js";
@@ -61,6 +63,24 @@ for (const painted of [0, 1]) {
   await pending;
   assert.equal(settled, true);
   assert.equal(f.paints.size, 0);
+  assert.equal(f.listeners.size, 0);
+}
+// React can replay a layout effect after load but before its second paint.
+// A keyed recording keeps the loaded document and needs no second load event.
+for (const loaded of [false, true]) {
+  const f = previewFixture();
+  const initial = {};
+  const pending = waitForPreview(f.frame, f.controller.signal, initial);
+  if (loaded) f.load();
+  f.controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  assert.equal(f.paints.size, 0);
+  const replay = waitForPreview(f.frame, new AbortController().signal, initial);
+  assert.equal(f.paints.size, loaded ? 1 : 0);
+  if (!loaded) f.load();
+  f.paint();
+  f.paint();
+  await replay;
   assert.equal(f.listeners.size, 0);
 }
 for (const loaded of [false, true]) {
@@ -528,7 +548,7 @@ function makeConsoleHarness(description, { context = "site", Console = RunConsol
 
   const workers = [];
   const createBackend = () => ({
-    acquireCall: async () => ({ program: description.program, callable: description.callable }),
+    acquireCall: async () => ({ program: description.program, callable: description.callable, openPlayback }),
     createWorker() {
       const messages = [];
       let terminated = false;
@@ -700,6 +720,8 @@ for (const kind of ["html", "sequence"]) {
   Preact.render(null, h.mount);
 }
 
+await prepareController(openPlayback);
+
 async function startAutomaton(Console = RunConsole) {
   const desc = {
     program: "p", declaration: "Demo.life", callable: "life",
@@ -711,7 +733,7 @@ async function startAutomaton(Console = RunConsole) {
 
   // Initial Run -> commit gen 0.
   h.submit();
-  await flush(6);
+  await new Promise(resolve => setImmediate(resolve));
   const run1 = h.workers[0].messages.find(m => m.operation === "invoke");
   h.workers[0].emit({
     requestId: run1.requestId, state: "success",
@@ -758,7 +780,7 @@ async function startAutomaton(Console = RunConsole) {
     if (event.detail.state === "success") h.controllerRef.current?.stop();
   });
   h.submit();
-  await flush(6);
+  await new Promise(resolve => setImmediate(resolve));
   const worker = h.workers.at(-1);
   worker.emit({
     requestId: worker.messages.at(-1).requestId, state: "success",
@@ -805,7 +827,7 @@ async function startAutomaton(Console = RunConsole) {
   // P0-3: Restart while Gen 1 iframe is STILL loading, then release the old iframe load.
   // Replacement run is acquiring/running worker #2; old iframe MUST NOT flip data-state to success!
   h.submit();
-  await flush(6);
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.workers.length, 2);
   const stateBeforeOldLoad = h.hostEl.dataset.state;
   assert.notEqual(stateBeforeOldLoad, "success");
@@ -846,7 +868,7 @@ async function startAutomaton(Console = RunConsole) {
   h.hostEl.querySelector(".lean-run-play").dispatchEvent(new Event("click", { bubbles: true }));
   await flush(4);
   h.submit(); // Restart while playing -> spawns worker #3
-  await flush(6);
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.workers.length, 3);
   const observed = [];
   h.hostEl.addEventListener("lean-run-result", e => {

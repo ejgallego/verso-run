@@ -94,14 +94,19 @@ export function createTemporalViews(React, useInert, loadCanvas) {
 
     // A keyed cursor owns its first paint. Later selections never publish
     // another result, even when the reader returns to the first frame.
+    const initial = useRef({ loaded: false });
     useLayoutEffect(() => {
-      const scope = previewScope(true);
-      waitForPreview(frameRef.current, scope.signal).then(
-        () => { if (!scope.signal.aborted) onReady(); },
+      const scope = initial.current && previewScope(true);
+      if (scope) waitForPreview(frameRef.current, scope.signal, initial.current).then(
+        () => {
+          if (scope.closed) return;
+          initial.current = null;
+          onReady();
+        },
         error => { if (error?.name !== "AbortError") onError(error); },
       ).finally(() => scope.close());
       return () => {
-        scope.close();
+        scope?.close();
         player.reset();
         loading.current?.close();
       };

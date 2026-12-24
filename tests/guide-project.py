@@ -90,6 +90,9 @@ try:
             plan = json.loads((site / 'lean-run/publication.json').read_text())
             assert set(plan['programs']) == {'MyChapter'}
             assert set(plan['programs']['MyChapter']) == {'Demo.greet'}
+            assert 'playback' not in plan
+            greeting = plan['programs']['MyChapter']['Demo.greet']['pack']
+            assert list(site.rglob('*.virres')) == [site / greeting]
             (output / 'publication.json').write_text(json.dumps(plan, indent=2) + '\n')
             record('ordinary Lake commands build the chapter, carrier and native publisher and publish the greeting')
 

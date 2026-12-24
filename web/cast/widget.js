@@ -1,4 +1,6 @@
 import React from "react";
+import { prepareRuntime } from "lean-vir";
+import playback from "../../.vir/playback.json";
 import consoleCss from "../lean-run.css";
 import css from "./cast.css";
 import VirShell from "__VIR_SHELL__";
@@ -114,8 +116,15 @@ export default function Widget(props) {
     return {
       manifest,
       contentId: __RUN_RUNTIME_CONTENT_ID__,
-      bytes(session, signal) { return wasmFlightFor(session, wasmPath).acquire(signal); },
-      evict(session) { wasmFlights.get(session)?.get(wasmPath)?.evict(); },
+      async openPlayback(wasmBytes, signal) {
+        const runtime = await prepareRuntime({ wasmBytes, runtimeManifest: manifest,
+          expectedRuntimeContentId: __RUN_RUNTIME_CONTENT_ID__, signal });
+        return runtime.createProgram({
+          irPackageSet: playback.packages.map(bytes => Uint8Array.from(bytes)),
+          expectedExports: playback.expectedExports, signal,
+        });
+      },
+      wasmFlight(session) { return wasmFlightFor(session, wasmPath); },
     };
   }, [manifest, wasmPath]);
   return React.createElement(RuntimeContext.Provider, { value: runtime },
