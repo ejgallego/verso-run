@@ -1,4 +1,5 @@
 import { createTemporalViews } from "./temporal.js";
+import { hasSession as isLiveForm } from "./contract.js";
 import { Execution, busyStates, canSubmit } from "./execution.js";
 import { formatError } from "./lifetime.js";
 import { PREVIEW_TIMEOUT_MS, previewScope, releaseCanvas, waitForPreview } from "./presenter.js";
@@ -429,7 +430,7 @@ export function createRunUi(React) {
     const kind = description.form.presentation.kind;
     const scalar = description.form.input.kind;
     const isDisplay = kind === "display";
-    const isLive = kind === "automaton" || isDisplay;
+    const isLive = isLiveForm(description.form);
     const isSequence = kind === "sequence";
     const isHtml = kind === "html";
     const isCanvas = kind === "canvas";
@@ -721,7 +722,7 @@ export function createRunUi(React) {
         ready: ready && !paused,
         playing,
         playLeads,
-        behind, delay: snapshot.delay,
+        behind, delay: snapshot.delay, canStep: snapshot.canStep,
         onDelay: ms => execution.control(run, "delay", ms),
         onTarget: target => execution.control(run, "edit", target),
         playRef,

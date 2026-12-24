@@ -64,6 +64,8 @@ try {
   }
 
   const sent = [];
+  const advance = { kind: "advance" };
+  const dispatch = value => ({ kind: "dispatch", value });
   const live = player(value => sent.push(value));
   const runNext = () => {
     assert.deepEqual([...timers.values()], [0]);
@@ -82,16 +84,17 @@ try {
   assert.equal(timers.size, 0);
   live.event("suspend", false);
   runNext();
-  assert.deepEqual(sent, ["2", "4"]);
+  assert.deepEqual(sent, [dispatch("2"), dispatch("4")]);
   live.event("present", "refine");
   runNext();
-  assert.deepEqual(sent, ["2", "4", null]);
+  assert.deepEqual(sent, [dispatch("2"), dispatch("4"), advance]);
   live.event("present", "step");
   assert.equal(timers.size, 0);
   live.event("suspend", true);
   live.event("toggle");
   live.event("step");
-  assert.equal(live.playing, false);
+  assert.equal(live.toolbar.playing, false);
+  assert.equal(live.toolbar.canStep, false);
   assert.equal(timers.size, 0);
   live.event("suspend", false);
 
@@ -114,10 +117,10 @@ try {
   runNext();
   live.event("toggle");
   live.event("present", "step");
-  assert.deepEqual(sent.shift(), null);
+  assert.deepEqual(sent.shift(), advance);
   assert.deepEqual([...timers.values()], [0]);
   live.event("toggle");
-  drain([null, null]);
+  drain([advance, advance]);
 
   live.event("edit", [7, 2]);
   live.event("step");
@@ -125,12 +128,12 @@ try {
   runNext();
   live.event("toggle");
   live.event("present", "step");
-  assert.deepEqual(sent.shift(), [7, 2]);
+  assert.deepEqual(sent.shift(), dispatch([7, 2]));
   live.event("toggle");
   live.event("suspend", true);
   assert.equal(timers.size, 0);
   live.event("suspend", false);
-  drain([null, [7, 6]]);
+  drain([advance, dispatch([7, 6])]);
   live.event("step");
   live.event("restart");
   assert.equal(timers.size, 0);
@@ -143,7 +146,7 @@ try {
   live.event("step");
   live.event("edit", [4, 2]);
   live.event("edit", [4, 5]);
-  drain([[3, 2], null, null, [4, 5]]);
+  drain([dispatch([3, 2]), advance, advance, dispatch([4, 5])]);
   live.event("step");
   live.event("step");
   runNext();
@@ -168,9 +171,10 @@ try {
   live.event("step");
   live.event("edit", [23]);
   runNext();
-  assert.equal(sent.shift(), target, "the opaque target retains its identity through VIR");
+  assert.equal(sent.shift().value, target, "the opaque target retains its identity through VIR");
+  assert.equal(live.toolbar.canStep, true, "a display can queue Step during an edit");
   live.event("present", "step");
-  drain([null, [23]]);
+  drain([advance, dispatch([23])]);
   live.dispose();
   drag.dispose();
   console.log("display coalesces targets, respects visibility, and stops on reset or completion");

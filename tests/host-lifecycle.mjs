@@ -214,6 +214,32 @@ await test("Cancelling all waiters releases acquisition; late failure cannot evi
   a.dispose(); b.dispose();
 });
 
+await test("Stopping from preparation progress retires the joining call before a replacement opens", async () => {
+  let h;
+  const { requests, workers, host } = await fixture({ holdWorker: true, onProgress: () => h.stop() });
+  h = host();
+  h.prepare();
+  requests[0].reply();
+  await tick();
+  const old = workers[0];
+  const requestId = old.messages[0].requestId;
+  old.onmessage({ data: { requestId, state: "progress", phase: "download" } });
+  const stopped = outcome(h.invoke("join"));
+  const retry = h.invoke("retry");
+  assert.equal((await promptly(stopped)).error.name, "AbortError");
+  await tick();
+  assert.ok(old.terminated);
+  old.onmessage({ data: { requestId, state: "opened" } });
+  old.onerror({ message: "late failure", preventDefault: assert.fail });
+  const current = workers[1];
+  current.onmessage({ data: { requestId: current.messages[0].requestId, state: "opened" } });
+  await tick();
+  assert.equal(current.messages[1].input, "retry");
+  current.onmessage({ data: { requestId: current.messages[1].requestId, state: "success", result: "ok" } });
+  assert.equal(await promptly(retry), "ok");
+  h.dispose();
+});
+
 await test("Disposal promptly rejects loading and prevents further invocation", async () => {
   const { requests, workers, host } = await fixture();
   const h = host(), pending = outcome(h.invoke("disposed"));

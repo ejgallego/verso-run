@@ -69,6 +69,7 @@ inductive Event (α : Type) where
 structure Toolbar where
   demand : Demand
   playing : Bool
+  canStep : Bool
   behind : Bool
   delay : UInt32
   deriving BEq, Repr
@@ -93,9 +94,14 @@ structure Decision (α : Type) where
   effect : Effect α
   deriving BEq, Repr
 
+-- Displays can queue Steps while a frame is pending. Automata accept
+-- a single Step and wait until its frame has been presented.
+private def State.canStep (s : State α) : Bool :=
+  !s.hidden && !s.playing && s.demand == some .step && (s.display || s.phase != .busy)
+
 private def finish (s : State α) (effect : Effect α) (publication := Publication.hold) :
     State α × Decision α :=
-  (s, ⟨⟨s.demand.getD .idle, s.playing, s.behind, s.delay⟩, publication, effect⟩)
+  (s, ⟨⟨s.demand.getD .idle, s.playing, s.canStep, s.behind, s.delay⟩, publication, effect⟩)
 
 private def terminal (d : Demand) : Bool := d == .done || d == .error
 
@@ -166,11 +172,8 @@ def update (s : State α) (e : Event α) : State α × Decision α :=
     then control <| schedule { s with playing := false, resume := false, waiting := s.waiting.edit t }
     else keep
   | .step =>
-    if s.hidden || s.demand != some .step then keep
-    else if !s.display then
-      -- An automaton ignores extra clicks while the current frame is pending.
-      if s.phase == .busy then keep else control (send { s with resume := false })
-    else if s.playing then keep
+    if !s.canStep then keep
+    else if !s.display then control (send { s with resume := false })
     else
       let next := { s with resume := false, waiting := s.waiting.step }
       if s.phase == .armed then finish next .keep else control (schedule next)

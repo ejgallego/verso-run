@@ -1,4 +1,4 @@
-import { validateInput } from "./contract.js";
+import { hasSession, validateInput } from "./contract.js";
 import { ExperimentHost } from "./host.js";
 import { formatError, Scope } from "./lifetime.js";
 import { LivePlayer } from "./live.js";
@@ -6,7 +6,7 @@ import { LivePlayer } from "./live.js";
 export const busyStates = new Set(["loading", "running", "loading view", "advancing"]);
 
 const emptyView = { viewPayload: null, retained: false, ready: false, playing: false, customStoppable: false,
-  demand: null, behind: false };
+  demand: null, behind: false, canStep: false };
 const idle = { ...emptyView, state: "idle", text: "", progress: null, resultInput: null,
   hasSession: false, delay: 200 };
 
@@ -23,6 +23,7 @@ export class Execution {
   #notify;
   #host;
   #kind;
+  #live;
   #scalar;
   #restart = false;
 
@@ -39,6 +40,7 @@ export class Execution {
     const scope = new Scope();
     this.#notify = notify;
     this.#kind = description.form.presentation.kind;
+    this.#live = hasSession(description.form);
     this.#scalar = description.form.input.kind;
     this.#restart = false;
     if (backend) {
@@ -59,15 +61,10 @@ export class Execution {
   }
 
   get #display() { return this.#kind === "display"; }
-  get #live() { return this.#display || this.#kind === "automaton"; }
 
   #update(patch, transition = false) {
     this.current = Object.freeze({
-      ...this.current, ...patch,
-      delay: this.#player?.delay ?? patch.delay ?? this.current.delay,
-      demand: this.#display && (patch.ready ?? this.current.ready) ? this.#player?.demand ?? null : null,
-      behind: Boolean(this.#player?.behind),
-      playing: this.#player?.playing ?? patch.playing ?? this.current.playing,
+      ...this.current, ...patch, ...this.#player?.toolbar,
       hasSession: Boolean(this.#host?.session),
     });
     this.#notify?.(this.current, transition);
@@ -239,11 +236,11 @@ export class Execution {
     try {
       const runtime = this.#host.controller;
       if (this.#player && kind === "present" && this.#player.runtime !== runtime) this.#dropPlayer();
-      const player = this.#player ??= new LivePlayer(runtime, target => {
+      const player = this.#player ??= new LivePlayer(runtime, effect => {
         // A Play notification can synchronously stop or replace the run.
         if (player !== this.#player || !this.current.ready) return;
         const run = this.current.viewPayload.stage.run;
-        const request = target === null ? this.#host.advance() : this.#host.dispatch(target);
+        const request = effect.kind === "advance" ? this.#host.advance() : this.#host.dispatch(effect.value);
         request.catch(error => {
           if (player === this.#player && run === this.current.viewPayload?.stage?.run) this.viewError(undefined, error);
         });
