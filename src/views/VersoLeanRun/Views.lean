@@ -70,8 +70,9 @@ In a document that imports the module containing {lit}`counter`, this
 The {lit}`entry` argument names the function; {lit}`input` sets the initial input
 without running it. Returning a {lit}`Sequence α` instead provides controls for
 browsing recorded frames. The [authoring guide](../guide/authoring/)
-shows a complete chapter, the supported function types, and publication setup.
-It also explains the browser controls and the lifetime of a run.
+shows a complete chapter and publication setup, and explains the browser controls
+and the lifetime of a run. The [block reference](../guide/reference/) lists the
+supported function types and arguments.
 
 ## Custom displays
 
