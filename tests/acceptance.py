@@ -105,7 +105,8 @@ assert original_files == duplicate_files
 record('repeated bundle registration deduplicates resources and keeps declaration bindings')
 missing = command(['lake', 'exe', 'lean-run-publication-check', 'missing', '--output',
     str(OUTPUT/'missing-registration')], 'missing-registration', expected=1)
-assert 'LeanRunGate.Chapter:' in missing and 'no published program bundle for LeanRunGate.greet' in missing
+# The report names the first Run block in the chapter.
+assert 'LeanRunGate.Chapter:' in missing and 'no published program bundle for LeanRunGallery.Rules.explore' in missing
 assert '+Module:virResourcePack' in missing and ':virResourcePack' in missing and 'include_vir_assets' in missing and 'VersoLeanRun.publish' in missing
 assert not (OUTPUT/'missing-registration/html-multi/lean-run/publication.json').exists()
 record('missing program registration reports declaration and source provenance')
@@ -734,7 +735,7 @@ with serve_directory(server_root) as base:
                 for destination in [site, OUTPUT/'wrong-root']:
                     failed=command(['lake','exe','lean-run-demo','--output',str(destination)],
                         'wrong-root-'+destination.name,expected=1)
-                    assert 'LeanRunGate.Chapter:' in failed and 'LeanRunGate.greet' in failed
+                    assert 'LeanRunGate.Chapter:' in failed and 'LeanRunGallery.Rules.explore' in failed
                     assert 'no published program bundle' in failed and '+Module:virResourcePack' in failed and ':virResourcePack' in failed and 'include_vir_assets' in failed
                 assert (site/'html-multi/lean-run/publication.json').read_bytes() == published_before
                 assert not (OUTPUT/'wrong-root/html-multi/lean-run/publication.json').exists()
