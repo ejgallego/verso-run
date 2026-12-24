@@ -50,7 +50,7 @@ without installing Lean.
 ## Try it locally
 
 Install [elan](https://github.com/leanprover/elan) and Python 3.11 or later. The checkout selects
-Lean 4.37.0 and fetches its compatible dependencies and runtime automatically.
+Lean 4.37.1 and fetches its compatible dependencies and runtime automatically.
 
 ```sh
 git clone https://github.com/ejgallego/verso-run.git

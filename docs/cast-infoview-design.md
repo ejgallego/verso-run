@@ -12,26 +12,33 @@ shell.
 | Shared contracts | Built-in VIR call signatures and Manual block decoding | `VersoLeanRun.Contract`, `VersoLeanRun.Manual` (`Block.leanRun.decode?`) |
 | Server RPC | Resolve one admitted built-in Run entry from a checked `Page` snapshot and emit its `.irpkg` | `VersoLeanRun.Cast.Server` (`program`) |
 | Lean view bridge | Configure `VersoCast.Manual.Preview.create` with KaTeX math and native `RunPlacement` leaves | `VersoLeanRun.Cast` (`View`, `widget`) |
-| Native page host | Anchor RPC at line 0, track edits/close/open/server restarts, own `selection.signal`, call `usePage`/`renderPage` | `web/cast/page.js` |
+| Cast page host | Observe editor events, anchor RPC at line 0 and present the checked page | `verso-cast/infoview`, `verso-cast/preview` |
 | Native placement host | Stop each placement on page abort, preserve typed input across unrelated edits, cache Wasm bytes per session | `web/cast/widget.js`, `web/cast/backend.js` |
 | Live playback | Share one trusted Lean program across placements, with a separate cell and timer for each live view | `VersoLeanRun.Playback`, `web/live.js` |
 | Worker execution | Run compiled `.irpkg` bytes via `prepareRuntime` + `runtime.createProgram` in a dedicated module worker | `web/worker-core.js`, `web/cast/worker.js` |
 
 ## Ownership and lifecycle
 
-1. **Whole-page selection (`web/cast/page.js`)**: `PageHost` anchors
-   `EnvPosContext` at `{ uri, line: 0, character: 0 }` so ordinary cursor
-   movement does not recreate RPC sessions. After `textDocument/didClose`,
-   the infoview forwards no `didOpen`. A new edit or busy `$/lean/fileProgress`
-   starts processing again. Cursor movement and a late idle notification
-   leave the page closed. Server stop and restart are tracked separately.
-   Whenever the page becomes stale, `PageAtUri` aborts
-   `selection.signal` synchronously before rendering a replacement.
-2. **Preview acquisition (`verso-cast/preview`)**: `usePage(selection, decode)`
-   owns the `VersoCast.Manual.Preview.Server.document` RPC, validates URI and
-   version, runs `decode(session, selection.signal, reply)`, retains the
-   last-good snapshot across edits, cleans up without needing a live Lean
-   runtime, and propagates fatal runtime errors to React's error boundary.
+1. **Document lifetime.** Run wraps the VIR shell once with Cast's
+   `createInfoviewWidget`. Cast subscribes to editor events above that shell
+   and tracks the open file even while a new widget loads. Restarting the
+   RPC session preserves the pending edit and its timing. A server shutdown
+   clears that timing and stops workers immediately. Cast still tracks the
+   latest version and waits for a restart before requesting another preview.
+   Closing the file clears the preview, reader inputs and timing history.
+   The editor does not forward `didOpen`, so an edit or busy progress starts
+   a new preview. A late idle notification or cursor movement alone leaves
+   the file closed.
+2. **Preview requests.** Cast anchors the RPC session at line and
+   character zero and connects that session to the document.
+   Cast mounts `bridge.page` through `Preview` for this document epoch. The
+   Lean component issues the RPC, checks the URI and version before decoding,
+   and owns page history. Run uses Cast's `PreviewPanel` with its own
+   retry label and guidance about errors in other blocks.
+   A commit records the displayed version and consumes the edit time once.
+   `PreviewTiming` records each update even while Debug is hidden. If Lean
+   reports fatal progress without a final idle event, **Retry preview**
+   requests the page again.
 3. **Placement lifetime.** `RunPlacement` renders the shared `RunConsole` on
    VS Code's React. A layout effect subscribes to `page.signal`. Aborting the
    page stops the worker immediately. The effect removes its listener on

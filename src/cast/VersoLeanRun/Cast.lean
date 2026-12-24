@@ -11,6 +11,10 @@ public import Vir.Infoview.Widget
 public meta import VersoLeanRun.Cast.Server
 public meta import Vir.Infoview.Widget
 meta import all VersoCast.Manual.Preview
+meta import all VersoCast.Manual.Preview.State
+meta import all VersoCast.Manual.Preview.Timing
+meta import all VersoCast.Manual.Preview.Client
+meta import all VersoCast.Manual.Preview.Policy
 meta import all VersoCast.Manual
 meta import all VersoCast.SourceMap
 meta import all VersoCast.Debug
@@ -94,18 +98,10 @@ def View : RuntimeM (FunctionComponent Infoview.PanelWidgetProps) := do
       | some existing => pure existing
       | none => do
         let bridge ← create placement math
-        let debugPanel ← VersoCast.Debug.PanelFromJson
-        let obj ← js%{ "decode" := bridge.decode, "view" := bridge.view, "debugPanel" := debugPanel }
+        let obj ← js%{ "page" := bridge.page }
         React.Ref.set bridgeRef (Js.Nullable.ofJs obj)
         pure obj
-    let decode ← Js.Object.get bridgeObj (← js#"decode")
-    let view ← Js.Object.get bridgeObj (← js#"view")
-    let debugPanel ← Js.Object.get bridgeObj (← js#"debugPanel")
-    let pos ← Infoview.PanelWidgetProps.pos props
-    let uri ← Infoview.PanelPosition.uri pos
-    let input ← js%{ "uri" := uri, "position" := pos, "decode" := decode, "view" := view,
-      "debugPanel" := debugPanel }
-    Node.functionComponent host input (← Js.Array.empty)
+    Node.functionComponent host bridgeObj (← Js.Array.empty)
 
 -- Keep `vir_proof_widget`'s generated default `widgetProps` internal so callers
 -- always construct `VersoLeanRun.Cast.Props` with a validated `runRuntimeManifest`.
