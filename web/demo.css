@@ -13,3 +13,12 @@
     width: min(22rem, calc(100vw - 2rem));
   }
 }
+
+/* Heading permalinks sit outside the text. Reserve room for them, so a title
+   that fills the line does not widen the page on a phone. */
+@media screen and (max-width: 700px) {
+  main .permalink-widget.inline {
+    display: inline-block;
+    width: 1.5em;
+  }
+}
