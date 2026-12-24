@@ -105,8 +105,7 @@ assert original_files == duplicate_files
 record('repeated bundle registration deduplicates resources and keeps declaration bindings')
 missing = command(['lake', 'exe', 'lean-run-publication-check', 'missing', '--output',
     str(OUTPUT/'missing-registration')], 'missing-registration', expected=1)
-# The report names the first Run block in the chapter.
-assert 'LeanRunGate.Chapter:' in missing and 'no published program bundle for LeanRunGallery.Rules.explore' in missing
+assert 'LeanRunGate.Chapter:' in missing and 'no published program bundle for LeanRunGate.greet' in missing
 assert '+Module:virResourcePack' in missing and ':virResourcePack' in missing and 'include_vir_assets' in missing and 'VersoLeanRun.publish' in missing
 assert not (OUTPUT/'missing-registration/html-multi/lean-run/publication.json').exists()
 record('missing program registration reports declaration and source provenance')
@@ -262,7 +261,6 @@ with serve_directory(server_root) as base:
         diagram_form = form_for('LeanRunGate.diagram')
         # A console opens its program once it has been in view for a moment;
         # consoles further down the page load nothing.
-        greeting.scroll_into_view_if_needed()
         shown = page.locator('.lean-run').evaluate_all(
             'es => es.filter(e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).length')
         deadline = time.monotonic() + 10
@@ -736,7 +734,7 @@ with serve_directory(server_root) as base:
                 for destination in [site, OUTPUT/'wrong-root']:
                     failed=command(['lake','exe','lean-run-demo','--output',str(destination)],
                         'wrong-root-'+destination.name,expected=1)
-                    assert 'LeanRunGate.Chapter:' in failed and 'LeanRunGallery.Rules.explore' in failed
+                    assert 'LeanRunGate.Chapter:' in failed and 'LeanRunGate.greet' in failed
                     assert 'no published program bundle' in failed and '+Module:virResourcePack' in failed and ':virResourcePack' in failed and 'include_vir_assets' in failed
                 assert (site/'html-multi/lean-run/publication.json').read_bytes() == published_before
                 assert not (OUTPUT/'wrong-root/html-multi/lean-run/publication.json').exists()
@@ -806,6 +804,8 @@ record('typed rendered inputs, exact structured payloads, shared DOM policy and 
 command([sys.executable, 'tests/life.py', '--site', str(OUTPUT/'sequence/site'),
          '--output', str(OUTPUT/'life')], 'life')
 record('Game of Life rules, every native generation, edited seeds and all genre views')
+command([sys.executable, 'tests/gallery.py', '--output', str(OUTPUT/'gallery')], 'gallery')
+record('published examples agree with native Lean and show code beside its result')
 command([sys.executable, 'tests/preview-policy.py', '--site', str(site/'html-multi'),
          '--output', str(OUTPUT/'preview-policy')], 'preview-policy')
 record('raw Html and sequence previews block scripts, external resources, top navigation and forms')

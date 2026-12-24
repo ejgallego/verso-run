@@ -1,13 +1,13 @@
 module
 public import Verso.Output.Html
 public import LeanRunGallery.Rules
+public import LeanRunGallery.Life
 public import LeanRunGallery.Queens
 public import LeanRunGallery.Sorting
+public import LeanRunGallery.Mandelbrot
 public import LeanRunGallery.Lorenz
-public import LeanRunGate.Mandelbrot
-public import LeanRunGate.Curve
-public import LeanRunSequence.Life
-public import LeanRunSequence.Examples
+public import LeanRunGallery.Lissajous
+public import LeanRunGallery.Stack
 public meta import Lean.Elab.Term
 public section
 
@@ -75,11 +75,11 @@ where
     s!"{if x < 0 then "-" else ""}{n / 10}{tenths}"
 
 /-- Draw a canvas result as SVG, with any pixel buffer as an embedded image. -/
-def canvas (view : CanvasView) : Html :=
+def canvas (view : CanvasView) (fit : String := "slice") : Html :=
   let image := view.pixels.elim "" fun rgba =>
     let data := base64 (bitmap view.width.toNat view.height.toNat rgba)
     s!"<image width=\"{view.width}\" height=\"{view.height}\" href=\"data:image/bmp;base64,{data}\"/>"
-  .raw <| s!"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {view.width} {view.height}\" aria-hidden=\"true\" preserveAspectRatio=\"xMidYMid slice\">"
+  .raw <| s!"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {view.width} {view.height}\" aria-hidden=\"true\" preserveAspectRatio=\"xMidYMid {fit}\">"
     ++ image ++ String.join (view.commands.map (command view)).toList ++ "</svg>"
 
 private def after (display : Display σ ε CanvasView) (start : σ) (steps : Nat) : CanvasView :=
@@ -89,13 +89,17 @@ def rule (n : Nat) : Html :=
   canvas <| after (Rules.model Rules.next) { rule := n } 8
 
 def mandelbrot : Html :=
-  canvas <| after LeanRunGate.Mandelbrot.model (32, LeanRunGate.Mandelbrot.initial) 8
+  canvas <| after (Mandelbrot.model Mandelbrot.next Mandelbrot.escaped) { column := 151, row := 63 } 6
 
-def queens : Html := canvas <| after (Queens.model 8) { size := 8 } 400
+def queens : Html :=
+  canvas (after (Queens.model Queens.safe Queens.step 8) ({ size := 8 }, 0) 32) "meet"
 
 def curve : Html :=
-  let model := LeanRunGate.Curve.model 20
-  canvas <| (model.observe model.initial).content
+  let model := Lissajous.model Lissajous.point 20
+  canvas <| after model (model.update model.initial (.tune ⟨3, 2⟩)) 0
+
+def life : Html :=
+  canvas <| after (Life.model Life.rule Life.gun) (Life.model Life.rule Life.gun).initial 104
 
 /-- The scene from its opening camera, projected here because the page has no WebGL yet. -/
 def lorenz : Html :=
@@ -107,7 +111,8 @@ def lorenz : Html :=
     let p := (Lorenz.place p).sub eye
     let k := 220 / Float.tan (22.5 * 3.14159265 / 180) / p.dot ahead
     ({ x := 360 + k * p.dot right, y := 220 - k * p.dot up } : CanvasPoint)
-  let (first, second) := Lorenz.paths 4000
+  let path := Lorenz.path Lorenz.flow 4000
+  let (first, second) := (path ⟨1, 1, 20⟩, path ⟨1.00001, 1, 20⟩)
   canvas <| .ofCommands 720 440 #[
     .clear (.rgb 12 16 28),
     .polyline (first.map project) 1 (.rgb 118 227 202),
@@ -116,13 +121,13 @@ def lorenz : Html :=
 def sorting : Html :=
   Sorting.draw (((Sorting.stages [] [31, 74, 12, 90, 55, 8, 67, 43, 82, 25, 60, 38])[7]?).getD ([], []))
 
-def life : Html :=
-  match LeanRunSequence.Life.parse ".##.....\n##......\n.#......\n........\n.....###\n........\n.##.....\n.##....." with
-  | .ok board => LeanRunSequence.Life.renderState { board }
-  | .error message => .text message
-
 def stack : Html :=
-  LeanRunSequence.Examples.renderSnapshot { label := "+", before := [9, 42, 5], after := [51, 5] }
+  ((Stack.run "6 7 * 2 +").steps[1]?.map (·.content)).getD .empty
+
+/-- A definition as it is written in its module, up to the next blank line. -/
+def excerpt (source start : String) : String :=
+  let lines := (source.splitOn "\n").dropWhile (!·.startsWith start)
+  "\n".intercalate (lines.takeWhile (!·.isEmpty))
 
 open Lean Elab Term Meta in
 /-- The type of a published function, read from its declaration. -/
@@ -136,7 +141,8 @@ elab "type_of% " name:ident : term => do
 structure Card where
   title : String
   href : String
-  type : String
+  /-- The part of the source that produces the picture. -/
+  code : String
   blurb : String
   picture : Html
   /-- Pictures drawn for a white page sit on white. -/
@@ -151,7 +157,7 @@ def Card.html (c : Card) : Html :=
     <span class={if c.light then "plate light" else "plate"} aria-hidden="true">{c.picture}</span>
     <strong>{c.title}</strong>
     <span class="blurb">{c.blurb}</span></a>
-    <code>{c.type}</code>
+    <pre><code>{c.code}</code></pre>
     {c.theorem?.elim .empty fun t => html%{<code class="theorem">{t}</code>}}</li>}
 
 def cards (items : Array Card) : Html :=

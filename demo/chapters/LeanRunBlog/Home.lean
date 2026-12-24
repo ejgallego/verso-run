@@ -1,7 +1,6 @@
 module
 public import VersoLeanRun.Blog
 public import LeanRunGallery.Stills
-public import LeanRunGate.Curve
 import LeanRunGallery.Rules
 
 open Verso Genre Blog VersoLeanRun.Blog
@@ -15,32 +14,33 @@ public def LeanRunBlog.Home.poster : Lean.Html := rule 30
 
 public def LeanRunBlog.Home.examples : Lean.Html := cards #[
   { title := "Lorenz attractor", href := "../Lorenz-attractor/", size := "large"
-    type := type_of% LeanRunGallery.Lorenz.butterfly, picture := lorenz
-    blurb := "Two paths start a hundred-thousandth apart. Orbit the scene to see where they separate." },
+    code := excerpt (include_str "../LeanRunGallery/Lorenz.lean") "def flow", picture := lorenz
+    blurb := "Two paths follow these equations from almost the same point. Orbit the scene to see where they separate." },
+  { title := "Game of Life", href := "../Game-of-Life/"
+    code := excerpt (include_str "../LeanRunGallery/Life.lean") "def rule", picture := life
+    blurb := "Edit the glider gun, then play or step through its generations." },
+  { title := "Mandelbrot set", href := "../Mandelbrot-set/"
+    code := excerpt (include_str "../LeanRunGallery/Mandelbrot.lean") "def next", picture := mandelbrot
+    blurb := "Move a point and follow its orbit across the set." },
   { title := "Eight queens", href := "../Eight-queens/"
-    type := type_of% LeanRunGallery.Queens.solve, picture := queens
-    blurb := "Press Play and watch a backtracking search fill the board." },
-  { title := "Mandelbrot explorer", href := "../Mandelbrot-explorer/"
-    type := "Nat → RuntimeM (DisplayView CanvasView)", picture := mandelbrot
-    blurb := "Raise the iteration limit. Lean continues the orbits it has already started." },
+    code := excerpt (include_str "../LeanRunGallery/Queens.lean") "def safe", picture := queens
+    blurb := "Watch a search place queens and take them back." },
   { title := "Lissajous curves", href := "../Lissajous-curves/"
-    type := "Nat → RuntimeM (DisplayView CanvasView)", picture := curve
-    blurb := "Change either frequency while the point is moving." },
-  { title := "Game of Life", href := "../Game-of-Life/", light := true
-    type := type_of% LeanRunSequence.Life.lifeView, picture := life
-    blurb := "Type a seed, then play or step through the generations." },
-  { title := "Stack stepper", href := "../Stack-stepper/", light := true
-    type := type_of% LeanRunSequence.Examples.stackView, picture := stack
+    code := excerpt (include_str "../LeanRunGallery/Lissajous.lean") "def point", picture := curve
+    blurb := "Change either number while the point is moving." },
+  { title := "Stack machine", href := "../Stack-machine/", light := true
+    code := excerpt (include_str "../LeanRunGallery/Stack.lean") "def step", picture := stack
     blurb := "Write a small program and inspect the stack around each instruction." },
   { title := "A sort with its proof", href := "../Proved-sorting/", light := true, size := "full"
-    type := type_of% LeanRunGallery.Sorting.watch, picture := sorting
+    code := excerpt (include_str "../LeanRunGallery/Sorting.lean") "def insert", picture := sorting
     theorem? := some (type_of% LeanRunGallery.Sorting.sort_correct)
-    blurb := "Browse every insertion. Lean checked this theorem about the sort when it built the page." }]
+    blurb := "Step through every insertion. Lean checked this theorem about the sort when it built the page." }]
 
 #doc (Page) "Lean that runs on the page" =>
 
 Publish a Lean function in a Verso manual, blog or slide deck. Readers change
 its input and run it in their browser, with nothing to install.
+The [manual](../guide/reference/) describes the `leanRun` block and the types it supports.
 
 ::::htmlDiv (class := "stage")
 
@@ -54,51 +54,41 @@ def next (rule : Nat) (row : Row) : Row :=
     rule.testBit <| 4 * left.toNat
       + 2 * centre.toNat + right.toNat
 
-/-- Let the reader choose the rule. -/
 def explore (rule : Nat) :
     RuntimeM (DisplayView CanvasView) :=
-  let rule := (min rule 255).toUInt32
-  (model next).slider
-    { label := "Rule", max := 255, value := rule }
-    .choose
+  play next rule
 ```
 
 :::blob LeanRunBlog.Home.poster
 :::
 
-Run it, then drag the slider through all 256 rules. Rule 90 draws Sierpiński's
-triangle, and rule 110 is Turing complete.
-[See the whole example](../Cellular-automata/).
+Run it, then drag the slider through all 256 rules. `next` computes each row of
+the picture from the row above it. [See the whole example](../Cellular-automata/).
 
 ::::
 
 # Examples
 
-The return type decides what readers get: a canvas with sliders, a recording
-to step through, or a scene to turn.
+Each picture is a result of the code under it.
 
 :::blob LeanRunBlog.Home.examples
 :::
 
-# Plain values work too
+# Write your own
 
- * [Exact natural numbers](../Exact-natural-numbers/) double a value beyond JavaScript's exact integers.
- * [HTML greeting](../HTML-greeting/) returns markup and escapes what the reader types.
- * [Illuminate diagrams](../Illuminate-diagrams/) lay out a chain of nodes as SVG.
- * [Typed inputs](../Typed-inputs/) give a `Bool` a choice and a `UInt64` a decimal field.
- * [Try Stop](../Try-Stop/) interrupts a calculation that would run for hours.
+The function's type decides what readers get. Text, HTML, a canvas, a 3D scene,
+a recording to step through and a live display with sliders are all ordinary
+Lean values.
 
-# Four places to run it
+ * [The leanRun block](../guide/reference/) lists the supported types, arguments and limits.
+ * [User guide](../guide/) goes from an empty project to a published page.
+ * [View API reference](../api/) covers sequences, live displays, canvases and 3D scenes.
 
- * *Manual.* Chapters with definition links and TeX output.
-   [Explore the manual](../Cellular-automata/) or [see its source anchors](../Anchored-source/).
+# Where it runs
+
+ * *Manual.* The [examples](../Cellular-automata/) are chapters of a Verso manual.
  * *Blog.* Pages and dated posts. [Try a runnable page](page/) or
    [read the runnable post](notes/2026-10-8-running-lean-in-a-post/).
  * *Slides.* Leaving a slide stops its example. [Try the runnable slides](../slides/).
  * *Editor.* The [Lean infoview demo](https://github.com/ejgallego/verso-run/tree/main/demo/infoview#readme)
    runs the same blocks in VS Code as you edit them.
-
-# Write your own examples
-
-The [User guide](../guide/) goes from an empty project to a published page.
-The [View API reference](../api/) covers sequences, live displays, canvases and 3D scenes.

@@ -34,22 +34,19 @@ without installing Lean.
 | Example | Try |
 | --- | --- |
 | [Cellular automata](https://ejgallego.github.io/verso-run/Cellular-automata/) | Drag the slider through all 256 rules |
-| [Lorenz attractor](https://ejgallego.github.io/verso-run/Lorenz-attractor/) | Orbit two paths that start almost together |
-| [Eight queens](https://ejgallego.github.io/verso-run/Eight-queens/) | Play a backtracking search on boards from 4 to 12 |
-| [Proved sorting](https://ejgallego.github.io/verso-run/Proved-sorting/) | Step through a sort, then read its correctness proof |
-| [Game of Life](https://ejgallego.github.io/verso-run/Game-of-Life/) | Edit a seed, then Play continuously or Step once |
-| [Stack stepper](https://ejgallego.github.io/verso-run/Stack-stepper/) | Inspect the stack before and after each instruction |
-| [Stack calculator](https://ejgallego.github.io/verso-run/Stack-calculator/) | `6 7 * 2 +`, then `5 dup *` |
-| [HTML greeting](https://ejgallego.github.io/verso-run/HTML-greeting/) | A name containing `<b>&` to see text escaping |
-| [Illuminate diagrams](https://ejgallego.github.io/verso-run/Illuminate-diagrams/) | `1`, `4`, and `8` nodes |
-| [Exact natural numbers](https://ejgallego.github.io/verso-run/Exact-natural-numbers/) | `9007199254740993` |
-| [Try Stop](https://ejgallego.github.io/verso-run/Try-Stop/) | Start a large calculation, then interrupt it |
+| [Game of Life](https://ejgallego.github.io/verso-run/Game-of-Life/) | Edit the glider gun, then Play or Step |
+| [Eight queens](https://ejgallego.github.io/verso-run/Eight-queens/) | Step through a search and read its state |
+| [Proved sorting](https://ejgallego.github.io/verso-run/Proved-sorting/) | Follow each insertion, then read the correctness proof |
+| [Mandelbrot set](https://ejgallego.github.io/verso-run/Mandelbrot-set/) | Move a point and follow its orbit |
+| [Lorenz attractor](https://ejgallego.github.io/verso-run/Lorenz-attractor/) | Compare 100 steps with 4000, and orbit the scene |
+| [Lissajous curves](https://ejgallego.github.io/verso-run/Lissajous-curves/) | Change either number while the point moves |
+| [Stack machine](https://ejgallego.github.io/verso-run/Stack-machine/) | `6 7 * 2 +`, then `1 +` |
 | [Blog page](https://ejgallego.github.io/verso-run/blog/page/) | Exact natural numbers from an imported source anchor |
 | [Blog post](https://ejgallego.github.io/verso-run/blog/notes/2026-10-8-running-lean-in-a-post/) | Greetings, an HTML card, and Stop |
 | [Slides](https://ejgallego.github.io/verso-run/slides/) | Run exact numbers and greetings, then navigate away to stop work |
-| [Typed inputs](https://ejgallego.github.io/verso-run/Typed-inputs/) | Boolean choices and UInt64 maximum/wraparound |
-| [Multiline text](https://ejgallego.github.io/verso-run/Multiline-text/) | Keep blank lines and number each line |
-| [Typed rendering](https://ejgallego.github.io/verso-run/Typed-rendering/) | A 2D canvas gradient and a 3D torus to orbit and zoom |
+
+The [leanRun reference](https://ejgallego.github.io/verso-run/guide/reference/) lists the supported input and
+result types, the block's arguments and its limits.
 
 ## Try it locally
 

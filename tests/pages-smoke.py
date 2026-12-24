@@ -29,12 +29,12 @@ with ExitStack() as servers:
     local_manifest = json.loads((root / 'lake-manifest.json').read_text())
     assert build_identity['dependencies'] == {p['name']: p['rev'] for p in local_manifest['packages']}
     plans = {}
-    for genre, path in [('Manual', ''), ('Blog', 'blog/'), ('Slides', 'slides/')]:
+    for genre, path in [('Examples', ''), ('Manual', 'checks/'), ('Blog', 'blog/'), ('Slides', 'slides/')]:
         with urlopen(base + path + 'lean-run/publication.json') as response:
             plans[genre] = json.load(response)
         assert plans[genre] == json.loads((root / '_out/html-multi' / path / 'lean-run/publication.json').read_text())
     shared_hashes = {}
-    for genre, path in [('Manual', ''), ('Blog', 'blog/'), ('Slides', 'slides/')]:
+    for genre, path in [('Examples', ''), ('Manual', 'checks/'), ('Blog', 'blog/'), ('Slides', 'slides/')]:
         shared_hashes[genre] = {}
         assert plans[genre]['playback'] == plans['Manual']['playback']
         pack = plans[genre]['playback']['pack']
@@ -46,13 +46,13 @@ with ExitStack() as servers:
             assert contents == (root / '_out/html-multi' / path / 'lean-run' / name).read_bytes(), (genre, name)
             shared_hashes[genre][name] = hashlib.sha256(contents).hexdigest()
     plan = plans['Manual']
-    runtime_path = plan['runtimeManifest']
+    runtime_path = 'checks/' + plan['runtimeManifest']
     local_runtime = json.loads((root / '_out/html-multi' / runtime_path).read_text())
     with urlopen(base + runtime_path) as response:
         assert json.load(response) == local_runtime
     assert build_identity['runtime'] == local_runtime['contentId']
-    checks = ['Manual, Blog, and Slides publications match validated local programs and runtime',
-              'all three genres serve the same Lean playback program and the accepted browser assets']
+    checks = ['all four publications match validated local programs and runtime',
+              'all four publications serve the same Lean playback program and the accepted browser assets']
 
     def oracle(role, value, genre):
         executable = 'lean-run-blog-oracle' if genre in ['Blog', 'Slides'] else 'lean-run-oracle'
@@ -72,16 +72,15 @@ with ExitStack() as servers:
         response = page.goto(base)
         assert response.status == 200
         for label, path in [
-            ('Explore the manual', 'Cellular-automata/'),
-            ('see its source anchors', 'Anchored-source/'),
+            ('manual', 'guide/reference/'),
+            ('See the whole example', 'Cellular-automata/'),
+            ('The leanRun block', 'guide/reference/'),
+            ('User guide', 'guide/'),
+            ('View API reference', 'api/'),
+            ('examples', 'Cellular-automata/'),
             ('Try a runnable page', 'blog/page/'),
             ('read the runnable post', 'blog/notes/2026-10-8-running-lean-in-a-post/'),
             ('Try the runnable slides', 'slides/'),
-            ('User guide', 'guide/'),
-            ('View API reference', 'api/'),
-            ('See the whole example', 'Cellular-automata/'),
-            ('Exact natural numbers', 'Exact-natural-numbers/'),
-            ('Try Stop', 'Try-Stop/'),
         ]:
             link = page.get_by_role('link', name=label, exact=True)
             assert link.evaluate('(e) => e.href') == base + path
@@ -89,12 +88,12 @@ with ExitStack() as servers:
         assert infoview.get_attribute('href') == 'https://github.com/ejgallego/verso-run/tree/main/demo/infoview#readme'
         sections = page.evaluate('''() => [...document.querySelectorAll("article.landing > section > h2")]
             .map(h => h.textContent.trim())''')
-        assert sections == ['Examples', 'Plain values work too', 'Four places to run it', 'Write your own examples'], sections
+        assert sections == ['Examples', 'Write your own', 'Where it runs'], sections
         # Every card opens an existing page and shows a picture drawn by its example.
         cards = page.evaluate('''() => [...document.querySelectorAll(".gallery > li")].map(card => ({
-            href: card.querySelector("a").href, type: card.querySelector("code").textContent,
+            href: card.querySelector("a").href, code: card.querySelector("pre code").textContent,
             drawn: Boolean(card.querySelector(".plate svg, .plate span")) }))''')
-        assert len(cards) == 7 and all(card['drawn'] and '→' in card['type'] for card in cards), cards
+        assert len(cards) == 7 and all(card['drawn'] and card['code'].startswith('def ') for card in cards), cards
         for card in cards:
             assert page.request.get(card['href']).status == 200, card
         # At full width the large card and the sort leave no gap in the grid.
@@ -108,7 +107,7 @@ with ExitStack() as servers:
         stage.locator('[type=submit]').click()
         stage.locator('canvas[data-preview=current]').wait_for(timeout=30000)
         stage.get_by_role('slider', name='Rule').fill('90')
-        stage.get_by_text('Rule 90 grown from one cell for 84 rows').wait_for(timeout=30000)
+        stage.get_by_text('Rule 90, 84 rows').wait_for(timeout=30000)
         assert not stage.locator(':scope > svg').is_visible()
         page.goto(base)
         for width in [1280, 390]:
@@ -122,10 +121,10 @@ with ExitStack() as servers:
         page.goto(base)
         checks.append('landing links and gallery cards resolve; the opening example runs; both viewports fit')
         for path, declaration, role, value, genre in [
-            ('Greeting/', 'LeanRunGate.greet', 'greet', '世界 🌍', 'Manual'),
-            ('Exact-natural-numbers/', 'LeanRunGate.double', 'double', '9007199254740993', 'Manual'),
-            ('HTML-greeting/', 'LeanRunGate.htmlGreeting', 'htmlGreeting', '<b>& Ada', 'Manual'),
-            ('Illuminate-diagrams/', 'LeanRunGate.diagram', 'diagram', '6', 'Manual'),
+            ('checks/Greeting/', 'LeanRunGate.greet', 'greet', '世界 🌍', 'Manual'),
+            ('checks/Exact-natural-numbers/', 'LeanRunGate.double', 'double', '9007199254740993', 'Manual'),
+            ('checks/HTML-greeting/', 'LeanRunGate.htmlGreeting', 'htmlGreeting', '<b>& Ada', 'Manual'),
+            ('checks/Illuminate-diagrams/', 'LeanRunGate.diagram', 'diagram', '6', 'Manual'),
             ('blog/page/', 'LeanRunGate.Helper.twice', 'twice', '9007199254740993', 'Blog'),
             ('blog/notes/2026-10-8-running-lean-in-a-post/', 'LeanRunBlog.Examples.greet', 'greet', '世界 🌍', 'Blog'),
             ('blog/notes/2026-10-8-running-lean-in-a-post/', 'LeanRunBlog.Examples.card', 'card', '<b>& Ada', 'Blog'),
@@ -178,13 +177,13 @@ with ExitStack() as servers:
         # Qualify the new bounded controls and inline functions on the actual deployment.
         page.set_viewport_size({'width': 1280, 'height': 1000})
         for genre, path, owner in [
-            ('Manual', '', 'LeanRunGate.Chapter'),
+            ('Manual', 'checks/', 'LeanRunGate.Chapter'),
             ('Blog', 'blog/page/', 'LeanRunBlog.Page'),
             ('Slides', 'slides/', 'LeanRunSlides.Deck')]:
             for role, values in [('flip', ['false', 'true']),
                                  ('increment', ['9007199254740993', '18446744073709551615']),
                                  ('lines', [' a \n世界 🌍\n\n<b>&\n'])]:
-                location = path if genre != 'Manual' else ('Multiline-text/' if role == 'lines' else 'Typed-inputs/')
+                location = path if genre != 'Manual' else path + ('Multiline-text/' if role == 'lines' else 'Typed-inputs/')
                 page.goto(base + location)
                 page.wait_for_selector('.lean-run[data-enhanced]')
                 if genre == 'Slides':
@@ -235,7 +234,7 @@ with ExitStack() as servers:
                 checks.append(path + ': hosted inline ' + function + ' agrees with native Lean')
         # Frames are rendered by Lean in the worker and mounted by the native
         # browser presenter. Compare every displayed frame to Lean.
-        for genre, path in [('Manual', 'Stack-stepper/'), ('Blog', 'blog/page/'),
+        for genre, path in [('Manual', 'checks/Stack-stepper/'), ('Blog', 'blog/page/'),
                             ('Blog', 'blog/notes/2026-10-8-running-lean-in-a-post/'),
                             ('Slides', 'slides/')]:
             page.goto(base + path)
@@ -260,7 +259,7 @@ with ExitStack() as servers:
                 assert form.locator('.lean-run-sequence-position').text_content() == (
                     f"Step {index + 1} of {len(expected['frames'])}: {frame['label']}")
             checks.append(path + ': Lean DOM selection displays every exact native sequence frame')
-        for genre, path in [('Manual', 'Game-of-Life/'), ('Blog', 'blog/page/'),
+        for genre, path in [('Manual', 'checks/Game-of-Life/'), ('Blog', 'blog/page/'),
                             ('Blog', 'blog/notes/2026-10-8-running-lean-in-a-post/'),
                             ('Slides', 'slides/')]:
             page.goto(base + path)
