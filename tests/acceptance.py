@@ -262,6 +262,7 @@ with serve_directory(server_root) as base:
         diagram_form = form_for('LeanRunGate.diagram')
         # A console opens its program once it has been in view for a moment;
         # consoles further down the page load nothing.
+        greeting.scroll_into_view_if_needed()
         shown = page.locator('.lean-run').evaluate_all(
             'es => es.filter(e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).length')
         deadline = time.monotonic() + 10
