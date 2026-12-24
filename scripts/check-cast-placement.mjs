@@ -24,7 +24,12 @@ await build({
   format: "esm",
   loader: { ".css": "text" },
   define: { __RUN_RUNTIME_CONTENT_ID__: JSON.stringify(runtime.contentId) },
-  nodePaths: [resolve(vir, "node_modules")],
+  // The editor supplies a single React instance. A parent checkout may also
+  // have React installed, which would leave VIR using a different dispatcher.
+  alias: {
+    react: resolve(vir, "node_modules/react"),
+    "react-dom": resolve(vir, "node_modules/react-dom"),
+  },
   plugins: [
     await castPlugin(build),
     virPlugin,

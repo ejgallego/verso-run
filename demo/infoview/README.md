@@ -12,8 +12,8 @@ required.
 
 ## Prepare and open
 
-Prerequisites: Lean (`elan`), Node/npm, Python 3, and VS Code with the Lean 4
-extension.
+Install Lean (`elan`), Node/npm, Python 3, and VS Code with the Lean 4
+extension 0.0.246 or newer for its React 19 Infoview.
 
 ```sh
 python3 scripts/setup-cast-demo.py

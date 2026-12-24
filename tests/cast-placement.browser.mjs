@@ -113,13 +113,13 @@ window.checkPlacement = async () => {
       if (method === "VersoCast.Manual.Preview.Server.document") {
         const reply = {
           uri: fixture.uri,
-          version: fixture.version,
+          version: fixture.replyVersion ?? fixture.version,
           snapshotRef: fixture.reference,
           documentJson: fixture.documentJson,
           sourceMapJson: fixture.sourceMapJson,
           hasErrors: fixture.hasErrors,
         };
-        fixture.docRequests.push({ signal: options.abortSignal, version: fixture.version });
+        fixture.docRequests.push({ signal: options.abortSignal, version: fixture.version, expected: params.expectedVersion });
         if (fixture.holdDocument) return fixture.holdDocument.then(() => reply);
         return Promise.resolve(reply);
       }
@@ -218,9 +218,12 @@ window.checkPlacement = async () => {
     });
   };
 
+  const pos = { uri, line: 5, character: 0 };
+  const mount = generation => act(() => root.render(React.createElement(React.StrictMode, null,
+    React.createElement(Widget, { pos, generation, wasmPath: ".vir/infoview.wasm", runRuntimeManifest: runtimeManifest }))));
+
   try {
-    await act(() => root.render(React.createElement(React.StrictMode, null,
-      React.createElement(Widget, { wasmPath: ".vir/infoview.wasm", runRuntimeManifest: runtimeManifest }))));
+    await mount(1);
     await until(() => slots().length === 4 && slots().every(slot => !slot.querySelector('[type="submit"]').disabled));
     check(workers.length === 0, "checking never spawns workers");
     checks.push("StrictMode initial preview renders 4 enabled placements without spawning workers");
@@ -366,7 +369,7 @@ window.checkPlacement = async () => {
       peer.notify("textDocument/didClose", { textDocument: { uri } });
     });
     check(workers.every(worker => worker.terminated), "didClose terminates all workers");
-    check(slots().every(slot => slot.querySelector('[type="submit"]').disabled), "didClose disables controls");
+    check(slots().length === 0, "didClose clears the previous document");
     const docRequestsAfterClose = fixture.docRequests.length;
     await act(() => {
       peer.notify("stopped", undefined);
@@ -374,19 +377,20 @@ window.checkPlacement = async () => {
     await new Promise(resolve => setTimeout(resolve, 40));
     check(fixture.docRequests.length === docRequestsAfterClose,
       "cursor movement (serverStopped undefined) must not revive a closed document");
-    check(slots().every(slot => slot.querySelector('[type="submit"]').disabled),
-      "controls stay disabled while closed");
+    check(slots().length === 0, "controls stay unmounted while closed");
     await progress([]);
     check(fixture.docRequests.length === docRequestsAfterClose, "late idle leaves a closed page retired");
     fixture.reference = Object.freeze({ __rpcref: "page-reopened" });
     await progress([{}]);
     check(fixture.docRequests.length === docRequestsAfterClose, "reopening waits for Lean to finish");
     await progress([]);
-    await until(() => slots().every(slot => !slot.querySelector('[type="submit"]').disabled));
+    await until(() => slots().length === 4 && slots().every(slot => !slot.querySelector('[type="submit"]').disabled));
+    check(slots()[0].querySelector("input").value === "Ada", "reopening starts with the document preset");
     await runAndExpect(1, "42");
     checks.push("a busy and idle pair reopens a closed document at the same version");
 
     await act(() => peer.notify("textDocument/didClose", { textDocument: { uri } }));
+    fixture.version = 0;
     await editAndFinish();
     await runAndExpect(1, "42");
     checks.push("an edit also reopens a closed document after Lean finishes");
@@ -394,7 +398,7 @@ window.checkPlacement = async () => {
     // Per-entry soundness: page-level hasErrors shows a subtle header notice while
     // unaffected sound Run blocks stay runnable and broken/sorry entries fail cleanly.
     // Also verify PR #25 stale marking works inside Cast and clears on page edits.
-    await runAndExpect(0, "Hello, Linus!");
+    await runAndExpect(0, "Hello, Ada!");
     const slot0Input = slots()[0].querySelector("input");
     slot0Input.value = "Linus edited";
     slot0Input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -402,7 +406,7 @@ window.checkPlacement = async () => {
       "editing input after Run marks Cast output stale");
     check(slots()[0].querySelector(".lean-run-status").textContent === "Edited — Run to update",
       "stale Cast placement reports Edited status");
-    slot0Input.value = "Linus";
+    slot0Input.value = "Ada";
     slot0Input.dispatchEvent(new Event("input", { bubbles: true }));
     check(!slots()[0].hasAttribute("data-stale"),
       "restoring input clears stale marker");
@@ -657,9 +661,93 @@ window.checkPlacement = async () => {
     }
     await until(() => timing.querySelector("[data-verso-debug-headline]").textContent.includes(`Refresh · v${fixture.version}`));
     check(!timing.querySelector('[data-verso-phase="lean"]'), "a later refresh does not reuse the completed edit");
+    // Restart replaces the RPC session without reopening the document.
+    const previous = fixture.version++;
+    fixture.reference = Object.freeze({ __rpcref: "after-restart" });
+    await act(() => peer.notify("textDocument/didChange", {
+      textDocument: { uri, version: fixture.version }, contentChanges: [{ text: "restart" }],
+    }));
+    fixture.replyVersion = previous;
+    await act(() => peer.notify("restarted", {}));
+    const stale = fixture.docRequests.at(-1);
+    check(document.querySelector('[data-cast-preview-current="false"]') &&
+      slots().every(slot => slot.querySelector('[type="submit"]').disabled),
+      "a restarted session rejects a stale reply and leaves all placements disabled");
+    for (const processing of [[{}], []]) {
+      await act(() => peer.notify("$/lean/fileProgress", {
+        textDocument: { uri, version: previous }, processing,
+      }));
+    }
+    check(fixture.docRequests.at(-1) === stale, "older progress cannot refresh the restarted session");
+    fixture.replyVersion = undefined;
+    await progress([]);
+    await until(() => timing.querySelector("[data-verso-debug-headline]").textContent.includes(`Last edit · v${fixture.version}`));
+    await runAndExpect(1, "42");
+    checks.push("RPC restart preserves the pending edit across stale progress and replies");
+
     await act(() => { debugToggle.click(); });
     fixture.sourceMapJson = '{"entries":[]}';
     checks.push("VersoCast cursor following, Highlight changes, and debug timing panel work end-to-end");
+
+    await progress([{ kind: 2 }]);
+    check(workers.every(worker => worker.terminated), "fatal progress retires the active worker");
+    const retry = document.querySelector("[data-cast-preview-shell] button");
+    check(retry?.textContent === "Retry preview", "fatal progress offers recovery without an idle event");
+    await act(() => retry.click());
+    await until(() => slots().length === 4 && !slots()[1].querySelector('[type="submit"]').disabled);
+    await runAndExpect(1, "42");
+    checks.push("terminal Lean progress permits an explicit retry");
+
+    // A stopped language server can still report progress for its last document.
+    const beforeStop = fixture.docRequests.length;
+    submit(3);
+    await until(() => slots()[3].dataset.state === "running");
+    const stoppedWorker = workers.at(-1);
+    await act(() => peer.notify("stopped", undefined));
+    check(!stoppedWorker.terminated && fixture.docRequests.length === beforeStop,
+      "cursor noise leaves the running worker and selection intact");
+    await act(() => {
+      peer.notify("stopped", { reason: "shutdown" });
+      check(workers.every(worker => worker.terminated), "server shutdown terminates workers synchronously");
+    });
+    for (const processing of [[{}], [{ kind: 2 }], []]) {
+      await progress(processing);
+      check(fixture.docRequests.length === beforeStop, "late progress cannot request a stopped preview");
+      check(![...document.querySelectorAll("[data-cast-preview-shell] button")].some(
+        button => button.textContent === "Retry preview"), "late progress cannot offer a retry");
+      check(slots().every(slot => slot.querySelector('[type="submit"]').disabled),
+        "late progress cannot enable Run");
+    }
+    let releaseRestart;
+    fixture.reference = Object.freeze({ __rpcref: "after-shutdown" });
+    fixture.holdDocument = new Promise(resolve => { releaseRestart = resolve; });
+    await act(() => peer.notify("restarted", {}));
+    await until(() => fixture.docRequests.length > beforeStop);
+    check(slots().every(slot => slot.querySelector('[type="submit"]').disabled),
+      "Run waits for the new server's reply");
+    fixture.holdDocument = null;
+    await act(() => releaseRestart());
+    await until(() => slots().length === 4 && !slots()[1].querySelector('[type="submit"]').disabled);
+    await runAndExpect(1, "42");
+    check(fixture.docRequests.length === beforeStop + 1, "restart requests exactly one fresh preview");
+    checks.push("server shutdown ignores late progress until a matching restart reply");
+
+    await mount(null);
+    check(slots().length === 0 && workers.every(worker => worker.terminated),
+      "runtime replacement releases the previous generation and its workers");
+    const beforeReload = fixture.docRequests.length;
+    fixture.version++;
+    fixture.reference = Object.freeze({ __rpcref: "after-reload" });
+    await act(() => peer.notify("textDocument/didChange", {
+      textDocument: { uri, version: fixture.version }, contentChanges: [{ text: "between generations" }],
+    }));
+    await mount(2);
+    check(fixture.docRequests.length === beforeReload, "replacement waits for the edit made while loading");
+    await progress([]);
+    await until(() => slots().length === 4 && !slots()[1].querySelector('[type="submit"]').disabled);
+    check(fixture.docRequests.at(-1).expected === fixture.version, "the replacement requests the edited version");
+    await runAndExpect(1, "42");
+    checks.push("the document survives a missing VIR generation and retains edits until the next preview");
   } finally {
     await act(() => root.unmount());
     globalThis.Worker = NativeWorker;

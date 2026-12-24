@@ -1,8 +1,8 @@
 # Next steps
 
 Readers should be able to pan and zoom the Mandelbrot explorer while Lean
-refines the image. First simplify the browser code that manages a session
-and measure what it costs to load the controller in the Infoview.
+refines the image. First review the remaining browser code and measure
+what it costs to load the controller in the Infoview.
 
 ## Starting point
 
@@ -13,18 +13,23 @@ and Steps. [The browser](web/live.js) applies those decisions and
 [the presenter](web/presenter.js) waits for the frame. Recorded sequences
 use a [local clock](web/playback.js) and can seek without a live session.
 
+In the [Infoview](docs/cast-infoview-design.md), Cast tracks the open
+document and requests previews. Run stops each placement's worker when
+the page becomes stale. The [editor demo](demo/infoview/README.md)
+requires the Lean extension 0.0.246 or newer for React 19.
+
 See [internals](docs/internals.md) for the execution model and
 [validation](docs/validation.md) for native and browser checks.
 
 ## Working order
 
-### 1. Simplify the browser's ownership of a live session
+### 1. Review what the browser still owns
 
-Route Stop, replacement, unmount and worker failure through the same cleanup.
-Cover the interval between a worker reply and presentation. Keep Stop
-synchronous even when the controller fails. Preserve the distinction between
-draft input, the visible frame and a pending frame. Let the controls consume
-one toolbar state from Lean, including whether a Step can be accepted.
+Lean now decides whether a Step can be accepted. Stop, replacement,
+unmount and worker failure share [one cleanup path](web/host.js).
+Trace a live edit through the toolbar, worker and presenter. Look for
+decisions the browser still repeats after Lean has made them. Keep Stop
+synchronous even when the controller fails.
 
 Start with the existing controls. Test rapid edits on both sides of a Step,
 a skipped frame during a drag, suspension, Stop and a late callback after
@@ -77,11 +82,6 @@ Wait for a second concrete use case before designing a general gesture API.
 - **Authoring guide.** [Issue #67](https://github.com/ejgallego/verso-run/issues/67)
   can use today's slider API. Add a short runnable example showing how edits
   pause Play and how Stop and Restart affect the model.
-- **Infoview.** Recheck the shared preview controller from
-  [Cast #33](https://github.com/ejgallego/verso-cast/pull/33) against the
-  published Cast and VIR revisions before changing pins. Test stale replies
-  after a server restart, reopening a file, and worker cancellation with
-  Lean VS Code extensions 0.0.244 and 0.0.246.
 - **Blueprint integration.** Reassess [Run #48](https://github.com/ejgallego/verso-run/pull/48)
   against the current host before resolving its conflicts. Demonstrate a real
   call from the intended Blueprint document and rejection of stale versions.

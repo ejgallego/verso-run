@@ -22,11 +22,12 @@ window.checkMath = async () => {
     hostBindings: createBrowserHostBindings({ reactHostBindings: createBrowserReactHostBindings }),
   });
   globalThis.castMathView = runtime.call("VersoLeanRun.Cast.View");
+  const pos = { uri: "file:///CastMathDoc.lean", line: 5, character: 0 };
   peer.session = {
     call(method) {
       check(method === "VersoCast.Manual.Preview.Server.document", "only document acquisition expected");
       return Promise.resolve({
-        uri: "file:///CastMathDoc.lean",
+        uri: pos.uri,
         version: 1,
         documentJson,
         sourceMapJson: '{"entries":[]}',
@@ -42,7 +43,7 @@ window.checkMath = async () => {
   };
   try {
     await act(() => root.render(React.createElement(React.StrictMode, null,
-      React.createElement(Widget, { wasmPath: "unused", runRuntimeManifest: {} }))));
+      React.createElement(Widget, { pos, wasmPath: "unused", runRuntimeManifest: {} }))));
     await act(() => new Promise(resolve => setTimeout(resolve, 50)));
     const inline = document.querySelector('[data-verso-math-mode="inline"]');
     check(inline?.querySelector(".katex"), "actual Lean adapter injects the public KaTeX component");
