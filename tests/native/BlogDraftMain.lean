@@ -1,4 +1,3 @@
-import LeanRunBlog.Home
 import LeanRunBlog.Index
 import LeanRunBlog.Post
 import LeanRunBlog.PostResources
@@ -12,7 +11,8 @@ def draftSite (nested : Bool) : Site := Id.run do
     metadata := (%doc LeanRunBlog.Post).metadata.map fun md => { md with draft := true } }
   let posts : Array BlogPost := #[{ id := `LeanRunBlog.Post, contents := draft }]
   if nested then
-    return .page `LeanRunBlog.Home (%doc LeanRunBlog.Home)
+    -- The parent page has no examples, so only the draft can need a program.
+    return .page `DraftHome (%doc LeanRunBlog.Index)
       #[.blog "notes" `LeanRunBlog.Index (%doc LeanRunBlog.Index) posts]
   return .blog `LeanRunBlog.Index (%doc LeanRunBlog.Index) posts
 
