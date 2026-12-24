@@ -33,6 +33,10 @@ without installing Lean.
 
 | Example | Try |
 | --- | --- |
+| [Cellular automata](https://ejgallego.github.io/verso-run/Cellular-automata/) | Drag the slider through all 256 rules |
+| [Lorenz attractor](https://ejgallego.github.io/verso-run/Lorenz-attractor/) | Orbit two paths that start almost together |
+| [Eight queens](https://ejgallego.github.io/verso-run/Eight-queens/) | Play a backtracking search on boards from 4 to 12 |
+| [Proved sorting](https://ejgallego.github.io/verso-run/Proved-sorting/) | Step through a sort, then read its correctness proof |
 | [Game of Life](https://ejgallego.github.io/verso-run/Game-of-Life/) | Edit a seed, then Play continuously or Step once |
 | [Stack stepper](https://ejgallego.github.io/verso-run/Stack-stepper/) | Inspect the stack before and after each instruction |
 | [Stack calculator](https://ejgallego.github.io/verso-run/Stack-calculator/) | `6 7 * 2 +`, then `5 dup *` |

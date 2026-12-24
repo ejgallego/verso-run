@@ -20,6 +20,9 @@ home = (site / "blog/index.html").read_text()
 home, base_count = re.subn(r'(<base\s+href=")[^"]*(")',
     lambda match: match[1] + 'blog/' + match[2], home)
 assert base_count == 1, "Expected one Blog base URL in the generated homepage"
+# Run consoles resolve their renderer from the page's own address, not its base.
+home, run_count = re.subn(r'(data-lean-run-renderer=")(?=lean-run/)', r'\1blog/', home)
+assert run_count, "Expected a Run console on the generated homepage"
 (site / "index.html").write_text(home)
 subprocess.run([sys.executable, "scripts/build-user-guide.py"], cwd=root, check=True)
 guide = site / "guide"

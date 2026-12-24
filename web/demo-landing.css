@@ -1,81 +1,222 @@
-/* Demo landing page: the genre and feature sections become cards. The blog
-   generator marks only the home page's article with .landing, so other pages
-   keep the theme's single text column. */
+/* The demo's landing page. The blog generator marks only the home page's
+   article with .landing, so other pages keep the theme's single text column.
+   Figures use the examples' own colours: ink, teal and gold. */
 body:has(> main > article.landing) {
-  --max-width: 68rem;
+  --max-width: 78rem;
+  --ink: #0c101c;
+  --text: #1e2936;
+  --quiet: #536273;
+  --rule: #dce3e9;
+  --link: #285575;
+  --color-accent: var(--link);
+  color: var(--text);
 }
 
-article.landing {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1rem;
+body:has(> main > article.landing) > header { display: none; }
+article.landing > nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1.5rem;
 }
-article.landing > h1,
-article.landing > p,
-article.landing > section:last-of-type {
-  grid-column: 1 / -1;
-}
+article.landing > nav strong { margin-right: auto; }
+article.landing > nav a { font-weight: 600; }
+
 article.landing > h1 {
-  margin: 1rem 0 0;
-  font-size: 2.25rem;
+  margin: clamp(1.75rem, 4vw, 3rem) 0 .9rem;
+  font-size: clamp(2.4rem, 5.6vw, 4rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -.035em;
+  text-wrap: balance;
 }
 article.landing > p {
-  max-width: 62ch;
-  margin: 0 0 0.5rem;
-  font-size: 1.15rem;
+  max-width: 58ch;
+  color: var(--quiet);
+}
+article.landing > h1 + p {
+  margin-bottom: 2rem;
+  color: var(--text);
+  font-size: 1.2rem;
 }
 
-article.landing > section {
-  padding: 1.25rem;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: color-mix(in srgb, currentColor 3%, transparent);
+/* The opening example: source on the left, its console on the right. Until the
+   reader runs it, the console holds a frame drawn when the site was built. */
+.stage {
+  position: relative;
+  margin-bottom: 1rem;
 }
-article.landing > section > h2 {
-  margin: 0 0 0.5rem;
-  font-size: 1.3rem;
-}
-article.landing > section ul {
-  padding-left: 1.2rem;
-}
-article.landing > section li > p {
+.stage .lean-run {
   margin: 0;
+  overflow: hidden;
 }
-article.landing > section li + li {
-  margin-top: 0.4rem;
+.stage > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: .75rem;
+  border-radius: 5px;
 }
-article.landing > section > :last-child {
-  margin-bottom: 0;
+.stage > p {
+  max-width: 58ch;
+  margin: 1rem 0 0;
+  color: var(--quiet);
 }
-
-/* The closing pointers to the guide and API read as text, not as a card. */
-article.landing > section:last-of-type {
-  padding: 0;
-  border: 0;
-  background: none;
-}
-article.landing > section:last-of-type > h2 {
-  margin-top: 1rem;
-}
-
-/* Medium screens: Manual beside Blog, Slides across both columns, then Views
-   beside the editor card, so no card sits alone on a row. */
-@media (min-width: 40rem) and (max-width: 59.99rem) {
-  article.landing {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  article.landing > section:nth-of-type(3) {
-    grid-column: span 2;
-  }
+.stage a { font-weight: 600; }
+.stage:has(.lean-run-automaton:not([hidden])) > svg {
+  display: none;
 }
 
-/* Wide screens: the three genres in one row, then Views (two columns wide,
-   for its list) beside the editor card. */
 @media (min-width: 60rem) {
-  article.landing {
-    grid-template-columns: repeat(3, 1fr);
+  .stage .lean-run {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   }
-  article.landing > section:nth-of-type(4) {
-    grid-column: span 2;
+  .stage .lean-run-source {
+    padding: 1.25rem 1.5rem;
+  }
+  .stage .lean-run-console {
+    min-height: 42.5rem;
+    border-top: 0;
+    border-left: 1px solid var(--rule);
+    border-radius: 0 8px 8px 0;
+  }
+  .stage > svg {
+    position: absolute;
+    right: 1rem;
+    bottom: 3.6rem;
+    width: calc(58.333% - 2rem);
+    margin: 0;
+  }
+  .stage > p {
+    position: absolute;
+    bottom: 1.5rem;
+    left: 1.5rem;
+    width: calc(41.667% - 3rem);
   }
 }
+
+article.landing > section > h2 {
+  margin: 4rem 0 .5rem;
+  font-size: 1.75rem;
+  letter-spacing: -.02em;
+}
+article.landing > section > p {
+  max-width: 62ch;
+  color: var(--quiet);
+}
+
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 2.25rem 1.5rem;
+  margin: 1.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.gallery li {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.gallery a {
+  color: inherit;
+  text-decoration: none;
+}
+.gallery .plate {
+  display: block;
+  height: 14.5rem;
+  margin-bottom: .8rem;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+  background: var(--ink);
+}
+.gallery .plate.light {
+  display: grid;
+  align-content: center;
+  justify-content: center;
+  padding: 1rem;
+  border-color: var(--rule);
+  background: white;
+  color: #1e2936;
+  font-size: .8rem;
+}
+.gallery .plate:not(.light) > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.gallery .plate.light > * { max-width: 100%; }
+.gallery .plate.light > svg { width: 100%; min-width: 17rem; }
+.gallery .plate h3 { margin: 0 0 .4rem; font-size: .8rem; }
+.gallery strong {
+  display: block;
+  font-size: 1.15rem;
+  line-height: 1.3;
+}
+.gallery a:hover strong {
+  color: var(--link);
+  text-decoration: underline;
+}
+.gallery a:hover .plate { border-color: var(--link); }
+.gallery a:focus-visible {
+  outline: 2px solid #4777ff;
+  outline-offset: 6px;
+  border-radius: 6px;
+}
+.gallery .blurb {
+  display: block;
+  margin: .25rem 0 .5rem;
+  color: var(--quiet);
+}
+.gallery li > code {
+  padding: 0;
+  background: none;
+  color: var(--link);
+  font-size: .8rem;
+  overflow-wrap: anywhere;
+}
+.gallery .theorem {
+  margin-top: .75rem;
+  padding: .75rem 1rem;
+  border-left: 3px solid #0d9488;
+  background: #f7f9fb;
+  color: var(--text);
+}
+@media (min-width: 44rem) {
+  .gallery .large { grid-column: span 2; }
+  .gallery .large .plate { height: 22rem; }
+}
+/* Three columns: the large card stands beside two others, and the sort fills
+   the last row with its theorem beside the picture. */
+@media (min-width: 64rem) {
+  .gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .gallery .large { grid-row: span 2; }
+  .gallery .large a { display: flex; flex: 1; flex-direction: column; }
+  .gallery .large .plate { flex: 1; height: auto; min-height: 0; }
+  .gallery .large .plate > svg { height: 0; min-height: 100%; }
+  .gallery .full {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    grid-template-rows: 1fr auto auto 1fr;
+    align-items: start;
+  }
+  .gallery .full a { display: contents; }
+  .gallery .full .plate { grid-row: 1 / -1; grid-column: 1; width: 100%; margin: 0; }
+  .gallery .full :is(strong, .blurb, code) { grid-column: 2 / -1; }
+  .gallery .full strong { align-self: end; }
+}
+
+article.landing > section > ul:not(.gallery) {
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+article.landing > section > ul:not(.gallery) > li {
+  padding: .8rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+article.landing > section > ul:not(.gallery) p { margin: 0; }
+article.landing > section a:not(.gallery a) { font-weight: 600; }
