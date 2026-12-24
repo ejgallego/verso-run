@@ -300,38 +300,181 @@ script test (args) do
   }
   result.wait
 
--- Optional Cast infoview preview; setup prepares its widget bundle and runtime assets.
-input_file castWidgetBundle where
-  path := ".vir-generated/CastWidget.mjs"
-
-input_file castRuntimeManifest where
-  path := ".vir/infoview-runtime.json"
+-- Optional Cast infoview preview; Lake targets prepare runtime assets and the
+-- widget bundle from this package's pinned dependencies.
+input_file castBuildScript where
+  path := "scripts/cast-build.mjs"
   text := true
+
+input_file castBundleScript where
+  path := "scripts/bundle-cast-demo.mjs"
+  text := true
+
+lean_exe «lean-run-infoview-assets» where
+  srcDir := "demo/infoview"
+  root := `Prepare
+
+private def traceRequiredFile (path : System.FilePath) : JobM Unit := do
+  unless ← path.pathExists do
+    error s!"Missing required Cast bundle input: {path}"
+  addTrace (← computeTrace path)
+
+private def traceRequiredDir (dir : System.FilePath) (exts : Array String) : JobM Unit := do
+  unless ← dir.pathExists do
+    error s!"Missing required Cast bundle input directory: {dir}"
+  let mut files : Array System.FilePath := #[]
+  for entry in ← dir.walkDir do
+    unless ← entry.isDir do
+      if let some ext := entry.extension then
+        if exts.contains ext then
+          files := files.push entry
+  if files.isEmpty then
+    error s!"No matching inputs ({exts}) found under Cast bundle directory: {dir}"
+  for entry in files.qsort (·.toString < ·.toString) do
+    addTrace (← computeTrace entry)
+
+private def stagedAssetsDigest (wasm manifest playback : System.FilePath) : IO (Option String) := do
+  if !(← wasm.pathExists) || !(← manifest.pathExists) || !(← playback.pathExists) then
+    return none
+  let hWasm := Hash.ofByteArray (← IO.FS.readBinFile wasm)
+  let hManifest := Hash.ofByteArray (← IO.FS.readBinFile manifest)
+  let hPlayback := Hash.ofByteArray (← IO.FS.readBinFile playback)
+  return some s!"wasm={hWasm}\nmanifest={hManifest}\nplayback={hPlayback}\n"
+
+target castInfoviewAssets (_pkg) : System.FilePath := do
+  let tool ← «lean-run-infoview-assets».fetch
+  let ws ← getWorkspace
+  tool.mapM fun tool => do
+    let rootDir ← IO.FS.realPath ws.root.dir
+    let outDir := rootDir / ".vir"
+    let wasm := outDir / "infoview.wasm"
+    let manifest := outDir / "infoview-runtime.json"
+    let playback := outDir / "playback.json"
+    let stamp := outDir / ".infoview-assets.hash"
+    addTrace (← computeTrace tool)
+    addPureTrace "cast-infoview-assets/v3" "Cast infoview asset contract"
+    addPureTrace outDir.toString "Cast infoview output directory"
+    let stagedOk ← do
+      let some actual ← stagedAssetsDigest wasm manifest playback | pure false
+      if !(← stamp.pathExists) then
+        pure false
+      else
+        pure ((← IO.FS.readFile stamp) == actual)
+    unless stagedOk do
+      removeFileIfExists wasm
+      removeFileIfExists stamp
+    buildFileUnlessUpToDate' wasm do
+      proc {
+        cmd := (← IO.FS.realPath tool).toString
+        args := #[outDir.toString]
+        env := ← getAugmentedEnv
+      }
+      let some actual ← stagedAssetsDigest wasm manifest playback
+        | error s!"Prepared Cast infoview assets missing under {outDir}"
+      IO.FS.writeFile stamp actual
+    addTrace (← computeTrace manifest)
+    addTrace (← computeTrace playback)
+    return wasm
+
+private def requireWorkspacePkgDir (ws : Workspace) (name : Lean.Name) : JobM System.FilePath := do
+  let some dep := ws.findPackageByName? name
+    | error s!"Package `{name}` not found in workspace"
+  IO.FS.realPath dep.dir
+
+target castWidgetBundle (pkg) : System.FilePath := do
+  let web ← leanRunWeb.fetch
+  let buildScript ← castBuildScript.fetch
+  let bundleScript ← castBundleScript.fetch
+  let ws ← getWorkspace
+  web.bindM fun _ => buildScript.bindM fun _ => bundleScript.mapM fun _ => do
+    let pkgDir ← IO.FS.realPath pkg.dir
+    let virDir ← requireWorkspacePkgDir ws `lean_vir
+    let castDir ← requireWorkspacePkgDir ws `«verso-cast»
+    let versoDir ← requireWorkspacePkgDir ws `verso
+    addPureTrace "cast-widget-bundle/v2" "Cast widget bundle contract"
+    traceRequiredFile (virDir / "package.json")
+    traceRequiredDir (virDir / "web/src") #["js", "mjs"]
+    traceRequiredFile (castDir / "package.json")
+    traceRequiredDir (castDir / "js") #["js", "mjs"]
+    traceRequiredFile (versoDir / "vendored-js/katex/katex.min.css")
+    traceRequiredFile (versoDir / "vendored-js/katex/katex.min.js")
+    traceRequiredDir (versoDir / "vendored-js/katex/fonts") #["woff2"]
+    let bundle := pkgDir / ".vir-generated/CastWidget.mjs"
+    buildFileUnlessUpToDate' bundle do
+      let esbuild := virDir / "node_modules/esbuild"
+      unless ← esbuild.pathExists do
+        error s!"Missing esbuild at {esbuild}. Run `lake run verso_run/setup-cast` (or `npm --prefix {virDir} ci`) once, then retry."
+      proc {
+        cmd := "node"
+        args := #["scripts/bundle-cast-demo.mjs"]
+        cwd := some pkgDir
+        env := (← getAugmentedEnv)
+          |>.push ("LAKE_PKG_LEAN_VIR", some virDir.toString)
+          |>.push ("LAKE_PKG_VERSO_CAST", some castDir.toString)
+          |>.push ("LAKE_PKG_VERSO", some versoDir.toString)
+      }
+    return bundle
 
 lean_lib VersoLeanRunCast where
   srcDir := "src/cast"
   roots := #[]
   globs := #[.one `VersoLeanRun.Cast, .one `VersoLeanRun.Cast.Server]
   requiresModuleSystem := true
-  needs := #[leanRunWeb, castWidgetBundle, castRuntimeManifest]
+  needs := #[leanRunWeb, castWidgetBundle]
+
+lean_lib VersoLeanRunCastSetup where
+  srcDir := "src/cast-setup"
+  roots := #[]
+  globs := #[.one `VersoLeanRun.Cast.Setup]
+  requiresModuleSystem := true
+  needs := #[castInfoviewAssets]
 
 lean_lib LeanRunInfoviewDemo where
   srcDir := "demo/infoview"
   roots := #[`LeanRunInfoview.Demo, `LeanRunInfoview.Helper]
   requiresModuleSystem := true
 
-lean_lib LeanRunInfoviewSetup where
-  srcDir := "demo/infoview-resources"
-  roots := #[`LeanRunInfoview.Setup]
-  requiresModuleSystem := true
-  needs := #[castRuntimeManifest]
-
-lean_exe «lean-run-infoview-assets» where
-  srcDir := "demo/infoview"
-  root := `Prepare
-
 lean_lib LeanRunInfoviewSourceGate where
   srcDir := "tests/cast"
   roots := #[`CastEditorFixture, `CastMathDoc, `CastRichFixture]
   requiresModuleSystem := true
   needs := #[anchorInfoviewHelper, anchorSequenceExamples, anchorSequenceLife, anchorRenderedExamples]
+
+/-- Prepare the optional Cast infoview preview (installs VIR's esbuild if needed,
+builds runtime assets and CastWidget.mjs, and builds the demo or editor fixture). -/
+script «setup-cast» (args) do
+  let editorFixture := args.contains "--editor-fixture"
+  let ws ← getWorkspace
+  let rootDir ← IO.FS.realPath ws.root.dir
+  let some pkg := ws.findPackageByName? `verso_run | error "Package verso_run not found in workspace"
+  let pkgDir ← IO.FS.realPath pkg.dir
+  if editorFixture && rootDir != pkgDir then
+    error "--editor-fixture is only supported inside the verso-run checkout"
+  let some virPkg := ws.findPackageByName? `lean_vir | error "Package lean_vir not found in workspace"
+  let virDir ← IO.FS.realPath virPkg.dir
+  let esbuild := virDir / "node_modules/esbuild"
+  unless ← esbuild.pathExists do
+    let npmCache := rootDir / ".cache/npm"
+    let child ← IO.Process.spawn {
+      cmd := "npm"
+      args := #["ci", "--cache", npmCache.toString]
+      cwd := some virDir
+    }
+    let status ← child.wait
+    if status != 0 then return status
+  let lake ← getLake
+  let docTarget := if editorFixture then "+CastEditorFixture:olean" else "+LeanRunInfoview.Demo:olean"
+  let buildArgs := if rootDir == pkgDir then
+    #["-d", rootDir.toString, "build", "castInfoviewAssets", "castWidgetBundle", docTarget]
+  else
+    #["-d", rootDir.toString, "build", "@verso_run/castInfoviewAssets", "@verso_run/castWidgetBundle",
+      "@verso_run/VersoLeanRunCastSetup"]
+  let status ← Lake.env lake.toString buildArgs
+  if status != 0 then return status
+  if rootDir != pkgDir then
+    IO.println s!"Ready: staged {rootDir / ".vir/infoview.wasm"} and built VersoLeanRunCastSetup for {rootDir}"
+  else
+    let docPath := if editorFixture then "tests/cast/CastEditorFixture.lean"
+      else "demo/infoview/LeanRunInfoview/Demo.lean"
+    IO.println s!"Ready: code --new-window {rootDir} --goto {rootDir / (docPath ++ ":14")}"
+  return 0

@@ -49,9 +49,9 @@ export function editorBackend(page, runtime, createWorker) {
         return {
           onFailure,
           async openPlayback(signal) {
-            try { return await runtime.openPlayback(wasmBytes, signal); }
+            try { return await runtime.openPlayback(page.session, wasmBytes, signal); }
             catch (error) {
-              if (!signal.aborted) onFailure(error);
+              if (!signal?.aborted) onFailure(error);
               throw error;
             }
           },

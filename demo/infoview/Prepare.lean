@@ -24,7 +24,19 @@ private def playback : Except String Lean.Json := do
   return Lean.Json.mkObj [
     ("expectedExports", ← VersoLeanRun.playbackExports), ("packages", .arr packages)]
 
-def main : IO Unit := do
+private def writeBinFileAtomic (path : System.FilePath) (bytes : ByteArray) : IO Unit := do
+  let tmp : System.FilePath := s!"{path}.tmp"
+  IO.FS.writeBinFile tmp bytes
+  IO.FS.rename tmp path
+
+private def writeFileAtomic (path : System.FilePath) (contents : String) : IO Unit :=
+  writeBinFileAtomic path contents.toUTF8
+
+def main (args : List String) : IO Unit := do
+  let outDir : System.FilePath ← match args with
+    | [] => pure ".vir"
+    | [dir] => pure dir
+    | _ => throw <| IO.userError "Usage: lean-run-infoview-assets [OUTPUT_DIR]"
   let bundle := Vir.Resources.Runtime.bundle
   IO.ofExcept (bundle.validate.mapError reprStr)
   unless bundle.descriptor.compatibility.leanRevision == Lean.githash do
@@ -36,9 +48,9 @@ def main : IO Unit := do
   let some encodedDescriptor := String.fromUTF8? (Vir.Resources.encodeDescriptor bundle.descriptor)
     | throw <| IO.userError "The canonical runtime descriptor is not valid UTF-8"
   let descriptor ← IO.ofExcept <| Lean.Json.parse encodedDescriptor
-  IO.FS.createDirAll ".vir"
-  IO.FS.writeFile ".vir/playback.json" (← IO.ofExcept playback).compress
-  IO.FS.writeBinFile ".vir/infoview.wasm" wasm.bytes
-  IO.FS.writeFile ".vir/infoview-runtime.json" (Lean.Json.mkObj [
+  IO.FS.createDirAll outDir
+  writeFileAtomic (outDir / "playback.json") (← IO.ofExcept playback).compress
+  writeBinFileAtomic (outDir / "infoview.wasm") wasm.bytes
+  writeFileAtomic (outDir / "infoview-runtime.json") (Lean.Json.mkObj [
     ("contentId", .str bundle.contentId), ("descriptor", descriptor)]).compress
   IO.println s!"Prepared infoview runtime {bundle.contentId}"
