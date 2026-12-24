@@ -66,6 +66,7 @@ await test("A failed Cast worker or controller cannot evict a newer runtime", as
   });
   const first = await backend.acquireCall(description, signal);
   first.onFailure({ phase: "invocation" });
+  first.onFailure({ get phase() { throw null; } });
   assert.equal(flight.value, first.programRequest.wasmBytes);
   first.onFailure(error);
   const retry = await backend.acquireCall(description, signal);
@@ -609,6 +610,32 @@ await test("Display frames identify the accepted target and reject out-of-range 
       assert.match((await send("dispatch", bad)).error, /outside range|one value per slider/);
     }
     assert.deepEqual(calls, [[9, 15]]);
+  } finally { delete globalThis.postMessage; }
+});
+
+await test("Every thrown value settles the worker request once, even if diagnostics throw", async () => {
+  const { workerHandler } = await import("../web/worker-core.js");
+  const ordinary = Object.assign(new Error("not loaded", { cause: new Error("missing") }), { phase: "integrity" });
+  const posted = [];
+  globalThis.postMessage = message => posted.push(structuredClone(message));
+  try {
+    for (const value of [ordinary, null, undefined, false, 0, "", Symbol("raw"), Object.create(null),
+      { get message() { throw null; } }, { get cause() { throw 0; } }, { get phase() { throw undefined; } }]) {
+      let disposed = 0;
+      const handler = workerHandler(async () => ({
+        call() { throw value; },
+        dispose() { ++disposed; throw Object.create(null); },
+      }));
+      const requestId = posted.length + 1;
+      await handler({ data: { operation: "invoke", description, input: "x", requestId, programRequest: {} } });
+      const replies = posted.filter(m => m.requestId === requestId && m.state === "failed");
+      assert.equal(disposed, 1);
+      assert.equal(replies.length, 1);
+      assert.equal(replies[0].phase, value === ordinary ? "integrity" : null);
+      assert.match(replies[0].error, /Could not run Test.echo/);
+      assert.match(replies[0].error, /Cleanup: Unprintable error/);
+      if (value === ordinary) assert.match(replies[0].error, /not loaded: missing/);
+    }
   } finally { delete globalThis.postMessage; }
 });
 

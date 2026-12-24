@@ -10,17 +10,25 @@ export function waitForSignal(promise, signal) {
   return Promise.race([promise, cancelled]).finally(() => signal.removeEventListener("abort", abort));
 }
 
-// Safely format thrown Errors, cause chains, and non-Error values without crashing.
+// VIR can rethrow any JS value. Even reading a property or coercing it to a
+// string can throw again. Diagnostics must still settle the original request.
+export function errorPhase(error) {
+  try {
+    const phase = error?.phase;
+    return typeof phase === "string" ? phase : null;
+  } catch { return null; }
+}
+
 export function formatError(error) {
   const parts = [];
-  for (let current = error, i = 0; i < 5; current = current?.cause, ++i) {
-    if (i > 0 && current == null) break;
-    const text = current != null && typeof current === "object" && current.message != null
-      ? String(current.message)
-      : String(current);
-    parts.push(text.slice(0, 1000));
-    if (current == null || typeof current !== "object") break;
-  }
+  try {
+    let current = error;
+    do {
+      parts.push(String(current?.message ?? current).slice(0, 1000));
+      if (parts.length === 5) break;
+      current = current?.cause;
+    } while (current != null);
+  } catch { parts.push("Unprintable error"); }
   return parts.join(": ");
 }
 
