@@ -487,7 +487,9 @@ async function seedDisplay({ requests, workers }, h, seed = "7") {
 }
 await test("A display session runs one operation at a time; a rejected overlap leaves it intact", async () => {
   const fx = await displayFixture({ holdWorker: true });
-  const h = fx.host(), worker = await seedDisplay(fx, h);
+  const states = [], h = fx.host(state => states.push(state));
+  const worker = await seedDisplay(fx, h);
+  states.length = 0;
   const held = h.dispatch([10]); await tick();
   const posted = worker.messages.length;
   await assert.rejects(h.dispatch([11]), /already running/);
@@ -499,6 +501,7 @@ await test("A display session runs one operation at a time; a rejected overlap l
   const next = h.advance(); await tick();
   assert.equal(worker.messages.at(-1).operation, "advance");
   replyTo(worker, "advanced"); assert.equal(await promptly(next), "advanced");
+  assert.deepEqual(states, ["advancing", "success", "advancing", "success"]);
   assert.equal(fx.workers.length, 1);
   h.dispose();
 });
@@ -589,6 +592,8 @@ await test("Display frames identify the accepted target and reject out-of-range 
     await start();
     assert.deepEqual(values((await send("dispatch", [9, 15])).result), [9, 15]);
     const final = (await send("advance")).result;
+    assert.deepEqual(posted.filter(m => m.state !== "progress").map(m => m.state),
+      ["running", "success", "success", "success"], "only invoke needs a worker start notification");
     assert.equal(final.demand, "done");
     assert.deepEqual(values(final), [9, 15]);
     // A valid request after a terminal observation must not change its

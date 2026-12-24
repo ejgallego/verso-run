@@ -62,7 +62,6 @@ export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
           (data.programRequest && resultModule !== (data.programRequest.resultModule ?? null))) {
         throw new Error("Worker experiment identity changed");
       }
-      postMessage({ requestId, state: "running" });
       const kind = form.presentation.kind;
       const display = kind === "display";
       let result;
@@ -81,6 +80,9 @@ export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
       } else {
         // Reinitialisation gets a fresh worker: no retired callback accumulates.
         if (session) throw new Error("Restart requires a fresh worker");
+        // Only invoke leaves the loading state. The host already announced
+        // advancing when it accepted a Step or an edit.
+        postMessage({ requestId, state: "running" });
         result = program.call(description.callable, argument);
         if (hasSession(form)) {
           session = display ? result?.session : result;

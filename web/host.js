@@ -144,7 +144,7 @@ export class ExperimentHost {
     const pending = this.pending;
     if (!pending || data.requestId !== pending.requestId) return;
     if (data.state === "running") {
-      this.onState(pending.operation === "invoke" ? "running" : "advancing");
+      this.onState("running");
     } else if (data.state === "success") {
       this.pending = null;
       this.onState("success", data.result, this.rendererUrl ? { rendererUrl: this.rendererUrl } : null);
