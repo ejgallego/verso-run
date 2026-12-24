@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import shutil
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, expect, sync_playwright
 from harness import run_command, serve_directory
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -15,6 +15,11 @@ args = parser.parse_args()
 output = Path(args.output).resolve()
 output.mkdir(parents=True, exist_ok=True)
 checks = []
+OVERFLOW = '''() => [innerWidth, document.documentElement.scrollWidth,
+    ...[...document.querySelectorAll("body *")]
+        .map(e => [e, Math.round(e.getBoundingClientRect().right)])
+        .filter(([, right]) => right > innerWidth)
+        .map(([e, right]) => `${e.tagName}.${e.className} ${right}`).slice(0, 20)]'''
 
 
 def record(name):
@@ -70,7 +75,11 @@ with serve_directory(site) as base, sync_playwright() as p:
         block.screenshot(path=output / (name + '.png'))
         for width in (1360, 390):
             page.set_viewport_size({'width': width, 'height': 1000})
-            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (name, width)
+            # Resizing is asynchronous. A page that stays too wide names what sticks out.
+            try:
+                page.wait_for_function('() => document.documentElement.scrollWidth <= innerWidth', timeout=5000)
+            except PlaywrightTimeout:
+                raise AssertionError((name, width, page.evaluate(OVERFLOW))) from None
             source = block.locator('.lean-run-source').bounding_box()
             console = block.locator('.lean-run-console').bounding_box()
             if width == 390: assert console['y'] >= source['y'] + source['height'], name
