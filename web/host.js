@@ -7,6 +7,13 @@ import { siteBackend } from "./backend.js";
 // deadline: it fails only when no step or downloaded byte arrives for this long.
 export const STALL_MS = 30000;
 
+// Both opening and invocation settle from worker callbacks or synchronous Stop.
+function request(requestId) {
+  let resolve, reject;
+  const promise = new Promise((ok, fail) => { resolve = ok; reject = fail; });
+  return { requestId, promise, resolve, reject };
+}
+
 // Each placement owns a host. Resource bytes can be shared; program state never is.
 export class ExperimentHost {
   constructor(description, onState = () => {}, backend = siteBackend, onProgress = () => {}) {
@@ -64,7 +71,7 @@ export class ExperimentHost {
     if (this.opening) return this.opening.promise;
     if (this.worker) return Promise.resolve();
     const scope = new Scope();
-    const opening = this.opening = { requestId: ++this.request, scope, ...Promise.withResolvers() };
+    const opening = this.opening = { ...request(++this.request), scope };
     let stall;
     const touch = () => {
       if (scope.closed) return;
@@ -150,7 +157,7 @@ export class ExperimentHost {
   async requestOperation(operation, input) {
     if (this.disposed) throw new Error("Experiment is disposed");
     if (this.pending) throw new Error("Experiment is already running");
-    const pending = this.pending = { requestId: ++this.request, operation, ...Promise.withResolvers() };
+    const pending = this.pending = { ...request(++this.request), operation };
     this.failed = false;
     this.onState(operation === "invoke" ? "loading" : "advancing");
     // A listener may already have stopped or replaced this call.

@@ -27,6 +27,8 @@ def check_playback(browser, base, controller):
 
     def visit(path, setup=None):
         page = browser.new_page()
+        # A WebAssembly-capable host can lack this newer Promise API.
+        page.add_init_script('delete Promise.withResolvers')
         page.on('pageerror', lambda error: errors.append(str(error)))
         if setup:
             setup(page)
