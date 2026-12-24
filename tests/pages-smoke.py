@@ -72,36 +72,45 @@ with ExitStack() as servers:
         response = page.goto(base)
         assert response.status == 200
         for label, path in [
-            ('Explore the manual', 'Greeting/'),
+            ('Explore the manual', 'Cellular-automata/'),
             ('see its source anchors', 'Anchored-source/'),
             ('Try a runnable page', 'blog/page/'),
             ('read the runnable post', 'blog/notes/2026-10-8-running-lean-in-a-post/'),
             ('Try the runnable slides', 'slides/'),
             ('User guide', 'guide/'),
             ('View API reference', 'api/'),
-            ('Step through a stack program', 'Stack-stepper/'),
-            ('Explore Game of Life', 'Game-of-Life/'),
-            ('Draw a canvas and orbit a 3D scene', 'Typed-rendering/'),
+            ('See the whole example', 'Cellular-automata/'),
+            ('Exact natural numbers', 'Exact-natural-numbers/'),
+            ('Try Stop', 'Try-Stop/'),
         ]:
             link = page.get_by_role('link', name=label, exact=True)
             assert link.evaluate('(e) => e.href') == base + path
         infoview = page.get_by_role('link', name='Lean infoview demo', exact=True)
         assert infoview.get_attribute('href') == 'https://github.com/ejgallego/verso-run/tree/main/demo/infoview#readme'
-        assert page.get_by_role('heading', name='Slides', exact=True).count() == 1
-        # demo-landing.css picks the wide Views card and the plain closing section
-        # by position, so the home page must keep this order.
         sections = page.evaluate('''() => [...document.querySelectorAll("article.landing > section > h2")]
             .map(h => h.textContent.trim())''')
-        assert sections == ['Manual', 'Blog', 'Slides', 'Views', 'In the editor', 'Write your own examples'], sections
+        assert sections == ['Examples', 'Plain values work too', 'Four places to run it', 'Write your own examples'], sections
+        # Every card opens an existing page and shows a picture drawn by its example.
+        cards = page.evaluate('''() => [...document.querySelectorAll(".gallery > li")].map(card => ({
+            href: card.querySelector("a").href, type: card.querySelector("code").textContent,
+            drawn: Boolean(card.querySelector(".plate svg, .plate span")) }))''')
+        assert len(cards) == 7 and all(card['drawn'] and '→' in card['type'] for card in cards), cards
+        for card in cards:
+            assert page.request.get(card['href']).status == 200, card
+        # At full width the large card and the sort leave no gap in the grid.
         page.set_viewport_size({'width': 1280, 'height': 900})
-        cards = page.evaluate('''() => [...document.querySelectorAll("article.landing > section")]
-            .map(s => [Math.round(s.getBoundingClientRect().width), getComputedStyle(s).borderTopStyle])''')
-        assert cards[3][0] > 1.5 * cards[0][0] and cards[5][1] == 'none' and cards[4][1] == 'solid', cards
-        # At medium widths Slides spans both columns, so no card sits alone on a row.
-        page.set_viewport_size({'width': 800, 'height': 900})
-        tops = page.evaluate('''() => [...document.querySelectorAll("article.landing > section")]
-            .map(s => Math.round(s.getBoundingClientRect().top))''')
-        assert tops[0] == tops[1] < tops[2] < tops[3] == tops[4] < tops[5], tops
+        boxes = page.evaluate('''() => [...document.querySelectorAll(".gallery > li")]
+            .map(card => card.getBoundingClientRect()).map(r => [r.left, r.right].map(Math.round))''')
+        assert boxes[1][1] == boxes[2][1] == boxes[5][1] == boxes[6][1] and boxes[0][0] == boxes[6][0], boxes
+        # The opening example replaces its picture with a live canvas.
+        stage = page.locator('.stage')
+        assert stage.locator(':scope > svg').is_visible()
+        stage.locator('[type=submit]').click()
+        stage.locator('canvas[data-preview=current]').wait_for(timeout=30000)
+        stage.get_by_role('slider', name='Rule').fill('90')
+        stage.get_by_text('Rule 90 grown from one cell for 84 rows').wait_for(timeout=30000)
+        assert not stage.locator(':scope > svg').is_visible()
+        page.goto(base)
         for width in [1280, 390]:
             page.set_viewport_size({'width': width, 'height': 900})
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -111,7 +120,7 @@ with ExitStack() as servers:
             page.goto(base + path)
             assert page.locator('article.landing').count() == (1 if path == 'blog/' else 0), path
         page.goto(base)
-        checks.append('landing links resolve to all three genres and the views; cards keep their order; both viewports fit')
+        checks.append('landing links and gallery cards resolve; the opening example runs; both viewports fit')
         for path, declaration, role, value, genre in [
             ('Greeting/', 'LeanRunGate.greet', 'greet', '世界 🌍', 'Manual'),
             ('Exact-natural-numbers/', 'LeanRunGate.double', 'double', '9007199254740993', 'Manual'),
