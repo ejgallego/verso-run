@@ -313,7 +313,7 @@ highlighted source without interactive controls.
 | VIR | `f40862f2cfb6352280bdbee272dadaeb213c310f` |
 | Illuminate | `81c656a1af8a0a50a7c40c8a196f599bf35cdd56` |
 | Slides | `803b9b2999de78811c6d8ee39ea749b4029f75f1` |
-| Cast | `e603320d376eda50a3c36bdcab8307c591bf5bf4` (optional infoview preview) |
+| Cast | `c71d3c6c2ae05656f7a7223d4a55d4e1a480f855` (optional infoview preview) |
 | Runtime content ID | `f21e208384e47881903204c9d077d1bb4bd9040cb2f12fa4dbeea9cbdd60f571` |
 | Preact (`preact/compat`) | `10.26.4` (tarball SHA256 `3ee2f67884ecaad0652a3bb75d1b6734518dc276f0af653e9fb2d24bfc441c27`, reproduced by `node scripts/vendor-preact.mjs --check`) |
 
