@@ -40,12 +40,12 @@ else:
 
 guide = site / 'guide'
 expected = {'index.html', 'find/index.html', 'search/index.html', *[
-    name + '/index.html' for name in ['authoring', 'blog', 'slides', 'hosting', 'troubleshooting']]}
+    name + '/index.html' for name in ['reference', 'authoring', 'blog', 'slides', 'hosting', 'troubleshooting']]}
 assert {str(p.relative_to(guide)) for p in guide.rglob('index.html')} == expected
 plan = json.loads((guide / 'lean-run/publication.json').read_text())
 assert set(plan['programs']) == {'VersoRunGuide.Authoring'}
 assert set(plan['programs']['VersoRunGuide.Authoring']) == {'Demo.greet', 'Demo.card'}
-record('dedicated Verso manual publishes five guide chapters and its own example programs')
+record('dedicated Verso manual publishes six guide chapters and its own example programs')
 
 
 class Page(HTMLParser):
@@ -142,7 +142,7 @@ with serve_directory(served) as base, sync_playwright() as p:
         result.click()
         page.wait_for_url('**/*guide-authoring-setup*')
         page.wait_for_function('document.getElementById("guide-authoring-setup") !== null')
-        for chapter in ['authoring', 'blog', 'slides', 'hosting', 'troubleshooting']:
+        for chapter in ['reference', 'authoring', 'blog', 'slides', 'hosting', 'troubleshooting']:
             page.goto(home + chapter + '/')
             for width in [1280, 390]:
                 page.set_viewport_size({'width': width, 'height': 900})

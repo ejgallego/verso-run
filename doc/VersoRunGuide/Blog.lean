@@ -82,7 +82,7 @@ Blog has no TeX backend.
 tag := "guide-blog-html-and-interaction"
 %%%
 
-Blog supports the same {ref "guide-authoring-result-types"}[function types and controls]
+Blog supports the same {ref "guide-reference"}[function types and arguments]
 as Manual. `+multiline` gives String inputs a textarea; Enter adds a newline,
 and Ctrl+Enter or ⌘+Enter runs the example. `Html` results appear in an isolated
 preview, while String results remain plain text. No `output` argument or VIR
