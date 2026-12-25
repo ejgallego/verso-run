@@ -450,7 +450,7 @@ with serve_directory(server_root) as base:
             ('args', published['LeanRunGate.double']['expectedExport']['args']),
             ('result', published['LeanRunGate.double']['expectedExport']['result']),
             ('args', []),
-            ('effect', 'io'),
+            ('effect', 'runtime'),
             (None, None),
         ]:
             altered = copy.deepcopy(plan)
