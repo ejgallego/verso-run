@@ -7,7 +7,7 @@ async function flush() {
 }
 
 function fixture(Constructor, kind, openPlayback, notify = () => {}) {
-  let worker, staged;
+  let worker, staged, visibleDemand;
   const commands = [];
   const e = new Constructor();
   const backend = {
@@ -43,8 +43,13 @@ function fixture(Constructor, kind, openPlayback, notify = () => {}) {
   function paint() {
     const frame = staged;
     staged = null;
-    let visible = false;
-    e.present(frame, () => { visible = true; });
+    let visible = false, shownMode;
+    e.present(frame, mode => {
+      visible = true;
+      visibleDemand = frame.demand;
+      shownMode = mode;
+    });
+    if (visible) check(shownMode === expectedMode(kind, visibleDemand), "swapped controls disagree with frame");
     e.commit(e.current, () => {});
     return visible;
   }
@@ -57,14 +62,19 @@ function fixture(Constructor, kind, openPlayback, notify = () => {}) {
     return run;
   }
   return { e, close, stage, paint, start, commands, get worker() { return worker; },
-    get staged() { return staged; } };
+    get staged() { return staged; }, get visibleDemand() { return visibleDemand; } };
+}
+
+function expectedMode(kind, demand) {
+  if (kind === "automaton" || demand === "step") return "playback";
+  return demand === "done" || demand === "error" ? "finished" : "adjust";
 }
 
 async function replay(Execution, kind, seed, timers, openPlayback, stats) {
   const f = fixture(Execution, kind, openPlayback, snapshot => {
-    if (snapshot.playing) {
+    if (snapshot.activity === "playing") {
       check(snapshot.ready && !snapshot.paused, "playing without a visible session");
-      if (kind === "display") check(snapshot.demand === "step", "playing without a proposed step");
+      check(f.visibleDemand === "step", "playing without a proposed step");
     }
     if (snapshot.state === "failed") check(!snapshot.ready, "controls survived failure");
   });
@@ -78,7 +88,7 @@ async function replay(Execution, kind, seed, timers, openPlayback, stats) {
       const choice = random(20), value = random(50);
       const demand = ["step", "step", "step", "idle", "refine", "done", "error"][random(7)];
       let paint = null;
-      if (choice === 0 || !f.e.current.ready || f.e.current.demand === "done") {
+      if (choice === 0 || !f.e.current.ready || f.visibleDemand === "done") {
         if (value % 2) f.e.stop();
         run = await f.start();
       } else if (choice < 5 && kind === "display") f.e.control(run, "edit", [value, i]);
@@ -96,7 +106,10 @@ async function replay(Execution, kind, seed, timers, openPlayback, stats) {
       await flush();
       check(timers.size <= 1 && !(timers.size && (f.worker.pending || f.staged)), "timer during work");
       check(!f.e.current.paused || !timers.size, "timer while hidden");
-      const { ready, paused, playing, demand: visibleDemand, canStep } = f.e.current;
+      const { ready, paused, activity, mode, canStep } = f.e.current;
+      const playing = activity === "playing";
+      const { visibleDemand } = f;
+      if (ready) check(mode === expectedMode(kind, visibleDemand), "controls left the visible frame");
       const busyAutomaton = kind === "automaton" && Boolean(f.worker.pending || f.staged);
       check(canStep === (ready && !paused && !playing && visibleDemand === "step" && !busyAutomaton),
         "Step availability disagrees with the visible session");
@@ -133,13 +146,13 @@ export async function exercise(lean) {
     // Deliberately act between announcing Play and reserving the worker.
     for (const action of ["toggle", "suspend", "edit"]) {
       const f = fixture(Execution, "display", openPlayback, s => {
-        if (!s.playing) return;
+        if (s.activity !== "playing") return;
         if (action === "suspend") f.e.setPaused(true);
         else f.e.control(s.viewPayload.stage.run, action, action === "edit" ? [9] : undefined);
       });
       try {
         f.e.control(await f.start(), "toggle");
-        check(f.commands.length === 1 && !f.e.current.playing, "stale advance after " + action);
+        check(f.commands.length === 1 && f.e.current.activity !== "playing", "stale advance after " + action);
         if (action === "edit") {
           const [fire] = timers.keys();
           timers.delete(fire);
@@ -152,7 +165,7 @@ export async function exercise(lean) {
   check(program.status === "active" && stats.skips && stats.steps && stats.dispatches, "incomplete replay");
 
   // Stop must be available even if the UI program has already died.
-  const f = fixture(Execution, "automaton", openPlayback, s => { if (s.playing) f.e.stop(); });
+  const f = fixture(Execution, "automaton", openPlayback, s => { if (s.activity === "playing") f.e.stop(); });
   try {
     f.e.control(await f.start(), "toggle");
     check(f.worker.stopped && !f.worker.pending, "Stop from Play listener");

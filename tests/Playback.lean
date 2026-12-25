@@ -47,6 +47,28 @@ theorem no_consecutive_skips (s : State α) (a b : VersoLeanRun.Display.Demand)
   have waiting : s.waiting.last.isSome = true := Option.isSome_iff_ne_none.mpr skip.1.1.2
   simp [update, accept, finish, skip, schedule_preserves_behind, waiting]
 
+-- A new frame can change which controls are shown only when it replaces the old one.
+theorem skipped_mode (s : State α) (d : VersoLeanRun.Display.Demand)
+    (skip : (update s (.present d)).2.publication = .hold) :
+    (update s (.present d)).2.toolbar.mode = s.toolbar.mode := by
+  simp [update, accept, finish] at skip
+  have parked : (Phase.parked == Phase.busy) = false := rfl
+  simp [update, accept, finish, skip, schedule, parked]
+  split <;> cases h : s.demand with
+  | none => simp [State.toolbar, h]
+  | some action => cases action <;> simp [State.toolbar, h]
+
+theorem step_requires_playback (s : State α) (h : s.toolbar.canStep = true) :
+    s.toolbar.mode = .playback := by
+  simp [State.toolbar, State.canStep] at h
+  have step := h.1.2
+  have demand : s.demand = some .step := by
+    generalize s.demand = d at step ⊢
+    cases d with
+    | none => contradiction
+    | some d => cases d <;> first | rfl | contradiction
+  simp [State.toolbar, demand]
+
 -- Terminal errors and final frames cannot disappear behind an edit.
 theorem terminal_visible (s : State α) :
     (update s (.present .error)).2.publication = .swap ∧

@@ -49,6 +49,8 @@ try {
   drag.event("present", "step");
   drag.event("edit", [2]);
   assert.equal(drag.event("present", "refine"), false);
+  assert.equal(drag.toolbar.mode, "playback", "a skipped paint keeps the visible controls");
+  assert.equal(drag.toolbar.activity, "advancing");
   drag.event("restart");
   drag.event("present", "step");
   drag.event("step");
@@ -59,6 +61,8 @@ try {
     drag.event("present", "idle");
     drag.event("edit", [4]);
     assert.equal(drag.event("present", end), true);
+    assert.equal(drag.toolbar.mode, "finished");
+    assert.equal(drag.toolbar.activity, end === "done" ? "complete" : "failed");
     assert.equal(timers.size, 0);
     drag.event("restart");
   }
@@ -72,6 +76,8 @@ try {
     return timers.keys().next().value();
   };
   live.event("present", "idle");
+  assert.equal(live.toolbar.mode, "adjust");
+  assert.equal(live.toolbar.activity, "ready");
   assert.equal(timers.size, 0);
   live.event("edit", "1");
   live.event("edit", "2");
@@ -81,11 +87,15 @@ try {
   assert.equal(timers.size, 0);
   live.event("present", "refine");
   live.event("suspend", true);
+  assert.equal(live.toolbar.activity, "paused");
   assert.equal(timers.size, 0);
   live.event("suspend", false);
+  assert.equal(live.toolbar.activity, "updating");
   runNext();
   assert.deepEqual(sent, [dispatch("2"), dispatch("4")]);
   live.event("present", "refine");
+  assert.equal(live.toolbar.mode, "adjust");
+  assert.equal(live.toolbar.activity, "updating");
   runNext();
   assert.deepEqual(sent, [dispatch("2"), dispatch("4"), advance]);
   live.event("present", "step");
@@ -93,7 +103,7 @@ try {
   live.event("suspend", true);
   live.event("toggle");
   live.event("step");
-  assert.equal(live.toolbar.playing, false);
+  assert.equal(live.toolbar.activity, "paused");
   assert.equal(live.toolbar.canStep, false);
   assert.equal(timers.size, 0);
   live.event("suspend", false);

@@ -115,7 +115,7 @@ const bind = (kind, notify = () => {}) => execution.bind({
   let run, listening = false;
   const notices = [];
   const close = bind("automaton", snapshot => {
-    if (!listening || snapshot.playing) return;
+    if (!listening || snapshot.activity === "playing") return;
     notices.push([snapshot.state, snapshot.ready]);
     execution.control(run, "step");
   });
@@ -197,7 +197,7 @@ const bind = (kind, notify = () => {}) => execution.bind({
   mock.timers.tick(1);
   assert.equal(execution.current.state, "advancing");
   edit(6);
-  assert.equal(execution.current.playing, false);
+  assert.equal(execution.current.activity, "advancing");
   const replacement = await start();
   assert.equal(worker.terminated, true);
   assert.notEqual(replacement.run, run);
@@ -272,7 +272,7 @@ const bind = (kind, notify = () => {}) => execution.bind({
   assert.equal(takeResult(shown), null);
   assert.equal(takeResult(execution.current).result.label, "2");
   assert.equal(takeResult(execution.current), null);
-  assert.equal(execution.current.playing, false);
+  assert.equal(execution.current.activity, "paused");
   assert.equal(execution.current.state, "success");
   assert.deepEqual(worker.messages.map(m => m.operation), ["open", "invoke"]);
   close();
@@ -358,7 +358,7 @@ const bind = (kind, notify = () => {}) => execution.bind({
   last.reply("failed", "worker failed");
   await flush();
   assert.equal(execution.current.state, "failed");
-  assert.equal(execution.current.playing, false);
+  assert.equal(execution.current.activity, null);
   assert.ok(last.terminated);
   unbind();
 }

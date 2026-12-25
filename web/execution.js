@@ -5,8 +5,8 @@ import { LivePlayer } from "./live.js";
 
 export const busyStates = new Set(["loading", "running", "loading view", "advancing"]);
 
-const emptyView = { viewPayload: null, retained: false, ready: false, playing: false, customStoppable: false,
-  demand: null, behind: false, canStep: false };
+const emptyView = { viewPayload: null, retained: false, ready: false, customStoppable: false,
+  mode: null, activity: null, behind: false, canStep: false };
 const idle = { ...emptyView, state: "idle", text: "", progress: null, resultInput: null,
   hasSession: false, delay: 200 };
 
@@ -170,7 +170,7 @@ export class Execution {
     if (stage.token !== this.#token || stage !== this.current.viewPayload?.stage) return;
     ++this.#token;
     if (!this.#drive("present", stage.demand) || stage !== this.current.viewPayload?.stage) return;
-    try { swap(); }
+    try { swap(this.#player.toolbar.mode); }
     catch (error) {
       if (stage === this.current.viewPayload?.stage) this.viewError(undefined, error);
       return;
@@ -220,7 +220,8 @@ export class Execution {
     if (active !== this.current.active) this.#update({ active });
   }
   setPlaying(playing) {
-    if (playing !== this.current.playing) this.#update({ playing });
+    const activity = playing ? "playing" : null;
+    if (activity !== this.current.activity) this.#update({ activity });
   }
   setStoppable(customStoppable) {
     if (customStoppable !== this.current.customStoppable) this.#update({ customStoppable });

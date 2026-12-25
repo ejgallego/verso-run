@@ -1,15 +1,16 @@
 # Next steps
 
 Readers should be able to pan and zoom the Mandelbrot explorer while Lean
-refines the image. First review the remaining browser code and measure
-what it costs to load the controller in the Infoview.
+refines the image. First measure what it costs to load the controller
+in the Infoview.
 
 ## Starting point
 
 Lean owns the model, typed controls and the decision to step,
 refine, wait or finish. Each placement has an [execution controller](web/execution.js).
 [Lean playback](src/playback/VersoLeanRun/Playback.lean) orders live edits
-and Steps. [The browser](web/live.js) applies those decisions and
+and Steps, chooses the controls for each accepted frame and reports
+activity between frames. [The browser](web/live.js) applies those decisions and
 [the presenter](web/presenter.js) waits for the frame. Recorded sequences
 use a [local clock](web/playback.js) and can seek without a live session.
 
@@ -23,34 +24,26 @@ See [internals](docs/internals.md) for the execution model and
 
 ## Working order
 
-### 1. Review what the browser still owns
-
-Lean now decides whether a Step can be accepted. Stop, replacement,
-unmount and worker failure share [one cleanup path](web/host.js).
-Trace a live edit through the toolbar, worker and presenter. Look for
-decisions the browser still repeats after Lean has made them. Keep Stop
-synchronous even when the controller fails.
-
-Start with the existing controls. Test rapid edits on both sides of a Step,
-a skipped frame during a drag, suspension, Stop and a late callback after
-Restart. For example, move a slider, click Step and move it again.
-The step must use the first value, and the final frame must use the second.
-A retired control must never send input to its replacement.
-
-### 2. Measure the cost of the Infoview runtime
+### 1. Measure the cost of the Infoview runtime
 
 Measure the widget bundle, its time to first Run and its memory with two
 placements. Check whether the VIR widget shell can load the trusted playback
 program without embedding another runtime loader. Preserve independent
-program verification, explicit retry and cancellation.
+program verification, explicit retry and cancellation. Stop must remain
+synchronous even when the controller fails.
 
-### 3. Define a complete input target and try it in a document
+### 2. Bind one complete target to a canvas in a document
 
-Use the [standalone viewport experiment](docs/display-inputs.md) to decide what
-a Lean author needs to declare. Start with a single canvas and the existing
-[Lean target](tests/viewport/Viewport.lean) of center, zoom and iteration limit.
-Compare a small adapter over the current control record with a change to the
-worker contract. Prefer the smaller change that preserves the complete target.
+Start with the [standalone viewport experiment](docs/display-inputs.md).
+Use one `Display.controls` record for the two center coordinates, zoom and
+iteration limit. Bind the center fields to the canvas and keep sliders for
+zoom and limit. Lean can reconstruct the [viewport target](tests/viewport/Viewport.lean)
+from the four values in the existing worker message.
+
+Check startup above 16 iterations. The model already computes a batch before
+`Display.controls` applies the initial target. Repeating the same bounded
+target should leave the field unchanged. Only a refinement should compute
+the next batch for that target.
 
 The browser converts pointer and keyboard movements to image coordinates
 and accumulates every gesture before replacing a waiting target. Lean bounds
@@ -64,7 +57,7 @@ and Restart. Compare final pixels with a fresh native render. Lowering the
 iteration limit on the same viewport should require no new orbit updates.
 Changing the sampled coordinates must invalidate the old field.
 
-### 4. Qualify the interaction before generalizing it
+### 3. Qualify the interaction before generalizing it
 
 Check keyboard focus, pointer cancellation and page scrolling on narrow
 layouts. Exercise Blog, Slides navigation and the Infoview, including two
@@ -91,7 +84,7 @@ Wait for a second concrete use case before designing a general gesture API.
 ## JavaScript maintenance
 
 Count maintained source under `web/` separately from vendored code, tests and
-downloaded assets. At `eb234df` this is 4,611 lines across 24 JavaScript files,
+downloaded assets. At `b39e2fe` this is 4,252 lines across 24 JavaScript files,
 including the optional Cast host. Track changes alongside behavior. In
 particular, check whether a Lean author can add another model without
 editing browser code. Preserve one form validation per incoming worker

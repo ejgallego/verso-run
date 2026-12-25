@@ -66,9 +66,18 @@ inductive Event (α : Type) where
   | present (demand : Demand)
   deriving Repr
 
+-- The mode belongs to the visible frame. Activity can change between paints.
+inductive ControlMode where
+  | playback | adjust | finished
+  deriving BEq, Repr
+
+inductive Activity where
+  | ready | updating | complete | playing | advancing | paused | failed
+  deriving BEq, Repr
+
 structure Toolbar where
-  demand : Demand
-  playing : Bool
+  mode : ControlMode
+  activity : Activity
   canStep : Bool
   behind : Bool
   delay : UInt32
@@ -99,9 +108,20 @@ structure Decision (α : Type) where
 private def State.canStep (s : State α) : Bool :=
   !s.hidden && !s.playing && s.demand == some .step && (s.display || s.phase != .busy)
 
+private def State.toolbar (s : State α) : Toolbar :=
+  let moving := s.phase == .busy || s.behind
+  let (mode, activity) : ControlMode × Activity := match s.demand with
+    | some .step =>
+      (.playback, if s.playing then .playing else if moving then .advancing else .paused)
+    | some .done => (.finished, .complete)
+    | some .error => (if s.display then .finished else .playback, .failed)
+    | demand =>
+      (.adjust, if s.hidden then .paused else if demand == some .refine || moving then .updating else .ready)
+  { mode, activity, canStep := s.canStep, behind := s.behind, delay := s.delay }
+
 private def finish (s : State α) (effect : Effect α) (publication := Publication.hold) :
     State α × Decision α :=
-  (s, ⟨⟨s.demand.getD .idle, s.playing, s.canStep, s.behind, s.delay⟩, publication, effect⟩)
+  (s, ⟨s.toolbar, publication, effect⟩)
 
 private def terminal (d : Demand) : Bool := d == .done || d == .error
 

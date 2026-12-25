@@ -434,6 +434,13 @@ listener can stop a restart before it resumes playback. Play publishes
 its new state before the host sends `start`. An intervening pause, edit
 or suspension can therefore prevent an unwanted advance.
 
+Lean reports the control mode and current activity separately. The mode
+travels with the painted frame. A step proposal shows playback controls,
+an idle or refining display keeps its sliders, and a finished display locks
+them. A skipped paint leaves the previous controls in place. Activity can
+change between paints. For example, suspending a refinement changes
+Updating to Paused without replacing the image or moving keyboard focus.
+
 The queue is polymorphic in the target. VIR keeps a reference to each
 complete target while it waits. The scheduler never reads the contents.
 The host creates a new target for each edit and the worker validates
