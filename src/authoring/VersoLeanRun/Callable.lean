@@ -169,6 +169,9 @@ meta def describeEntry (config : Config) (name : Name) (source : Syntax) : DocEl
   let callableType ← if value == mkConst name then pure info.type else Lean.Meta.inferType value
   let callSignature ← match ← Vir.Interface.analyzeExportInterface callableType with
     | .ok sig => pure sig
+    | .error (.classification (.inContext (.signatureResult _) .leanIO)) =>
+      throwErrorAt config.entry "Lean Run entry '{name}' has type {info.type}.\n\
+        Lean's IO cannot run in the browser. Move I/O to the document build and export a pure function."
     | .error error => throwErrorAt config.entry
         "Lean Run entry '{name}' has an unsupported VIR interface.\n\
           Type: {info.type}\nVIR: {error.toMessageData}"

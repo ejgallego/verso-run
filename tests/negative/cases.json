@@ -62,8 +62,7 @@
     "contains": [
       "Lean Run entry 'echoIo'",
       "String → IO String",
-      "supported by VIR",
-      "effect: io",
+      "IO cannot run in the browser",
       "Move I/O"
     ],
     "line": 7
