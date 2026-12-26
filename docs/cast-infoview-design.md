@@ -71,7 +71,10 @@ shell.
 - **Optional build targets**: `VersoLeanRunCast`, `VersoLeanRunCastSetup`, and
   `LeanRunInfoviewDemo` stay outside `@[default_target]` so ordinary site
   builds do not require bundling `CastWidget.mjs` or preparing `.vir/`.
-  Standard Lake targets (`castInfoviewAssets`, `castWidgetBundle`) and
-  `lake run setup-cast` prepare them on demand and track edits automatically.
+  The `castInfoviewAssets` target stages only `.vir/infoview.wasm` and
+  repairs missing or damaged bytes. Widget props carry the runtime manifest.
+  The first live example fetches the controller from the playback RPC.
+  The `castWidgetBundle` target tracks changes to the browser sources.
+  `lake run setup-cast` builds both targets.
 - **Bundled fonts**: `scripts/cast-build.mjs` strips legacy `.woff`/`.ttf`
   fallbacks from Verso's vendored `katex.min.css`, embedding `.woff2` only.

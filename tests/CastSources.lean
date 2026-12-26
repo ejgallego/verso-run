@@ -296,9 +296,11 @@ run_cmd do
   IO.FS.writeFile "_out/cast-placement/rich-document.json" (Lean.toJson richPart).compress
   IO.FS.writeFile "_out/cast-placement/rich-contracts.json" (Lean.Json.arr richContracts).compress
   IO.FS.writeFile "_out/cast-math/document.json" (Lean.toJson (%doc CastMathDoc)).compress
-  let diskManifest ← IO.ofExcept <| Lean.Json.parse (← IO.FS.readFile ".vir/infoview-runtime.json")
-  unless VersoLeanRun.Cast.runtimeManifest == diskManifest do
-    throw <| IO.userError "VersoLeanRun.Cast.runtimeManifest does not match .vir/infoview-runtime.json"
+  let manifest := VersoLeanRun.Cast.widgetProps.runRuntimeManifest
+  unless (← IO.ofExcept (manifest.getObjValAs? String "contentId")) ==
+      VersoLeanRun.Cast.widgetProps.expectedRuntimeContentId do
+    throw <| IO.userError "Cast runtime manifest and expected content ID disagree"
+  IO.FS.writeFile "_out/cast-placement/runtime.json" manifest.compress
   unless (VersoLeanRun.Cast.runtimeManifest.getObjVal? "descriptor").toOption != some .null do
     throw <| IO.userError "VersoLeanRun.Cast.runtimeManifest has null descriptor"
   unless VersoLeanRun.Cast.widgetProps.expectedRuntimeContentId == VersoLeanRun.Cast.expectedRuntimeContentId &&

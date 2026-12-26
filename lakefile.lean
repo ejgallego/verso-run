@@ -333,47 +333,25 @@ private def traceRequiredDir (dir : System.FilePath) (exts : Array String) : Job
   for entry in files.qsort (·.toString < ·.toString) do
     addTrace (← computeTrace entry)
 
-private def stagedAssetsDigest (wasm manifest playback : System.FilePath) : IO (Option String) := do
-  if !(← wasm.pathExists) || !(← manifest.pathExists) || !(← playback.pathExists) then
-    return none
-  let hWasm := Hash.ofByteArray (← IO.FS.readBinFile wasm)
-  let hManifest := Hash.ofByteArray (← IO.FS.readBinFile manifest)
-  let hPlayback := Hash.ofByteArray (← IO.FS.readBinFile playback)
-  return some s!"wasm={hWasm}\nmanifest={hManifest}\nplayback={hPlayback}\n"
-
 target castInfoviewAssets (_pkg) : System.FilePath := do
   let tool ← «lean-run-infoview-assets».fetch
   let ws ← getWorkspace
   tool.mapM fun tool => do
-    let rootDir ← IO.FS.realPath ws.root.dir
-    let outDir := rootDir / ".vir"
-    let wasm := outDir / "infoview.wasm"
-    let manifest := outDir / "infoview-runtime.json"
-    let playback := outDir / "playback.json"
-    let stamp := outDir / ".infoview-assets.hash"
+    let wasm := (← IO.FS.realPath ws.root.dir) / ".vir/infoview.wasm"
     addTrace (← computeTrace tool)
-    addPureTrace "cast-infoview-assets/v3" "Cast infoview asset contract"
-    addPureTrace outDir.toString "Cast infoview output directory"
-    let stagedOk ← do
-      let some actual ← stagedAssetsDigest wasm manifest playback | pure false
-      if !(← stamp.pathExists) then
-        pure false
-      else
-        pure ((← IO.FS.readFile stamp) == actual)
-    unless stagedOk do
-      removeFileIfExists wasm
-      removeFileIfExists stamp
+    addPureTrace wasm.toString "Cast infoview Wasm destination"
+    -- Lake ordinarily trusts the cached output hash. A client can lose or
+    -- damage the staged file without changing any of the build inputs.
+    if ← wasm.pathExists then
+      let cached ← Hash.load? (System.FilePath.mk (wasm.toString ++ ".hash"))
+      unless cached == some (← computeFileHash wasm) do
+        removeFileIfExists (System.FilePath.mk (wasm.toString ++ ".trace"))
     buildFileUnlessUpToDate' wasm do
       proc {
         cmd := (← IO.FS.realPath tool).toString
-        args := #[outDir.toString]
+        args := #[wasm.toString]
         env := ← getAugmentedEnv
       }
-      let some actual ← stagedAssetsDigest wasm manifest playback
-        | error s!"Prepared Cast infoview assets missing under {outDir}"
-      IO.FS.writeFile stamp actual
-    addTrace (← computeTrace manifest)
-    addTrace (← computeTrace playback)
     return wasm
 
 private def requireWorkspacePkgDir (ws : Workspace) (name : Lean.Name) : JobM System.FilePath := do

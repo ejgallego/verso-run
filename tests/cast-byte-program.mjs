@@ -11,7 +11,7 @@ const virManifest = JSON.parse(await readFile(resolve(vir, "package.json"), "utf
 const nodeEntry = virManifest.exports["./node"] ?? "./web/src/vir-runtime-node.js";
 const { prepareRuntime } = await import(pathToFileURL(resolve(vir, nodeEntry)));
 
-const runtimeManifest = JSON.parse(await readFile(resolve(root, ".vir/infoview-runtime.json"), "utf8"));
+const runtimeManifest = JSON.parse(await readFile(resolve(root, "_out/cast-placement/runtime.json"), "utf8"));
 const wasmBytes = new Uint8Array(await readFile(resolve(root, ".vir/infoview.wasm")));
 const contracts = JSON.parse(await readFile(resolve(root, "_out/cast-placement/contracts.json"), "utf8"));
 
