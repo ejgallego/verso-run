@@ -1,0 +1,30 @@
+/* Example pages place each function beside its result when there is room,
+   and keep prose at a readable width. */
+main { --verso-content-max-width: 78rem; }
+main section > :is(p, ul, ol) { max-width: 44rem; }
+main section > .hl.lean.block {
+  padding: .9rem 1.5rem;
+  border-left: 3px solid #dce3e9;
+  font-size: .9rem;
+  line-height: 1.6;
+}
+/* Patterns line up only in a fixed-width font. */
+main .lean-run textarea {
+  height: 11.5rem;
+  font: .8rem/1.25 ui-monospace, Menlo, Consolas, monospace;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+@media screen and (min-width: 75rem) {
+  main .lean-run {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  main .lean-run-source { padding: 1.25rem 1.5rem; }
+  main .lean-run-console {
+    border-top: 0;
+    border-left: 1px solid var(--lean-run-line);
+    border-radius: 0 8px 8px 0;
+  }
+}

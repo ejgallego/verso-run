@@ -11,6 +11,39 @@ from urllib.request import urlopen
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parent.parent
+# Feature pages once published at the site root; each address must keep working.
+MOVED = ['Anchored-source/', 'Color-sampler/', 'Exact-natural-numbers/',
+         'Exact-natural-numbers/Another-independent-greeting/', 'Greeting/', 'HTML-greeting/',
+         'Illuminate-diagrams/', 'Mandelbrot-explorer/', 'Multiline-text/', 'Ordinary-Lean/',
+         'Pascal___s-triangle/', 'Stack-calculator/', 'Stack-stepper/', 'Try-Stop/',
+         'Typed-inputs/', 'Typed-rendering/']
+
+
+def check_lean(code, keyword='def'):
+    """Verso supplies hover information and the theme distinguishes token kinds."""
+    assert code.locator('.keyword.token').first.text_content() == keyword
+    assert code.evaluate("""block => {
+        const name = block.querySelector('.const.token[data-verso-hover]');
+        return name && getComputedStyle(name).color !==
+            getComputedStyle(block.querySelector('.keyword.token')).color;
+    }"""), code.text_content()
+
+
+def check_moved(browser, base):
+    """Old addresses reach their page, with and without JavaScript, at phone width."""
+    for script in [True, False]:
+        with browser.new_context(java_script_enabled=script,
+                                 viewport={'width': 390, 'height': 900}) as context:
+            page = context.new_page()
+            for old in MOVED:
+                suffix = '?from=old#section' if script else ''
+                page.goto(base + old + suffix, wait_until='commit')
+                page.wait_for_url(base + 'checks/' + old + suffix)
+                assert page.locator('main h1').count() == 1, old
+                if script:
+                    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), old
+
+
 parser = argparse.ArgumentParser()
 parser.add_argument('--url', default='https://ejgallego.github.io/verso-run/')
 parser.add_argument('--revision', help='require the immutable deployed source revision and a clean build')
@@ -29,12 +62,12 @@ with ExitStack() as servers:
     local_manifest = json.loads((root / 'lake-manifest.json').read_text())
     assert build_identity['dependencies'] == {p['name']: p['rev'] for p in local_manifest['packages']}
     plans = {}
-    for genre, path in [('Manual', ''), ('Blog', 'blog/'), ('Slides', 'slides/')]:
+    for genre, path in [('Examples', ''), ('Manual', 'checks/'), ('Blog', 'blog/'), ('Slides', 'slides/')]:
         with urlopen(base + path + 'lean-run/publication.json') as response:
             plans[genre] = json.load(response)
         assert plans[genre] == json.loads((root / '_out/html-multi' / path / 'lean-run/publication.json').read_text())
     shared_hashes = {}
-    for genre, path in [('Manual', ''), ('Blog', 'blog/'), ('Slides', 'slides/')]:
+    for genre, path in [('Examples', ''), ('Manual', 'checks/'), ('Blog', 'blog/'), ('Slides', 'slides/')]:
         shared_hashes[genre] = {}
         assert plans[genre]['playback'] == plans['Manual']['playback']
         pack = plans[genre]['playback']['pack']
@@ -46,13 +79,13 @@ with ExitStack() as servers:
             assert contents == (root / '_out/html-multi' / path / 'lean-run' / name).read_bytes(), (genre, name)
             shared_hashes[genre][name] = hashlib.sha256(contents).hexdigest()
     plan = plans['Manual']
-    runtime_path = plan['runtimeManifest']
+    runtime_path = 'checks/' + plan['runtimeManifest']
     local_runtime = json.loads((root / '_out/html-multi' / runtime_path).read_text())
     with urlopen(base + runtime_path) as response:
         assert json.load(response) == local_runtime
     assert build_identity['runtime'] == local_runtime['contentId']
-    checks = ['Manual, Blog, and Slides publications match validated local programs and runtime',
-              'all three genres serve the same Lean playback program and the accepted browser assets']
+    checks = ['all four publications match validated local programs and runtime',
+              'all four publications serve the same Lean playback program and the accepted browser assets']
 
     def oracle(role, value, genre):
         executable = 'lean-run-blog-oracle' if genre in ['Blog', 'Slides'] else 'lean-run-oracle'
@@ -72,51 +105,78 @@ with ExitStack() as servers:
         response = page.goto(base)
         assert response.status == 200
         for label, path in [
-            ('Explore the manual', 'Greeting/'),
-            ('see its source anchors', 'Anchored-source/'),
-            ('Try a runnable page', 'blog/page/'),
-            ('read the runnable post', 'blog/notes/2026-10-8-running-lean-in-a-post/'),
-            ('Try the runnable slides', 'slides/'),
-            ('User guide', 'guide/'),
-            ('View API reference', 'api/'),
-            ('Step through a stack program', 'Stack-stepper/'),
-            ('Explore Game of Life', 'Game-of-Life/'),
-            ('Draw a canvas and orbit a 3D scene', 'Typed-rendering/'),
+            ('How the rules work', 'Cellular-automata/'),
+            ('leanRun reference', 'guide/reference/'),
+            ('user guide', 'guide/'),
+            ('view API', 'api/'),
+            ('examples', 'Cellular-automata/'),
+            ('blog page', 'blog/page/'),
+            ('post', 'blog/notes/2026-10-8-running-lean-in-a-post/'),
+            ('slide deck', 'slides/'),
         ]:
             link = page.get_by_role('link', name=label, exact=True)
             assert link.evaluate('(e) => e.href') == base + path
         infoview = page.get_by_role('link', name='Lean infoview demo', exact=True)
         assert infoview.get_attribute('href') == 'https://github.com/ejgallego/verso-run/tree/main/demo/infoview#readme'
-        assert page.get_by_role('heading', name='Slides', exact=True).count() == 1
-        # demo-landing.css picks the wide Views card and the plain closing section
-        # by position, so the home page must keep this order.
         sections = page.evaluate('''() => [...document.querySelectorAll("article.landing > section > h2")]
             .map(h => h.textContent.trim())''')
-        assert sections == ['Manual', 'Blog', 'Slides', 'Views', 'In the editor', 'Write your own examples'], sections
+        assert sections == ['More examples', 'Write your own example', 'Where can I use it?'], sections
+        # Every card opens an existing page and shows a picture drawn by its example.
+        cards = page.locator('.gallery > li')
+        assert cards.count() == 7
+        for card in cards.all():
+            assert card.locator('.plate svg, .plate span').count()
+            assert page.request.get(card.locator(':scope > a').evaluate('a => a.href')).status == 200
+            check_lean(card.locator('code.hl.lean.block').first)
+        check_lean(cards.last.locator('code.hl.lean.block').last, 'theorem')
+        # At full width the large card and the sort leave no gap in the grid.
         page.set_viewport_size({'width': 1280, 'height': 900})
-        cards = page.evaluate('''() => [...document.querySelectorAll("article.landing > section")]
-            .map(s => [Math.round(s.getBoundingClientRect().width), getComputedStyle(s).borderTopStyle])''')
-        assert cards[3][0] > 1.5 * cards[0][0] and cards[5][1] == 'none' and cards[4][1] == 'solid', cards
-        # At medium widths Slides spans both columns, so no card sits alone on a row.
-        page.set_viewport_size({'width': 800, 'height': 900})
-        tops = page.evaluate('''() => [...document.querySelectorAll("article.landing > section")]
-            .map(s => Math.round(s.getBoundingClientRect().top))''')
-        assert tops[0] == tops[1] < tops[2] < tops[3] == tops[4] < tops[5], tops
+        boxes = page.evaluate('''() => [...document.querySelectorAll(".gallery > li")]
+            .map(card => card.getBoundingClientRect()).map(r => [r.left, r.right].map(Math.round))''')
+        assert boxes[1][1] == boxes[2][1] == boxes[5][1] == boxes[6][1] and boxes[0][0] == boxes[6][0], boxes
+        # The opening example replaces its picture with a live canvas.
+        stage = page.locator('.stage')
+        check_lean(stage.locator('code.hl.lean.block'))
+        assert stage.locator(':scope > svg').is_visible()
+        stage.locator('[type=submit]').click()
+        stage.locator('canvas[data-preview=current]').wait_for(timeout=30000)
+        stage.get_by_role('slider', name='Rule').fill('90')
+        stage.get_by_text('Rule 90, 84 rows').wait_for(timeout=30000)
+        assert not stage.locator(':scope > svg').is_visible()
         for width in [1280, 390]:
+            page.goto(base)
             page.set_viewport_size({'width': width, 'height': 900})
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             page.screenshot(path=str(root / f'_out/landing-{width}.png'), full_page=True)
+            assert page.locator('.gallery code').evaluate_all(
+                'blocks => blocks.every(e => e.scrollWidth <= e.clientWidth)'), width
+            # The sorting card must remain a real tab stop even in the desktop grid.
+            page.locator('.gallery li > a').nth(-2).focus()
+            last_link = page.locator('.gallery .full > a:focus-visible')
+            page.keyboard.press('Tab')
+            assert last_link.count() == 1, width
+            page.keyboard.press('Enter')
+            page.wait_for_url(base + 'Proved-sorting/')
+            check_lean(page.locator('.lean-run-source code.hl.lean.block').first)
         # Only the home page is laid out as cards; other Blog pages keep one column.
         for path in ['blog/', 'blog/page/', 'blog/notes/2026-10-8-running-lean-in-a-post/']:
             page.goto(base + path)
             assert page.locator('article.landing').count() == (1 if path == 'blog/' else 0), path
+        check_moved(browser, base)
+        if args.site:
+            # GitHub Pages serves the site below the host root.
+            directory = (root / args.site).resolve()
+            with serve_directory(directory.parent) as parent:
+                check_moved(browser, parent + directory.name + '/')
+        checks.append('former page addresses reach their page at the host root and below it'
+                      if args.site else 'former page addresses reach their page')
         page.goto(base)
-        checks.append('landing links resolve to all three genres and the views; cards keep their order; both viewports fit')
+        checks.append('landing and Manual highlight Lean; sorting opens by keyboard at both widths; the opening example runs')
         for path, declaration, role, value, genre in [
-            ('Greeting/', 'LeanRunGate.greet', 'greet', '世界 🌍', 'Manual'),
-            ('Exact-natural-numbers/', 'LeanRunGate.double', 'double', '9007199254740993', 'Manual'),
-            ('HTML-greeting/', 'LeanRunGate.htmlGreeting', 'htmlGreeting', '<b>& Ada', 'Manual'),
-            ('Illuminate-diagrams/', 'LeanRunGate.diagram', 'diagram', '6', 'Manual'),
+            ('checks/Greeting/', 'LeanRunGate.greet', 'greet', '世界 🌍', 'Manual'),
+            ('checks/Exact-natural-numbers/', 'LeanRunGate.double', 'double', '9007199254740993', 'Manual'),
+            ('checks/HTML-greeting/', 'LeanRunGate.htmlGreeting', 'htmlGreeting', '<b>& Ada', 'Manual'),
+            ('checks/Illuminate-diagrams/', 'LeanRunGate.diagram', 'diagram', '6', 'Manual'),
             ('blog/page/', 'LeanRunGate.Helper.twice', 'twice', '9007199254740993', 'Blog'),
             ('blog/notes/2026-10-8-running-lean-in-a-post/', 'LeanRunBlog.Examples.greet', 'greet', '世界 🌍', 'Blog'),
             ('blog/notes/2026-10-8-running-lean-in-a-post/', 'LeanRunBlog.Examples.card', 'card', '<b>& Ada', 'Blog'),
@@ -169,13 +229,13 @@ with ExitStack() as servers:
         # Qualify the new bounded controls and inline functions on the actual deployment.
         page.set_viewport_size({'width': 1280, 'height': 1000})
         for genre, path, owner in [
-            ('Manual', '', 'LeanRunGate.Chapter'),
+            ('Manual', 'checks/', 'LeanRunGate.Chapter'),
             ('Blog', 'blog/page/', 'LeanRunBlog.Page'),
             ('Slides', 'slides/', 'LeanRunSlides.Deck')]:
             for role, values in [('flip', ['false', 'true']),
                                  ('increment', ['9007199254740993', '18446744073709551615']),
                                  ('lines', [' a \n世界 🌍\n\n<b>&\n'])]:
-                location = path if genre != 'Manual' else ('Multiline-text/' if role == 'lines' else 'Typed-inputs/')
+                location = path if genre != 'Manual' else path + ('Multiline-text/' if role == 'lines' else 'Typed-inputs/')
                 page.goto(base + location)
                 page.wait_for_selector('.lean-run[data-enhanced]')
                 if genre == 'Slides':
@@ -226,7 +286,7 @@ with ExitStack() as servers:
                 checks.append(path + ': hosted inline ' + function + ' agrees with native Lean')
         # Frames are rendered by Lean in the worker and mounted by the native
         # browser presenter. Compare every displayed frame to Lean.
-        for genre, path in [('Manual', 'Stack-stepper/'), ('Blog', 'blog/page/'),
+        for genre, path in [('Manual', 'checks/Stack-stepper/'), ('Blog', 'blog/page/'),
                             ('Blog', 'blog/notes/2026-10-8-running-lean-in-a-post/'),
                             ('Slides', 'slides/')]:
             page.goto(base + path)
@@ -251,7 +311,7 @@ with ExitStack() as servers:
                 assert form.locator('.lean-run-sequence-position').text_content() == (
                     f"Step {index + 1} of {len(expected['frames'])}: {frame['label']}")
             checks.append(path + ': Lean DOM selection displays every exact native sequence frame')
-        for genre, path in [('Manual', 'Game-of-Life/'), ('Blog', 'blog/page/'),
+        for genre, path in [('Manual', 'checks/Game-of-Life/'), ('Blog', 'blog/page/'),
                             ('Blog', 'blog/notes/2026-10-8-running-lean-in-a-post/'),
                             ('Slides', 'slides/')]:
             page.goto(base + path)
