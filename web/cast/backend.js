@@ -1,4 +1,4 @@
-import { waitForSignal } from "../lifetime.js";
+import { errorPhase, waitForSignal } from "../lifetime.js";
 
 const CUSTOM_UNSUPPORTED_MESSAGE = "Custom result presenters are not supported in the infoview preview yet";
 const RUNTIME_FAILURE_PHASES = new Set(["integrity", "runtime-manifest", "runtime-creation", "compatibility"]);
@@ -44,7 +44,7 @@ export function editorBackend(page, runtime, createWorker) {
         if (!current()) throw new Error("The displayed page was replaced");
         // Both programs verify the same bytes. A late failure must spare a newer retry.
         const onFailure = error => {
-          if (RUNTIME_FAILURE_PHASES.has(error?.phase) && flight.value === wasmBytes) flight.evict();
+          if (RUNTIME_FAILURE_PHASES.has(errorPhase(error)) && flight.value === wasmBytes) flight.evict();
         };
         return {
           onFailure,

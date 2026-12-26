@@ -310,18 +310,18 @@ highlighted source without interactive controls.
 | --- | --- |
 | Lean | `4.37.1` |
 | Verso | `df1f1b371ac1dddb9f817ac91e54f4745ab6e0df` |
-| VIR | `18e93e5d9e06be19e9d2632783af710c03754dc7` |
+| VIR | `f40862f2cfb6352280bdbee272dadaeb213c310f` |
 | Illuminate | `81c656a1af8a0a50a7c40c8a196f599bf35cdd56` |
 | Slides | `803b9b2999de78811c6d8ee39ea749b4029f75f1` |
-| Cast | `343292803e96fb82e994694fcf668ce7f7ad2796` (optional infoview preview) |
-| Runtime content ID | `34fb238836890634ec38d4c2977fe8e8d34c9a862c0f09ab3d97a98b7bca67bb` |
+| Cast | `c71d3c6c2ae05656f7a7223d4a55d4e1a480f855` (optional infoview preview) |
+| Runtime content ID | `f21e208384e47881903204c9d077d1bb4bd9040cb2f12fa4dbeea9cbdd60f571` |
 | Preact (`preact/compat`) | `10.26.4` (tarball SHA256 `3ee2f67884ecaad0652a3bb75d1b6734518dc276f0af653e9fb2d24bfc441c27`, reproduced by `node scripts/vendor-preact.mjs --check`) |
 
 Lake downloads and verifies the runtime for the pinned VIR revision. Authors
 can skip SDK installation and Wasm compilation. The runtime uses compatibility
-version 24, resource descriptor version 2, and manifest version 17. Its pack
+version 26, resource descriptor version 2, and manifest version 17. Its pack
 SHA256 is
-`6ceb4491e4144117fa8b74794afc441d80ed6c27d704f9ade5642e2fb215cfb1`.
+`043735be245d44ae9f2c1895643285b64822fe0f4d697bacf505e0eb92af2091`.
 
 Verso now uses Lean's `Html` type and `html%{…}` syntax. Manual and Blog render
 retained commands through the public `ExternalCode.leanBlock` API. The Verso

@@ -1,13 +1,13 @@
 // One worker owns one VIR program. Terminating this worker cancels synchronous calls.
 import { decodeInput, validateTarget, formatPublishedResult, parseForm, sameForm, hasSession } from "./contract.js";
-import { formatError } from "./lifetime.js";
+import { errorPhase, formatError } from "./lifetime.js";
 import { normalizeResult, defaultNormalizeResult } from "./result.js";
 
-function diagnostic(error, declaration, cleanupError) {
+function diagnostic(error, phase, declaration, cleanupError) {
   const parts = [formatError(error)];
   if (cleanupError !== undefined) parts.push("Cleanup: " + formatError(cleanupError));
   const reason = parts.join(": ");
-  const help = error?.phase
+  const help = phase
     ? "This example's execution resources could not be loaded or verified. Try Run again; if it still fails, contact the document author."
     : "Try Run again; if it still fails, contact the document author.";
   return `Could not run ${declaration}. ${help}\nDetails: ${reason}`;
@@ -170,11 +170,12 @@ export function workerHandler(openProgram, { ownsCanvasPixels = false } = {}) {
       session = null;
       controls = null;
       displayFinished = false;
+      const phase = errorPhase(error);
       postMessage({
         requestId,
         state: "failed",
-        phase: typeof error?.phase === "string" ? error.phase : null,
-        error: diagnostic(error, data.description?.declaration ?? "this example", cleanupError),
+        phase,
+        error: diagnostic(error, phase, data.description?.declaration ?? "this example", cleanupError),
       });
     }
   };

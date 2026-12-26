@@ -139,7 +139,7 @@ def Display.controls {F : Type → Type} (display : Display σ ε α)
   let sliders := (layout.sliders settings).map fun s => { s with value := s.clamp s.value }
   for s in sliders.toArray, i in [:layout.size] do
     if !Display.Slider.hasLabel s.label || s.min >= s.max then
-      throw <| IO.userError s!"Slider {i + 1} needs a nonblank label and increasing bounds"
+      throw <| .new s!"Slider {i + 1} needs a nonblank label and increasing bounds"
   let first := layout.target fun i => (sliders.get i).value
   let initial := display.update display.initial (event first)
   let session ← { display with initial }.start event
@@ -149,7 +149,7 @@ def Display.controls {F : Type → Type} (display : Display σ ε α)
       let target := layout.target fun i => (sliders.get i).clamp (inputs.get i)
       session.dispatch target
     else
-      throw <| IO.userError "Expected one value per slider"
+      throw <| .new "Expected one value per slider"
   return { controls := sliders.toArray, session := { session with dispatch } }
 
 private structure Single (α : Type) where
