@@ -1,4 +1,6 @@
 import React from "react";
+import { prepareRuntime } from "lean-vir";
+import playback from "../../.vir/playback.json";
 import consoleCss from "../lean-run.css";
 import css from "./cast.css";
 import VirShell from "__VIR_SHELL__";
@@ -6,15 +8,23 @@ import workerSource from "__RUN_WORKER__";
 import katex from "__KATEX__";
 import mathCss from "__KATEX_CSS__";
 import { createMathComponent } from "verso-cast/katex";
+import { createInfoviewWidget } from "verso-cast/infoview";
+import { PreviewPanel } from "verso-cast/preview";
 import { parseDescription } from "../contract.js";
 import { singleFlight } from "../lifetime.js";
 import { createRunUi } from "../ui.js";
-import { PageHost } from "./page.js";
 import { editorBackend, decodeBase64 } from "./backend.js";
 
 const RuntimeContext = React.createContext(null);
 const MathFormula = createMathComponent(katex);
 const { RunConsole } = createRunUi(React);
+
+const CastWidget = createInfoviewWidget(VirShell, props =>
+  React.createElement(PreviewPanel, {
+    ...props,
+    retryLabel: "Retry preview",
+    pageErrorTitle: "Page has Lean errors — unaffected Run blocks stay runnable.",
+  }));
 
 // One shared module-lifetime Blob URL for the bundled worker script (never
 // recreated per worker, so terminating workers needs no wrapper monkey-patch).
@@ -114,18 +124,20 @@ export default function Widget(props) {
     return {
       manifest,
       contentId: __RUN_RUNTIME_CONTENT_ID__,
-      bytes(session, signal) { return wasmFlightFor(session, wasmPath).acquire(signal); },
-      evict(session) { wasmFlights.get(session)?.get(wasmPath)?.evict(); },
+      async openPlayback(wasmBytes, signal) {
+        const runtime = await prepareRuntime({ wasmBytes, runtimeManifest: manifest,
+          expectedRuntimeContentId: __RUN_RUNTIME_CONTENT_ID__, signal });
+        return runtime.createProgram({
+          irPackageSet: playback.packages.map(bytes => Uint8Array.from(bytes)),
+          expectedExports: playback.expectedExports, signal,
+        });
+      },
+      wasmFlight(session) { return wasmFlightFor(session, wasmPath); },
     };
   }, [manifest, wasmPath]);
   return React.createElement(RuntimeContext.Provider, { value: runtime },
     React.createElement("style", null, consoleCss),
     React.createElement("style", null, css),
     React.createElement("style", null, mathCss),
-    React.createElement(VirShell, {
-      ...props,
-      pageHost: PageHost,
-      runPlacement: RunPlacement,
-      mathComponent: MathFormula,
-    }));
+    React.createElement(CastWidget, { ...props, runPlacement: RunPlacement, mathComponent: MathFormula }));
 }

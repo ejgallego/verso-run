@@ -64,6 +64,7 @@ def blogMain (theme : Theme) (site : Site) (resources : Vir.Resources.ResourceSe
   let publication ← IO.ofExcept <| preparePublication found resources (presenters := presenters)
   let options := ["--output", destination.toString] ++ (if showDrafts then ["--drafts"] else [])
   let result ← Verso.Genre.Blog.blogMain theme site linkTargets options (components := components)
+    (contentSecurityPolicy := { allowWebAssemblyCompilation := found.any (·.form.isLive) })
   if result == 0 then writePublication destination publication
   return result
 

@@ -1,7 +1,7 @@
 import { MAX_FRAMES, frameErrorText } from "./contract.js";
 import { Playback } from "./playback.js";
 import { formatError } from "./lifetime.js";
-import { LiveFrames, previewScope, waitForPreview } from "./presenter.js";
+import { paintLiveFrame, previewScope, releaseCanvas, waitForPreview } from "./presenter.js";
 
 let nextPanelId = 0;
 
@@ -22,7 +22,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
   const { createElement: h, useLayoutEffect, useRef, useState } = React;
 
   function PlaybackControls({
-    player, playing, behind, ready, replay, primary, playRef, onPlayToggle, position, children,
+    delay, onDelay, playing, behind, ready, replay, primary, playRef, onPlayToggle, position, children,
   }) {
     return h("div", { className: "lean-run-view-toolbar", role: "group", "aria-label": "Playback" },
       h("button", {
@@ -39,8 +39,8 @@ export function createTemporalViews(React, useInert, loadCanvas) {
         h("select", {
           "aria-label": "Delay between steps",
           disabled: !ready,
-          defaultValue: String(player?.delay ?? 200),
-          onChange: event => player.setDelay(Number(event.target.value)),
+          defaultValue: String(delay ?? 200),
+          onChange: event => onDelay(Number(event.target.value)),
         }, [100, 200, 500, 1000, 2000].map(ms =>
           h("option", { key: ms, value: String(ms) }, ms / 1000 + " s"))),
       ),
@@ -78,10 +78,14 @@ export function createTemporalViews(React, useInert, loadCanvas) {
         cursor.current = next;
         setSelected(next);
         await painted;
-        return next < last && target.error.kind === "none";
+        if (scope.closed) return;
+        if (next < last && target.error.kind === "none") player.finish();
+        else player.reset();
       } catch (error) {
-        if (error?.name !== "AbortError") onError(error);
-        return false;
+        if (error?.name !== "AbortError") {
+          player.reset();
+          onError(error);
+        }
       } finally {
         if (loading.current === scope) loading.current = null;
         scope.close();
@@ -90,14 +94,19 @@ export function createTemporalViews(React, useInert, loadCanvas) {
 
     // A keyed cursor owns its first paint. Later selections never publish
     // another result, even when the reader returns to the first frame.
+    const initial = useRef({ loaded: false });
     useLayoutEffect(() => {
-      const scope = previewScope(true);
-      waitForPreview(frameRef.current, scope.signal).then(
-        () => { if (!scope.signal.aborted) onReady(); },
+      const scope = initial.current && previewScope(true);
+      if (scope) waitForPreview(frameRef.current, scope.signal, initial.current).then(
+        () => {
+          if (scope.closed) return;
+          initial.current = null;
+          onReady();
+        },
         error => { if (error?.name !== "AbortError") onError(error); },
       ).finally(() => scope.close());
       return () => {
-        scope.close();
+        scope?.close();
         player.reset();
         loading.current?.close();
       };
@@ -149,7 +158,8 @@ export function createTemporalViews(React, useInert, loadCanvas) {
 
     return h("div", { className: "lean-run-sequence-controls" },
       h(PlaybackControls, {
-        player, playing, position, primary: playLeads, replay: last > 0 && selected === last,
+        delay: player.delay, onDelay: ms => player.setDelay(ms),
+        playing, position, primary: playLeads, replay: last > 0 && selected === last,
         ready: last > 0 && !suspended,
         onPlayToggle: () => {
           if (player.playing) player.pause();
@@ -232,7 +242,7 @@ export function createTemporalViews(React, useInert, loadCanvas) {
     }) : null);
   }
 
-  function TargetSliders({ controls, player, disabled, finished }) {
+  function TargetSliders({ controls, onTarget, disabled, finished }) {
     const [draft, setDraft] = useState(() => controls.map(c => c.value));
     // Multiple inputs can fire before React commits the previous edit.
     const latest = useRef(draft);
@@ -248,33 +258,30 @@ export function createTemporalViews(React, useInert, loadCanvas) {
           type: "range", className: "lean-run-scrubber",
           "aria-label": control.label, min: control.min, max: control.max, step: 1,
           "aria-valuetext": pending ? `${value} requested, frame target ${control.value}` : undefined,
-          value, disabled,
+          value, disabled: disabled || finished,
           onInput: event => {
             const next = latest.current.slice();
             next[i] = event.currentTarget.valueAsNumber;
             latest.current = next;
             setDraft(next);
-            player.retarget(next);
+            onTarget(next);
           },
         }));
     }));
   }
 
   function AutomatonView({
-    hasBoard, stage, content = "html", title, retained, ready, playing, playLeads, player, behind,
-    playRef, stepRef, onPlayToggle, onStep, acceptStage, onCommit, onError,
+    hasBoard, stage, content = "html", title, retained, ready, playing, canStep, playLeads, delay, onDelay, onTarget, behind,
+    playRef, stepRef, onPlayToggle, onStep, onPresent, onError,
   }) {
     const rootRef = useRef(null);
-    const framesRef = useRef(null);
-    if (!framesRef.current) framesRef.current = new LiveFrames(loadCanvas);
-    const frames = framesRef.current;
-    const [activeSlot, setActiveSlot] = useState(0);
+    const surfaces = [useRef(null), useRef(null)];
     const [shownFrame, setShownFrame] = useState(null);
+    const activeSlot = shownFrame?.slot ?? 0;
     useInert(rootRef, retained);
 
     const visible = Boolean(hasBoard ?? stage);
-    // A display shows Play and Step only while its model proposes steps.
-    const showToolbar = !(shownFrame?.controls && shownFrame.demand !== "step");
+    const showToolbar = !shownFrame || shownFrame.mode === "playback";
     // Removing the toolbar drops keyboard focus. Read focus before the commit,
     // while the old buttons are still in the document.
     const toolbarFocused = useRef(false);
@@ -292,20 +299,14 @@ export function createTemporalViews(React, useInert, loadCanvas) {
     }, [showToolbar]);
 
     useLayoutEffect(() => {
-      if (!visible) {
-        frames.reset();
-        setActiveSlot(0);
-        setShownFrame(null);
-      }
-    }, [visible]);
-
-    // Both buffers belong to the board. A stage can be superseded while the
-    // previous frame stays visible.
-    useLayoutEffect(() => {
+      if (!visible) setShownFrame(null);
       if (!visible || content !== "canvas") return;
-      return frames.releaser();
+      // Capture both buffers before React detaches their refs.
+      const canvases = surfaces.map(ref => ref.current);
+      return () => canvases.forEach(releaseCanvas);
     }, [visible, content]);
 
+    // Only an accepted paint swaps the slot, label and controls together.
     useLayoutEffect(() => {
       if (!stage) return;
       let frameError = "";
@@ -315,30 +316,30 @@ export function createTemporalViews(React, useInert, loadCanvas) {
         onError(stage.token, error);
         return;
       }
-      const { done, cancel } = frames.stage(content, stage.data.content, stage.isInitial);
-      done.then(
-        slot => {
-          if (slot === null) return;
-          if (acceptStage && !acceptStage(stage)) return;
-          frames.show(slot);
-          setActiveSlot(slot);
-          setShownFrame(previous => ({
+      const slot = 1 - activeSlot;
+      const scope = previewScope(stage.isInitial);
+      paintLiveFrame(surfaces[slot].current, content, stage.data.content, loadCanvas, scope.signal).then(
+        () => {
+          if (scope.closed) return;
+          onPresent(stage, mode => setShownFrame({
+            slot, mode,
             label: stage.data.label, errorText: frameError,
             caption: content === "canvas" ? stage.data.content.caption : "",
-            demand: stage.demand, controls: stage.controls,
-            run: stage.isInitial ? stage.token : previous?.run,
+            controls: stage.controls,
+            run: stage.run,
           }));
-          onCommit(stage.token);
         },
-        error => onError(stage.token, new Error(formatError(error))),
-      );
-      return cancel;
+        error => {
+          if (scope.signal.reason?.name !== "AbortError") onError(stage.token, new Error(formatError(error)));
+        },
+      ).finally(() => scope.close());
+      return () => scope.close();
     }, [stage?.token]);
 
     const slotProps = slot => {
       const current = slot === activeSlot;
       const props = {
-        ref: frames.refs[slot],
+        ref: surfaces[slot],
         "data-preview": current ? "current" : "next",
         "aria-hidden": current ? "false" : "true",
       };
@@ -360,22 +361,22 @@ export function createTemporalViews(React, useInert, loadCanvas) {
       "aria-busy": retained ? "true" : undefined,
     }, visible ? h("div", { className: "lean-run-automaton-controls" },
       shownFrame?.controls && h(TargetSliders, {
-        key: shownFrame.run, controls: shownFrame.controls, player,
-        finished: shownFrame.demand === "done" || shownFrame.demand === "error",
-        disabled: !ready || retained || shownFrame.demand === "done",
+        key: shownFrame.run, controls: shownFrame.controls, onTarget,
+        finished: shownFrame.mode === "finished",
+        disabled: !ready || retained,
       }),
       !showToolbar ?
         h("output", { className: "lean-run-sequence-position",
           "aria-live": behind ? "off" : "polite" }, shownFrame.label) :
       h(PlaybackControls, {
-        player, playing, behind, ready, primary: playLeads, playRef, onPlayToggle,
+        delay, onDelay, playing, behind, ready, primary: playLeads, playRef, onPlayToggle,
         position: shownFrame?.label ?? "",
       },
         h("button", {
           ref: stepRef,
           type: "button",
           className: "lean-run-step",
-          disabled: !ready || playing,
+          disabled: !ready || !canStep,
           onClick: onStep,
         }, "Step"),
       ),

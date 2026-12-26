@@ -40,12 +40,12 @@ else:
 
 guide = site / 'guide'
 expected = {'index.html', 'find/index.html', 'search/index.html', *[
-    name + '/index.html' for name in ['authoring', 'blog', 'slides', 'hosting', 'troubleshooting']]}
+    name + '/index.html' for name in ['reference', 'authoring', 'blog', 'slides', 'hosting', 'troubleshooting']]}
 assert {str(p.relative_to(guide)) for p in guide.rglob('index.html')} == expected
 plan = json.loads((guide / 'lean-run/publication.json').read_text())
 assert set(plan['programs']) == {'VersoRunGuide.Authoring'}
 assert set(plan['programs']['VersoRunGuide.Authoring']) == {'Demo.greet', 'Demo.card', 'Demo.approach'}
-record('dedicated Verso manual publishes five guide chapters and its own example programs')
+record('dedicated Verso manual publishes six guide chapters and its own example programs')
 
 
 class Page(HTMLParser):
@@ -134,23 +134,45 @@ with serve_directory(served) as base, sync_playwright() as p:
         target = counter.get_by_role('slider', name='Target')
         label = counter.locator('.lean-run-sequence-position')
         count = counter.frame_locator('iframe[data-preview="current"]').locator('body')
+        step = counter.locator('.lean-run-step')
+        play = counter.locator('.lean-run-play')
+        delay = counter.get_by_label('Delay between steps')
         run.click()
-        expect(label).to_have_text('Going to 5', timeout=30000)
-        counter.locator('.lean-run-step').click()
+        expect(label).to_have_text('Target 5', timeout=30000)
+        step.click()
         expect(count).to_have_text('1')
-        counter.locator('.lean-run-delay select').select_option('2000')
-        counter.locator('.lean-run-play').click()
+        # Play advances immediately. Leave time to edit before the following tick.
+        delay.select_option('2000')
+        play.click()
+        expect(play).to_have_text('Pause')
+        expect(count).to_have_text('2')
         target.press('ArrowRight')
-        expect(label).to_have_text('Going to 6')
-        expect(counter.locator('.lean-run-play')).to_have_text('Play')
+        expect(label).to_have_text('Target 6')
+        expect(play).to_have_text('Play')
+        expect(count).to_have_text('2')
+        step.click()
+        expect(count).to_have_text('3')
+        target.press('Home')
+        expect(label).to_have_text('Target 0')
+        step.click()
+        expect(count).to_have_text('2')
+        delay.select_option('100')
+        play.click()
+        expect(count).to_have_text('0')
+        expect(step).to_have_count(0)
+        expect(play).to_have_count(0)
+        target.press('ArrowRight')
+        expect(step).to_be_enabled()
+        step.click()
+        expect(count).to_have_text('1')
         expect(run).to_have_text('Restart')
         run.click()
-        expect(label).to_have_text('Going to 5')
+        expect(label).to_have_text('Target 5')
         expect(target).to_have_value('5')
         expect(count).to_have_text('0')
         counter.locator('.lean-run-stop').click()
         expect(target).to_have_count(0)
-        record(f'live guide counter pauses on slider input, restarts and stops under {prefix}')
+        record(f'live counter pauses on input, reverses, idles, restarts and stops under {prefix}')
         # Follow both sides of the guide/reference boundary after relocation.
         page.get_by_role('link', name='Live automata reference', exact=True).click()
         page.wait_for_url(base + prefix + '/api/VersoLeanRun/Automaton/')
@@ -164,7 +186,7 @@ with serve_directory(served) as base, sync_playwright() as p:
         result.click()
         page.wait_for_url('**/*guide-authoring-setup*')
         page.wait_for_function('document.getElementById("guide-authoring-setup") !== null')
-        for chapter in ['authoring', 'blog', 'slides', 'hosting', 'troubleshooting']:
+        for chapter in ['reference', 'authoring', 'blog', 'slides', 'hosting', 'troubleshooting']:
             page.goto(home + chapter + '/')
             for width in [1280, 390]:
                 page.set_viewport_size({'width': width, 'height': 900})

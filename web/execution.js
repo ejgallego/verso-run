@@ -1,14 +1,14 @@
-import { validateInput } from "./contract.js";
+import { hasSession, validateInput } from "./contract.js";
 import { ExperimentHost } from "./host.js";
 import { formatError, Scope } from "./lifetime.js";
-import { Playback, DisplayPlayback } from "./playback.js";
-import { Presentation } from "./presenter.js";
+import { LivePlayer } from "./live.js";
 
 export const busyStates = new Set(["loading", "running", "loading view", "advancing"]);
 
-const emptyView = { viewPayload: null, retained: false, ready: false, playing: false, customStoppable: false };
+const emptyView = { viewPayload: null, retained: false, ready: false, customStoppable: false,
+  mode: null, activity: null, behind: false, canStep: false };
 const idle = { ...emptyView, state: "idle", text: "", progress: null, resultInput: null,
-  hasSession: false, demand: null, behind: false };
+  hasSession: false, delay: 200 };
 
 export function canSubmit({ state, active, ready }) {
   return active && (!busyStates.has(state) || ready);
@@ -17,14 +17,15 @@ export function canSubmit({ state, active, ready }) {
 // A placement observes one snapshot at a time. Commands always read the
 // newest one, even when the renderer has not committed it yet.
 export class Execution {
-  #presentation = new Presentation();
+  #token = 0;
+  #player;
   #pending = null;
   #notify;
   #host;
   #kind;
+  #live;
   #scalar;
   #restart = false;
-  #resume = false;
 
   constructor(paused = false) {
     this.current = Object.freeze({ ...idle, active: true, paused });
@@ -39,8 +40,9 @@ export class Execution {
     const scope = new Scope();
     this.#notify = notify;
     this.#kind = description.form.presentation.kind;
+    this.#live = hasSession(description.form);
     this.#scalar = description.form.input.kind;
-    this.#restart = this.#resume = false;
+    this.#restart = false;
     if (backend) {
       const host = this.#host = new ExperimentHost(description, (...args) => {
         if (!scope.closed) this.#receive(...args);
@@ -48,20 +50,10 @@ export class Execution {
         if (!scope.closed && this.current.state === "loading") this.#update({ progress });
       });
       scope.add(() => host.dispose());
-      if (this.#live) {
-        const Player = this.#display ? DisplayPlayback : Playback;
-        const player = this.player = new Player(target => this.#presentation.advance(() =>
-          this.#display && target !== null ? host.dispatch(target) : host.advance()
-        ), () => {
-          if (!scope.closed) this.setPlaying(player.playing);
-        });
-        if (this.#display) player.suspend(this.current.paused);
-        scope.add(() => player.reset());
-      }
     }
     scope.add(() => {
-      this.#presentation.reset();
-      this.#pending = this.#notify = this.#host = this.player = null;
+      this.#retire();
+      this.#pending = this.#notify = this.#host = null;
       this.#update(idle);
     });
     this.#transition("idle", idle);
@@ -69,14 +61,11 @@ export class Execution {
   }
 
   get #display() { return this.#kind === "display"; }
-  get #live() { return this.#display || this.#kind === "automaton"; }
 
   #update(patch, transition = false) {
     this.current = Object.freeze({
-      ...this.current, ...patch,
+      ...this.current, ...patch, ...this.#player?.toolbar,
       hasSession: Boolean(this.#host?.session),
-      demand: this.player?.demand ?? null,
-      behind: Boolean(this.player?.behind),
     });
     this.#notify?.(this.current, transition);
   }
@@ -93,19 +82,29 @@ export class Execution {
     if (snapshot !== this.current || !this.#pending) return;
     const detail = this.#pending;
     this.#pending = null;
-    const resume = this.#resume && detail.state === "success";
-    if (resume) this.#resume = false;
     emit(detail);
-    // Play immediately starts an advance. A listener may have stopped,
-    // suspended or replaced this run while observing the initial frame.
-    if (resume && snapshot === this.current) this.player.play();
+    // A listener can replace or stop the placement during result delivery.
+    if (snapshot === this.current && snapshot.ready && snapshot.viewPayload.stage.isInitial)
+      this.#drive("published");
+  }
+
+  #retire() {
+    ++this.#token;
+    this.#dropPlayer();
+  }
+
+  #dropPlayer() {
+    this.#player?.dispose();
+    this.#player = null;
   }
 
   #liveFrame(value, isInitial) {
-    const token = this.#presentation.token;
+    const token = ++this.#token;
+    // Bind controls to the initial frame, not to each changing snapshot.
+    const run = isInitial ? token : this.current.viewPayload.stage.run;
     const stage = this.#display
-      ? { data: value.frame, controls: value.controls, demand: value.demand, token, isInitial }
-      : { data: value, token, isInitial };
+      ? { data: value.frame, controls: value.controls, demand: value.demand, token, run, isInitial }
+      : { data: value, demand: value.error.kind === "none" ? "step" : "error", token, run, isInitial };
     return { stage };
   }
 
@@ -114,11 +113,10 @@ export class Execution {
     if (this.#live && state === "success" && this.current.ready) {
       return this.#update({ viewPayload: this.#liveFrame(value, false) });
     }
-    if (["idle", "stopped", "failed"].includes(state)) this.#resume = false;
-    this.player?.reset();
     const keep = this.#restart && ["idle", "loading", "running", "success"].includes(state);
     this.#restart = keep && state !== "success";
-    if (!keep || state === "idle" || state === "success") this.#presentation.reset();
+    if (!keep) this.#retire();
+    else ++this.#token;
     const view = { ...emptyView };
     if (keep) {
       // Cancel a staged advance while retaining the last visible board.
@@ -127,7 +125,7 @@ export class Execution {
     }
     if (state === "success" && this.#kind !== "text") {
       view.viewPayload = this.#live ? this.#liveFrame(value, true)
-        : { data: value, meta, token: this.#presentation.token };
+        : { data: value, meta, token: this.#token };
       const paused = this.#kind === "custom" && this.current.paused;
       this.#transition(paused ? "paused" : "loading view", view);
     } else {
@@ -147,10 +145,13 @@ export class Execution {
     const { viewPayload, state } = this.current;
     this.#restart = (this.#live || this.#kind === "html" || this.#kind === "sequence") &&
       Boolean(viewPayload) && state !== "invalid input";
-    if (this.#live) {
-      const playing = this.player.playing;
-      if (this.#host.session || this.#host.pending) this.#host.stop("idle");
-      this.#resume = playing;
+    if (this.#live && (this.#host.session || this.#host.pending)) {
+      if (this.#player && this.#player.runtime.status !== "active") this.#retire();
+      if (this.#restart && this.#player) {
+        this.#drive("restart");
+        if (!this.#restart) return;
+      }
+      this.#host.stop("idle");
     }
     this.#update({ resultInput: input });
     this.#host.invoke(input).catch(() => {});
@@ -163,28 +164,28 @@ export class Execution {
     this.#host?.reset();
   }
 
-  acceptStage(stage) {
-    if (stage.token !== this.#presentation.token) return false;
-    if (!this.#display || this.player.acceptFrame(stage.demand)) return true;
-    this.#presentation.finish(stage.token, "skipped");
-    return false;
+  // Host.receive clears the pending worker request before staging its result.
+  // A surface ready to swap is the only remaining completion for that command.
+  present(stage, swap) {
+    if (stage.token !== this.#token || stage !== this.current.viewPayload?.stage) return;
+    ++this.#token;
+    if (!this.#drive("present", stage.demand) || stage !== this.current.viewPayload?.stage) return;
+    try { swap(this.#player.toolbar.mode); }
+    catch (error) {
+      if (stage === this.current.viewPayload?.stage) this.viewError(undefined, error);
+      return;
+    }
+    if (stage !== this.current.viewPayload?.stage) return;
+    const { data, isInitial } = stage;
+    const ready = data.error.kind === "none";
+    const state = ready ? "success" : isInitial ? "invalid input" : "failed";
+    const text = state === "invalid input" ? data.error.value : "";
+    this.#transition(state, { retained: false, ready, text }, ready ? data : null);
   }
 
   viewReady(token, customValue) {
-    if (token !== this.#presentation.token) return;
+    if (token !== this.#token) return;
     const payload = this.current.viewPayload;
-    if (this.#live) {
-      this.#presentation.finish(token, "shown");
-      const { data, demand, isInitial } = payload.stage;
-      if (this.#display) this.player.commit(demand);
-      const ready = data.error.kind === "none";
-      this.#resume &&= isInitial && ready && !this.current.paused && (!this.#display || demand === "step");
-      if (!ready) this.player.pause();
-      const state = ready ? "success" : isInitial ? "invalid input" : "failed";
-      const text = state === "invalid input" ? data.error.value : "";
-      this.#transition(state, { retained: false, ready, text }, ready ? data : null);
-      return;
-    }
     // An error in a later trace frame remains inspectable.
     const invalid = this.#kind === "sequence" && !payload.data.steps.length && payload.data.initial.error.kind === "some";
     this.#transition(invalid ? "invalid input" : "success", { retained: false },
@@ -192,8 +193,8 @@ export class Execution {
   }
 
   viewError(token, error) {
-    if (token !== undefined && token !== this.#presentation.token) return;
-    this.#presentation.reset(error);
+    if (token !== undefined && token !== this.#token) return;
+    ++this.#token;
     if (this.#live) this.stop();
     const text = `Could not display the view. Try Run again. ${formatError(error)}`;
     this.#transition("failed", { ...emptyView, text }, null);
@@ -201,9 +202,10 @@ export class Execution {
 
   setPaused(paused) {
     if (paused === this.current.paused) return;
-    if (paused) this.#resume = false;
-    if (this.#display) this.player?.suspend(paused);
-    else if (paused) this.player?.pause();
+    // A restart keeps the old board. Losing its player must not invalidate
+    // the replacement frame, which will inherit the current visibility.
+    if (this.#player && this.current.retained && this.#player.runtime.status !== "active") this.#dropPlayer();
+    if (this.#player) this.#drive("suspend", paused);
     if (this.#kind === "custom" && this.current.viewPayload &&
         this.current.state === (paused ? "loading view" : "paused")) {
       this.#transition(paused ? "paused" : "loading view", { paused });
@@ -211,29 +213,48 @@ export class Execution {
   }
 
   pausedStash(token) {
-    if (token === this.#presentation.token) this.#transition("paused");
+    if (token === this.#token) this.#transition("paused");
   }
 
   setActive(active) {
     if (active !== this.current.active) this.#update({ active });
   }
   setPlaying(playing) {
-    if (playing !== this.current.playing) this.#update({ playing });
+    const activity = playing ? "playing" : null;
+    if (activity !== this.current.activity) this.#update({ activity });
   }
   setStoppable(customStoppable) {
     if (customStoppable !== this.current.customStoppable) this.#update({ customStoppable });
   }
 
-  step() {
-    if (!this.current.ready || this.current.paused) return;
-    if (this.#display) this.player.requestStep();
-    else void this.player.step();
+  control(run, kind, value) {
+    if (!["toggle", "step", "edit", "delay"].includes(kind)) return;
+    const { active, ready, paused, viewPayload } = this.current;
+    if (this.#live && active && ready && !paused && viewPayload.stage.run === run) this.#drive(kind, value);
   }
 
-  togglePlay() {
-    if (!this.current.ready || this.current.paused) return;
-    if (this.player.playing) this.player.pause();
-    else this.player.play();
+  #drive(kind, value) {
+    try {
+      const runtime = this.#host.controller;
+      if (this.#player && kind === "present" && this.#player.runtime !== runtime) this.#dropPlayer();
+      const player = this.#player ??= new LivePlayer(runtime, effect => {
+        // A Play notification can synchronously stop or replace the run.
+        if (player !== this.#player || !this.current.ready) return;
+        const run = this.current.viewPayload.stage.run;
+        const request = effect.kind === "advance" ? this.#host.advance() : this.#host.dispatch(effect.value);
+        request.catch(error => {
+          if (player === this.#player && run === this.current.viewPayload?.stage?.run) this.viewError(undefined, error);
+        });
+      }, () => {
+        if (player === this.#player) this.#update({});
+      }, {
+        display: this.#display, delay: this.current.delay, hidden: this.current.paused,
+        fail: error => { if (player === this.#player) this.viewError(undefined, error); },
+      });
+      return player.event(kind, value);
+    } catch (error) {
+      this.viewError(undefined, error);
+    }
   }
 
   prepare() {

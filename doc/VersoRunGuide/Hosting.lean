@@ -44,6 +44,15 @@ against their published inventory. A missing resource or an incorrect MIME type
 appears as a loading error in the example; replacing only `index.html` does not
 update its compiled program.
 
+Live displays and automata run a Lean playback controller on the page.
+Allow WebAssembly compilation in the page's Content Security Policy,
+including any policy sent by your web server. For a Manual, see the
+{ref "guide-authoring-setup"}[generator configuration].
+The Blog publisher allows WebAssembly across the site when a published
+page or post includes a live example. Hidden drafts do not count.
+A host that blocks compilation reports a loading error on live examples.
+Recorded traces and scalar calls only use WebAssembly in their workers.
+
 GitHub Pages is one possible host. In the repository's Pages settings, select
 *GitHub Actions* as the source, then configure a workflow to build the document
 and deploy its complete HTML output. GitHub's

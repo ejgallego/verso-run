@@ -8,8 +8,10 @@ live views. Authors define the computation and its display in Lean; readers
 supply inputs and run the published examples in their browser.
 
 Functions can be defined in the document or imported from a Lean module.
-Execution uses [VIR](https://github.com/leanprover/lean-vir) in a dedicated worker;
-**Stop** interrupts a running example. Readers need no Lean installation.
+Each model runs through [VIR](https://github.com/leanprover/lean-vir) in a
+dedicated worker. **Stop** interrupts a running example. Live displays and
+automata also require WebAssembly on the page for their Lean playback
+controller. Readers need no Lean installation.
 Manual, Blog pages and posts, and Slides are supported, and an optional
 [infoview preview](demo/infoview/README.md) runs Manual blocks in VS Code.
 Readers can edit function inputs; editing Lean source in the browser is not
@@ -48,7 +50,7 @@ without installing Lean.
 ## Try it locally
 
 Install [elan](https://github.com/leanprover/elan) and Python 3.11 or later. The checkout selects
-Lean 4.37.0 and fetches its compatible dependencies and runtime automatically.
+Lean 4.37.1 and fetches its compatible dependencies and runtime automatically.
 
 ```sh
 git clone https://github.com/ejgallego/verso-run.git

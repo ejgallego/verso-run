@@ -3,10 +3,10 @@ open Lake DSL
 
 -- VIR's source revision also selects its matching browser runtime.
 require verso from git "https://github.com/leanprover/verso.git" @ "df1f1b371ac1dddb9f817ac91e54f4745ab6e0df"
-require lean_vir from git "https://github.com/leanprover/lean-vir" @ "343309c7a62e9de54ebf8838d368882b7fb1f29f"
+require lean_vir from git "https://github.com/leanprover/lean-vir" @ "18e93e5d9e06be19e9d2632783af710c03754dc7"
 require illuminate from git "https://github.com/leanprover/illuminate" @ "81c656a1af8a0a50a7c40c8a196f599bf35cdd56"
 require «verso-slides» from git "https://github.com/leanprover/verso-slides" @ "803b9b2999de78811c6d8ee39ea749b4029f75f1"
-require «verso-cast» from git "https://github.com/ejgallego/verso-cast" @ "be133f1eac1c7579afb69c463474f731859c9fe5"
+require «verso-cast» from git "https://github.com/ejgallego/verso-cast" @ "343292803e96fb82e994694fcf668ce7f7ad2796"
 
 package verso_run where
   enableArtifactCache := true
@@ -31,6 +31,16 @@ lean_lib VersoLeanRunViews where
     .one `VersoLeanRun.DisplaySession, .one `VersoLeanRun.Automaton,
     .one `VersoLeanRun.Canvas, .one `VersoLeanRun.Scene3D,
     .one `VersoLeanRun.Result]
+
+-- Build the trusted playback program before embedding it in publishers.
+lean_lib VersoLeanRunPlayback where
+  srcDir := "src/playback"
+  roots := #[`VersoLeanRun.Playback]
+
+lean_lib VersoLeanRunPlaybackAssets where
+  srcDir := "src/playback-assets"
+  roots := #[`VersoLeanRun.PlaybackAssets]
+  needs := #[`+VersoLeanRun.Playback:virResourcePack]
 
 lean_lib VersoLeanRunAuthoring where
   srcDir := "src/authoring"

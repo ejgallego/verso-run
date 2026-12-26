@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { formatPublishedResult } from "../web/contract.js";
 import { validateCanvasView } from "../web/canvas.js";
-import { LiveFrames } from "../web/presenter.js";
+import { paintLiveFrame, previewScope } from "../web/presenter.js";
 import { workerHandler } from "../web/worker-core.js";
 
 const red = { r: 220, g: 40, b: 30, a: 255 };
@@ -99,16 +99,14 @@ for (const [label, bad] of [
   assert.throws(() => validateCanvasView(bad), Error, `should reject ${label}`);
 }
 
-// 2. Live frames paint into the hidden surface and keep the shown one until the
-// caller swaps. Pixels reach the canvas without a copy. Both canvases release
-// their GPU backing store, even after React has cleared its refs.
+// 2. Paint only the requested surface. The mounted presenter tests cover
+// swapping and releasing the two buffers.
 const { makeElement, ops } = makeFakeDom();
 const loadCanvas = () => import("../web/canvas.js");
-const canvases = new LiveFrames(loadCanvas);
+const paint = (surface, view, signal = new AbortController().signal) =>
+  paintLiveFrame(surface, "canvas", view, loadCanvas, signal);
 const [shown, hidden] = [makeElement("canvas"), makeElement("canvas")];
-canvases.refs[0](shown);
-canvases.refs[1](hidden);
-assert.equal(await canvases.stage("canvas", validView, true).done, 1, "paint into the hidden surface");
+await paint(hidden, validView);
 assert.equal(hidden.width, 4);
 assert.equal(hidden.height, 3);
 assert.equal(hidden.style.aspectRatio, "4 / 3");
@@ -117,22 +115,20 @@ const putOp = ops.find(op => op[0] === "putImageData");
 assert.ok(putOp, "pixels blitted via putImageData");
 assert.equal(putOp[3], rgba.buffer, "ImageData shares exact Uint8Array backing buffer (zero copy)");
 assert.ok(ops.some(op => op[0] === "fillText" && op[3] === "hi"), "text command executed");
-canvases.show(1);
 
-// A superseded frame draws nothing; an invalid one rejects and keeps the shown frame.
+// A superseded frame draws nothing. An invalid one rejects.
 const drawn = ops.length;
-const superseded = canvases.stage("canvas", { ...validView, pixels: { kind: "none" } });
-superseded.cancel();
-assert.equal(await superseded.done, null);
+const abort = new AbortController();
+const superseded = paint(shown, { ...validView, pixels: { kind: "none" } }, abort.signal);
+abort.abort();
+await assert.rejects(superseded, { name: "AbortError" });
 assert.equal(ops.length, drawn);
 assert.equal(shown.width, 0);
-await assert.rejects(canvases.stage("canvas", { ...validView, width: 0 }).done);
-assert.equal(hidden.width, 4, "the shown frame survives a failed paint");
-await assert.rejects(new LiveFrames(loadCanvas).stage("canvas", validView).done, /Missing staged live preview/);
+await assert.rejects(paint(shown, { ...validView, width: 0 }));
+assert.equal(hidden.width, 4);
+await assert.rejects(paint(null, validView), /Missing staged live preview/);
 
-// Reuse the first buffer for an empty vector frame. No bitmap or opaque
-// background can hide a missing clear.
-canvases.show(await canvases.stage("canvas", validView).done);
+// No bitmap or opaque background can hide a missing clear.
 const dimensions = [];
 for (const key of ["width", "height"]) {
   let current = hidden[key];
@@ -143,27 +139,17 @@ for (const key of ["width", "height"]) {
 }
 const beforeEmpty = ops.length;
 const empty = { ...validView, pixels: { kind: "none" }, commands: [] };
-assert.equal(await canvases.stage("canvas", empty).done, 1);
+await paint(hidden, empty);
 assert.deepEqual(ops.slice(beforeEmpty).filter(([op]) => op === "clearRect"),
   [["clearRect", 0, 0, 4, 3]]);
 
 assert.deepEqual(dimensions, []);
 // Discard the empty stage and repaint the same hidden slot with a new width.
-assert.equal(await canvases.stage("canvas", { ...empty, width: 5 }).done, 1);
+await paint(hidden, { ...empty, width: 5 });
 assert.deepEqual(dimensions, ["width"]);
 assert.equal(hidden.style.aspectRatio, "5 / 3");
 
-const release = canvases.releaser();
-canvases.refs[0](null);
-canvases.refs[1](null);
-release();
-for (const canvas of [shown, hidden]) {
-  assert.equal(canvas.width, 0, "release zeroes canvas width to free GPU backing store");
-  assert.equal(canvas.height, 0, "release zeroes canvas height to free GPU backing store");
-}
-
-// HTML frames load into the hidden sandboxed iframe. A cancelled load stays
-// silent, and a stalled one times out with a message for the reader.
+// HTML frames load in a sandboxed iframe and share the preview deadline.
 const previous = { document: globalThis.document, raf: globalThis.requestAnimationFrame,
   caf: globalThis.cancelAnimationFrame };
 globalThis.document = { hidden: false, addEventListener() {}, removeEventListener() {} };
@@ -178,33 +164,24 @@ try {
     element.load = () => listeners.get("load")?.();
     return element;
   };
-  const pages = new LiveFrames(loadCanvas);
-  const [current, next] = [iframe(), iframe()];
-  pages.refs[0](current);
-  pages.refs[1](next);
-  const first = pages.stage("html", "<p>one</p>", true);
-  assert.equal(next.getAttribute("srcdoc"), "<p>one</p>");
-  assert.equal(current.getAttribute("srcdoc"), null);
-  next.load();
-  assert.equal(await first.done, 1);
-  pages.show(1);
+  const page = iframe();
+  const render = (html, signal) => paintLiveFrame(page, "html", html, loadCanvas, signal);
+  const first = render("<p>one</p>", new AbortController().signal);
+  assert.equal(page.getAttribute("srcdoc"), "<p>one</p>");
+  page.load();
+  await first;
 
-  const cancelled = pages.stage("html", "<p>two</p>");
-  assert.equal(current.getAttribute("srcdoc"), "<p>two</p>");
-  cancelled.cancel();
-  current.load();
-  assert.equal(await cancelled.done, null);
+  const controller = new AbortController();
+  const cancelled = render("<p>two</p>", controller.signal);
+  controller.abort();
+  page.load();
+  await assert.rejects(cancelled, { name: "AbortError" });
 
-  const stalled = new LiveFrames(loadCanvas, 10);
-  stalled.refs[0](current);
-  stalled.refs[1](next);
-  stalled.show(1);
-  await assert.rejects(stalled.stage("html", "<p>three</p>").done,
-    error => error.name === "TimeoutError" && /^Frame loading timed out/.test(error.message));
-  stalled.reset();
-  await assert.rejects(stalled.stage("html", "<p>four</p>", true).done,
-    error => error.name === "TimeoutError" && /^View loading timed out/.test(error.message));
-  assert.equal(next.getAttribute("srcdoc"), "<p>four</p>", "reset paints the first frame into slot 1 again");
+  for (const initial of [false, true]) {
+    const scope = previewScope(initial, 10);
+    const message = initial ? /^View loading timed out/ : /^Frame loading timed out/;
+    await assert.rejects(render("<p>stalled</p>", scope.signal), { name: "TimeoutError", message });
+  }
 } finally {
   for (const [name, value] of [["document", previous.document],
     ["requestAnimationFrame", previous.raf], ["cancelAnimationFrame", previous.caf]]) {

@@ -11,6 +11,8 @@ module.
 | Library | Source directory | Owned modules |
 | --- | --- | --- |
 | `VersoLeanRunViews` | `src/views/` | `Views`, `Frame`, `Sequence`, `Display`, `DisplaySession`, `Automaton`, `Canvas`, `Scene3D`, `Result` |
+| `VersoLeanRunPlayback` | `src/playback/` | `Playback` orders live requests and decides when to show a frame |
+| `VersoLeanRunPlaybackAssets` | `src/playback-assets/` | `PlaybackAssets` supplies the controller pack and expected export signatures to native generators |
 | `VersoLeanRunAuthoring` | `src/authoring/` | `Model`, `Callable`, `Anchored`, `Inline`, `Render`, `Collect`, `Contract`, `Preview` |
 | `VersoLeanRun` | `src/manual/` | Manual facade and `Manual` |
 | `VersoLeanRunPublish` | `src/publication/` | `Publish`, `Publication`, `ResultPresenter` |
@@ -235,7 +237,7 @@ and alternative embedding APIs remain deferred.
 Each placement opens its program in its own worker before it runs anything. Opening
 fetches the publication plan, starts the worker and sends it an `open` message; VIR then
 fetches, verifies and instantiates the runtime and program, and the worker replies
-`opened`. Calls follow as `invoke` and `advance` messages. The site worker forwards
+`opened`. Calls follow as `invoke`, `advance` and `dispatch` messages. The site worker forwards
 VIR’s progress reports. The console shows “Downloading Lean” while VIR fetches the
 runtime manifest and program pack in parallel. It shows the byte count while the
 runtime payloads download, then “Starting Lean” during validation and compilation.
@@ -264,9 +266,13 @@ before React closes the old binding. The new presenter starts idle while
 the old frame, player and worker retire. A draft survives a refresh of the
 same declaration and initial input.
 
-Stop also terminates a worker during startup or synchronous
-execution. The next Run creates a fresh worker. Concurrent placements can
-share a fetch. Cancelling its last waiter aborts the fetch. Failed acquisitions
+Stop, unmount, replacement and failure share one retirement path. The host
+detaches the pending call, opening and worker before invoking cleanup. Each
+callback checks the identity of the resource it belongs to. A late reply
+or failure cannot affect the replacement. Stop terminates the worker even
+during startup or synchronous execution. The next Run creates a fresh worker.
+Concurrent placements can share a fetch. Cancelling its last waiter aborts
+the fetch. Failed acquisitions
 are evicted so an explicit retry can start again.
 
 Editing an input cancels pending scalar, HTML or recorded work. A completed
@@ -302,20 +308,20 @@ highlighted source without interactive controls.
 
 | Component | Pinned revision |
 | --- | --- |
-| Lean | `4.37.0` |
+| Lean | `4.37.1` |
 | Verso | `df1f1b371ac1dddb9f817ac91e54f4745ab6e0df` |
-| VIR | `343309c7a62e9de54ebf8838d368882b7fb1f29f` |
+| VIR | `18e93e5d9e06be19e9d2632783af710c03754dc7` |
 | Illuminate | `81c656a1af8a0a50a7c40c8a196f599bf35cdd56` |
 | Slides | `803b9b2999de78811c6d8ee39ea749b4029f75f1` |
-| Cast | `be133f1eac1c7579afb69c463474f731859c9fe5` (optional infoview preview) |
-| Runtime content ID | `a8bfc3cfb818a92dfbd4218d2eaea34f3f52b7dd7921374b5920205558d3dcc5` |
+| Cast | `343292803e96fb82e994694fcf668ce7f7ad2796` (optional infoview preview) |
+| Runtime content ID | `34fb238836890634ec38d4c2977fe8e8d34c9a862c0f09ab3d97a98b7bca67bb` |
 | Preact (`preact/compat`) | `10.26.4` (tarball SHA256 `3ee2f67884ecaad0652a3bb75d1b6734518dc276f0af653e9fb2d24bfc441c27`, reproduced by `node scripts/vendor-preact.mjs --check`) |
 
 Lake downloads and verifies the runtime for the pinned VIR revision. Authors
 can skip SDK installation and Wasm compilation. The runtime uses compatibility
-version 22, resource descriptor version 2, and manifest version 17. Its pack
+version 24, resource descriptor version 2, and manifest version 17. Its pack
 SHA256 is
-`62fa8998d78f06632d4024c2008bf097e8c7984e39ebe4a2d36a32529d4da697`.
+`6ceb4491e4144117fa8b74794afc441d80ed6c27d704f9ade5642e2fb215cfb1`.
 
 Verso now uses Lean's `Html` type and `html%{…}` syntax. Manual and Blog render
 retained commands through the public `ExternalCode.leanBlock` API. The Verso
@@ -351,12 +357,10 @@ On the browser side, `web/ui.js` defines a single declarative React component
 tree (`createRunUi(React)`) shared between published sites (mounted via
 `web/renderer.js` and vendored `preact/compat` in `web/vendor/preact.js`) and
 the Cast infoview (rendered directly on VS Code's React in `web/cast/widget.js`).
-`web/presenter.js` owns the sandboxed iframe load/paint wait and `LiveFrames`,
-which stages live HTML and canvas frames; validator-only
-`web/canvas-contract.js` and `web/scene3d-contract.js` check 2D/3D payloads in
-the worker on demand, while `web/canvas.js` and `web/scene3d.js` are dynamically
-imported on the main thread for 2D/WebGL2 rendering, orbit controls, and WebGL2
-context/resource disposal. On Run,
+`web/presenter.js` paints live frames and waits for sandboxed iframe loads.
+The worker checks 2D and 3D payloads with `web/canvas-contract.js` and
+`web/scene3d-contract.js` on demand. The main thread loads `web/canvas.js`
+and `web/scene3d.js` for drawing, orbit controls and WebGL2 cleanup. On Run,
 the view components retain a shown view on screen, inert and `aria-busy`, until
 the next result replaces it or the run ends without a result; `AutomatonView`
 stages the new first frame behind the old board. Because built-in views need
@@ -365,8 +369,9 @@ Slides, and the Cast infoview share the exact same built-in view pipeline.
 
 ### Playback timing
 
-The recorded and live views in `web/temporal.js` share a toolbar and the
-`Playback` scheduler in `web/playback.js`. Each placement has its own clock.
+The recorded and live views in `web/temporal.js` share a toolbar and timing
+rules. Recordings use `Playback` in `web/playback.js`. Each live placement
+has its own `LivePlayer` and at most one timer.
 Play advances immediately. The next delay starts after the current advance
 finishes, including the preview load and paint wait. Changing the delay replaces
 a pending timer. It cannot start a second advance while the first is running.
@@ -382,11 +387,80 @@ timer and any pending paint wait. Consecutive steps with the same HTML reuse
 the frame document. Playback pauses at an error or the final step. Neither
 view starts playing on page load or when a hidden tab becomes visible.
 
-For a live advance, `Presentation` in `web/presenter.js` assigns a token before
-sending the worker request. Playback waits for both the worker reply and the
-decision to show or skip that frame. Either can finish first. Stop, restart,
-failure and unmount retire the token so a late callback cannot release a
-newer advance. `LiveFrames` owns the paint resources for each staged frame.
+The host clears the pending request before delivering its one final
+result. Once the hidden surface has painted, `Execution.present` checks
+the staged frame and consumes its token. It either skips the frame or
+asks the view to swap surfaces synchronously. Both paths release the
+playback clock. A skip keeps the previous demand. Stop, restart, failure
+and unmount invalidate the stage, including during the swap itself.
+A paint scope releases the timer and listeners on completion or retirement.
+
+### Live playback
+
+Manual, Blog, Slides and Cast use one Lean controller. It decides which
+edits replace a pending target, when an explicit Step can run and which
+frames reach the reader. The page must allow WebAssembly compilation for
+live displays and automata. A Manual publisher rejects those examples
+when `contentSecurityPolicy.allowWebAssemblyCompilation` is false.
+The Blog adapter requests WebAssembly compilation in Verso's site policy
+only if the collected pages and visible posts include live forms. A
+stricter policy imposed by the host fails when the program opens.
+
+The publisher detects live forms in the collected document. It adds
+`VersoLeanRun.Playback` to the program inventory only for those sites.
+The playback carrier derives the expected signatures of `create` and
+`drive` from their declarations at build time. The program pack and
+signatures have a separate entry in `publication.json`. Cast bundles
+the same program bytes and signatures with the widget and uses the
+editor's checked Wasm bytes. Missing or incompatible contracts fail
+before invoking the model.
+
+The first live placement opens the trusted controller alongside its model
+worker. Other placements can join that opening. Each holds a separate
+opaque state cell in the shared UI program. Cancelling the last waiter
+aborts an unfinished opening. The program stays available across restarts
+and is disposed on permanent page exit. Scalar calls and recordings never
+open it.
+
+`Playback.update` is pure. Each event produces a toolbar snapshot, a
+publication decision and at most one timer or worker action. Lean uses
+the same rule to accept a Step and to enable its button. During a pending
+frame, a display can queue a Step and an automaton waits for presentation.
+The browser forwards `advance` and `dispatch` as distinct actions. A skipped
+frame updates the snapshot for the next notification. A refresh updates
+the controls immediately. A swap commits the staged frame. The host
+delivers the initial result before sending `published`, so a result
+listener can stop a restart before it resumes playback. Play publishes
+its new state before the host sends `start`. An intervening pause, edit
+or suspension can therefore prevent an unwanted advance.
+
+Lean reports the control mode and current activity separately. The mode
+travels with the painted frame. A step proposal shows playback controls,
+an idle or refining display keeps its sliders, and a finished display locks
+them. A skipped paint leaves the previous controls in place. Activity can
+change between paints. For example, suspending a refinement changes
+Updating to Paused without replacing the image or moving keyboard focus.
+
+The queue is polymorphic in the target. VIR keeps a reference to each
+complete target while it waits. The scheduler never reads the contents.
+The host creates a new target for each edit and the worker validates
+the values against the model's controls before dispatch.
+
+Controller calls run synchronously on the page. Keep them short. The
+browser still owns timers, painting, worker requests and cancellation.
+Stop cancels the timer, drops the cell and terminates the computation
+worker without calling into Lean. Reclaiming the cell is left to the
+runtime. Model computation always runs in the independent worker.
+
+The session stays live between a worker reply and presentation. Losing the
+worker during this interval retires the staged frame, timer and queued edits.
+Restart then opens a fresh session. Only a failed preparation with no reader
+waiting for it can end silently.
+
+`tests/Playback.lean` checks the transition rules, including the order of
+edits around a Step and the bound of one consecutive skip. The browser replay
+in `tests/live-replay.js` checks the published controller across edits,
+ticks, worker replies, frame presentation and synchronous listeners.
 
 ### On-demand automata
 
@@ -409,16 +483,17 @@ reconstruction of a transition function.
 The worker retains the callback and current model. Advance messages call it and
 transfer one rendered `Frame String`; neither the callback nor a DOM handle
 crosses `postMessage`. Reinitialisation creates a fresh worker so old session
-handles cannot accumulate. `AutomatonView` uses `LiveFrames` to stage the next
-sandbox document in a second iframe, then commits the frame and its label
-together after loading. The visible iframe stays on its document during a
-transition. If the tab becomes hidden
-after the document has loaded, the pending paint wait settles; an unloaded
-document must still load or be cancelled. Abort, visibility and load listeners
-belong to that one wait and are removed on settlement.
-JavaScript owns asynchronous scheduling with one request in flight and a delay between
-completed transitions; Pause keeps the session, while Stop/navigation terminate
-it. Input edits remain a draft until Restart. Generation checks also discard late
+handles cannot accumulate. `AutomatonView` stages the next sandbox document in
+the hidden iframe. Once the view accepts a frame, it updates the visible
+slot, label and controls together. If it skips a frame, the same hidden
+slot receives the next paint. Canvas displays follow the same rule.
+
+If the tab becomes hidden after the document has loaded, the pending paint
+wait settles. An unloaded document must still load or be cancelled. Abort,
+visibility and load listeners belong to that one wait and are removed on
+settlement.
+The host allows one request in flight and waits between completed
+transitions. Pause keeps the session. Stop and navigation terminate it. Input edits remain a draft until Restart. Generation checks also discard late
 completions after a reset.
 Page load and slide entry are idle. Restart resumes only previously active
 playback; hiding, Stop, cached-page exit or genre exit cancels pending resume
@@ -463,13 +538,19 @@ The host draws into the inactive canvas and swaps only after checking the
 stage token and any pending target. Both canvases stay allocated across frame
 changes. Removing the board releases both drawing buffers.
 
-The host replaces consecutive waiting targets with the newest complete one.
+Live controls send Play, Step, delay and complete targets to `Execution`.
+They identify the run by its initial frame token. The token stays the same
+across advances, so multiple edits can arrive before React renders. Stop,
+Restart and host replacement retire the controls. A suspended run keeps
+queued work but ignores new input.
+
+The live player replaces consecutive waiting targets with the newest complete one.
 An explicit Step separates edits and runs against the preceding target if
 the model still proposes a step. Moving any slider pauses Play.
 
 A queued target can overtake a frame while the worker computes it or the
-presenter paints it. The host checks the run token before asking
-`DisplayPlayback.acceptFrame` whether to show the result. It skips the first
+presenter paints it. The host checks the stage token before asking
+the player whether to show the result. It skips the first
 overtaken frame and then shows each completed frame until the queue catches
 up. This bounds consecutive skips without a second timer. A pending Step
 at the head of the queue preserves its preceding frame. Completion and

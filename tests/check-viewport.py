@@ -15,11 +15,12 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--output', type=Path, default=root / '_out/viewport')
 args = parser.parse_args()
 site = args.output.resolve()
-subprocess.run(['lake', 'build', '+Viewport:virResourcePack', '+Curve:virResourcePack'], cwd=root, check=True)
+subprocess.run(['lake', 'build', '+Viewport:virResourcePack', '+Curve:virResourcePack',
+                'VersoLeanRun.PlaybackAssets'], cwd=root, check=True)
 subprocess.run(['lake', 'env', 'lean', '--run', str(fixture / 'Publish.lean'), str(site)], cwd=root, check=True)
 for name in ['host.js', 'pan.js', 'worker.js', 'index.html']:
     shutil.copy2(fixture / name, site / name)
-for name in ['playback.js', 'canvas.js', 'canvas-contract.js', 'lifetime.js', 'presenter.js']:
+for name in ['backend.js', 'live.js', 'canvas.js', 'canvas-contract.js', 'lifetime.js', 'presenter.js']:
     shutil.copy2(root / 'web' / name, site / name)
 
 
@@ -77,9 +78,9 @@ with serve_directory(site) as url, sync_playwright() as p:
     shifted = escape_counts(136, 96, 2)
     check(shifted, 50, 50)
     assert page.evaluate('sent') == [
-        {'window': {'x': 32768, 'y': 24576, 'zoom': 0}, 'limit': 128},
-        {'window': {'x': 34816, 'y': 24576, 'zoom': 1}, 'limit': 50},
-        None, None, None]
+        {'kind': 'dispatch', 'value': {'window': {'x': 32768, 'y': 24576, 'zoom': 0}, 'limit': 128}},
+        {'kind': 'dispatch', 'value': {'window': {'x': 34816, 'y': 24576, 'zoom': 1}, 'limit': 50}},
+        *[{'kind': 'advance'}] * 3]
     assert page.evaluate('shown') == [f'Showing {n} · cached through {n}' for n in (16, 32, 48, 50)]
     assert len(workers) == 1
 
@@ -91,7 +92,7 @@ with serve_directory(site) as url, sync_playwright() as p:
     page.mouse.move(x - box['width']/4, y)
     page.mouse.up()
     page.wait_for_function('sent.length >= 9')
-    assert page.evaluate('sent[5].window.x') == 43008
+    assert page.evaluate('sent[5].value.window.x') == 43008
     check(escape_counts(168, 96, 2), 50, 50)
 
     page.evaluate('''() => {
@@ -176,7 +177,8 @@ with serve_directory(site) as url, sync_playwright() as p:
     play.click()
     check_curve(5, 4, 10)
     expect(play).to_have_text('Play')
-    assert page.evaluate('sent') == [None, {'horizontal': 5, 'vertical': 4}]
+    assert page.evaluate('sent') == [
+        {'kind': 'advance'}, {'kind': 'dispatch', 'value': {'horizontal': 5, 'vertical': 4}}]
     # At a nonzero tick, check a repeated path and two capped paths.
     # The marker must keep its original phase even when the path repeats.
     for x, y in [(6, 4), (8, 7), (8, 1)]:

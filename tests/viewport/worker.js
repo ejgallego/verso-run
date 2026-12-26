@@ -15,7 +15,7 @@ onmessage = async ({ data }) => {
       session = program.call(plan.entry, target);
       output = session.initial;
     } else {
-      output = data === null ? session.advance() : session.dispatch(data);
+      output = data.kind === "advance" ? session.advance() : session.dispatch(data.value);
     }
     const pixels = output.frame.content.pixels;
     postMessage(output, pixels.kind === "some" ? [pixels.value.buffer] : []);

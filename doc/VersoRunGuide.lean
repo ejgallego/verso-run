@@ -1,4 +1,5 @@
 module
+public import VersoRunGuide.Reference
 public import VersoRunGuide.Authoring
 public import VersoRunGuide.Blog
 public import VersoRunGuide.Slides
@@ -17,7 +18,9 @@ Functions can return primitive values, HTML or SVG, and recorded or live views.
 Authors define the computation and its display in Lean; readers supply inputs
 and run the published examples in their browser.
 
-Start with {ref "guide-authoring"}[a runnable block], then use the setup for
+{ref "guide-reference"}[The leanRun block] is the reference for the supported
+types and the block's arguments. To learn by building something, start with
+{ref "guide-authoring"}[a runnable block], then use the setup for
 {ref "guide-blog"}[Blog] or {ref "guide-slides"}[Slides] when working in those genres.
 The guide also covers {ref "guide-hosting"}[hosting] and
 {ref "guide-troubleshooting"}[diagnosing errors].
@@ -27,6 +30,8 @@ to use them in a document. The [View API reference](../api/) covers their types,
 operations, and custom rendering in detail, with checked Lean examples.
 [Explore the demos](../) for runnable Manual, Blog, and Slides examples.
 Contributor instructions and implementation notes remain in the [repository](https://github.com/ejgallego/verso-run).
+
+{include 0 VersoRunGuide.Reference}
 
 {include 0 VersoRunGuide.Authoring}
 

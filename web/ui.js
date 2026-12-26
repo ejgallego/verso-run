@@ -1,4 +1,5 @@
 import { createTemporalViews } from "./temporal.js";
+import { hasSession as isLiveForm } from "./contract.js";
 import { Execution, busyStates, canSubmit } from "./execution.js";
 import { formatError } from "./lifetime.js";
 import { PREVIEW_TIMEOUT_MS, previewScope, releaseCanvas, waitForPreview } from "./presenter.js";
@@ -428,8 +429,7 @@ export function createRunUi(React) {
   }) {
     const kind = description.form.presentation.kind;
     const scalar = description.form.input.kind;
-    const isDisplay = kind === "display";
-    const isLive = kind === "automaton" || isDisplay;
+    const isLive = isLiveForm(description.form);
     const isSequence = kind === "sequence";
     const isHtml = kind === "html";
     const isCanvas = kind === "canvas";
@@ -448,7 +448,8 @@ export function createRunUi(React) {
     const bound = rendered?.description === description && rendered.backend === backend &&
       rendered.disabledReason === disabledReason;
     const snapshot = bound ? rendered.snapshot : execution.idleSnapshot();
-    const { state, ready, playing, progress, retained, resultInput, viewPayload, customStoppable, paused } = snapshot;
+    const { state, ready, activity, progress, retained, resultInput, viewPayload, customStoppable, paused } = snapshot;
+    const playing = activity === "playing";
     const inputError = state === "invalid input" ? snapshot.text : "";
     const outputText = state === "invalid input" ? "" : snapshot.text;
 
@@ -519,26 +520,19 @@ export function createRunUi(React) {
     const stale = !disabledReason && !isLive && !isCustom && effectiveState === "success" &&
       resultInput !== null && inputValue !== resultInput;
     const editedLive = isLive && ready && resultInput !== null && inputValue !== resultInput;
-    const { demand, behind, hasSession } = snapshot;
-    // An overtaken frame is visible progress within the same update. Keep
-    // the live status steady until the player catches up with the reader.
-    const advancing = effectiveState === "advancing" || behind;
-    const playLeads = isLive ? ready && !editedLive && Boolean(viewPayload) && (!isDisplay || demand === "step") :
+    const { mode, behind, hasSession } = snapshot;
+    const playLeads = isLive ? ready && !editedLive && mode === "playback" :
       isSequence && !stale && effectiveState === "success" && viewPayload?.data.steps.length > 0;
     const traceStatus = playing ? "Playing" : "Trace ready";
 
+    const status = isLive && ready ? activity : effectiveState;
     const statusLabel = disabledReason ? disabledReason :
       stale ? "Edited \u2014 Run to update" :
-      isDisplay && ready && demand !== "step" ?
-        (demand === "done" ? "Complete" : paused ? "Paused" :
-          demand === "refine" || advancing ? "Updating" : "Ready") :
-      isLive && ready && (effectiveState === "success" || effectiveState === "advancing") ?
-        (playing ? "Playing" : advancing ? "Advancing" : "Paused") :
       effectiveState === "idle" ? "Ready" :
       effectiveState === "loading" && progress?.phase === "download" ? "Downloading Lean" :
       effectiveState === "loading" && progress?.phase === "start" ? "Starting Lean" :
       effectiveState === "success" && isSequence ? traceStatus :
-      effectiveState[0].toUpperCase() + effectiveState.slice(1);
+      status[0].toUpperCase() + status.slice(1);
 
     const showMeter = !disabledReason && effectiveState === "loading" &&
       progress?.phase === "download" && progress.total > 0;
@@ -711,6 +705,7 @@ export function createRunUi(React) {
         onReady: onViewReady, onError: displayViewError,
       });
     } else if (isLive) {
+      const run = ready ? viewPayload.stage.run : null;
       viewNode = h(AutomatonView, {
         hasBoard: Boolean(viewPayload),
         content: description.form.presentation.frame,
@@ -720,17 +715,18 @@ export function createRunUi(React) {
         ready: ready && !paused,
         playing,
         playLeads,
-        player: execution.player, behind,
+        behind, delay: snapshot.delay, canStep: snapshot.canStep,
+        onDelay: ms => execution.control(run, "delay", ms),
+        onTarget: target => execution.control(run, "edit", target),
         playRef,
         stepRef,
         onPlayToggle: () => {
           if (document.hidden) return;
           captureFocus();
-          execution.togglePlay();
+          execution.control(run, "toggle");
         },
-        onStep: () => { if (!document.hidden) execution.step(); },
-        acceptStage: stage => execution.acceptStage(stage),
-        onCommit: onViewReady,
+        onStep: () => { if (!document.hidden) execution.control(run, "step"); },
+        onPresent: (stage, swap) => execution.present(stage, swap),
         onError: displayViewError,
       });
     } else if (isCanvas) {

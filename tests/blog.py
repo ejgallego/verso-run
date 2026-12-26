@@ -54,8 +54,11 @@ for placement in ['root', 'nested']:
             'draft-hidden-'+placement)
     hidden_plan = json.loads((hidden/'lean-run/publication.json').read_text())
     assert hidden_plan['programs'] == {}
+    assert 'playback' not in hidden_plan
     post_path = Path('2026-10-8-running-lean-in-a-post/index.html')
-    if placement == 'nested': post_path = Path('notes')/post_path
+    if placement == 'nested':
+        assert "'wasm-unsafe-eval'" not in (hidden/'index.html').read_text()
+        post_path = Path('notes')/post_path
     assert not (hidden/post_path).exists()
     record(placement+': hidden draft needs no program bundle and emits no execution bindings')
     shown = output/('draft-shown-'+placement)
@@ -64,7 +67,10 @@ for placement in ['root', 'nested']:
     shown_plan = json.loads((shown/'lean-run/publication.json').read_text())
     assert set(shown_plan['programs']) == {'LeanRunBlog.Post'}
     assert shown_plan['programs']['LeanRunBlog.Post'] == plan['programs']['LeanRunBlog.Post']
-    if placement == 'nested': assert (shown/post_path).is_file()
+    assert shown_plan['playback'] == plan['playback']
+    if placement == 'nested':
+        post = (shown/post_path).read_text()
+        assert "'wasm-unsafe-eval'" in post and "'unsafe-eval'" not in post
     record(placement+': explicit drafts publish canonical callable bindings')
     for destination in [shown, output/('draft-missing-'+placement)]:
         error = command(['lake', 'exe', 'lean-run-blog-draft-check', placement, 'missing', str(destination)],

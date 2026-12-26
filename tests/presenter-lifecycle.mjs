@@ -1,53 +1,9 @@
+import { prepareController } from "../web/live.js";
+import { openPlayback } from "./playback-runtime.mjs";
 import assert from "node:assert/strict";
-import { Presentation, waitForPreview } from "../web/presenter.js";
+import { waitForPreview } from "../web/presenter.js";
 import * as Preact from "../web/vendor/preact.js";
 import { createRunUi } from "../web/ui.js";
-
-// The worker can publish a frame before its promise resumes. Exercise both
-// completion orders without timers, rendering, or a particular UI scheduler.
-{
-  const view = new Presentation();
-  for (const result of ["shown", "skipped"]) {
-    let release;
-    const worker = new Promise(resolve => { release = resolve; });
-    const early = view.advance(() => {
-      const token = view.token;
-      assert.ok(view.finish(token, result));
-      assert.equal(view.finish(token, "shown"), false);
-      return worker;
-    });
-    let complete = false;
-    early.then(() => { complete = true; });
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(complete, false);
-    release();
-    assert.equal(await early, result);
-
-    const late = view.advance(async () => {});
-    const token = view.token;
-    await new Promise(resolve => setImmediate(resolve));
-    assert.ok(view.finish(token, result));
-    assert.equal(await late, result);
-  }
-
-  const held = view.advance(async () => {});
-  const retired = view.token;
-  view.reset();
-  const replacement = view.advance(async () => {});
-  await assert.rejects(held, { name: "AbortError" });
-  assert.equal(view.finish(retired, "shown"), false);
-  view.finish(view.token, "shown");
-  assert.equal(await replacement, "shown");
-
-  const paint = view.advance(async () => {});
-  view.reset(new Error("paint failed"));
-  await assert.rejects(paint, /paint failed/);
-  await assert.rejects(view.advance(() => { throw new Error("sync failure"); }), /sync failure/);
-  const failed = view.advance(async () => { throw new Error("worker failed"); });
-  const stale = view.token;
-  await assert.rejects(failed, /worker failed/);
-  assert.equal(view.finish(stale, "shown"), false);
-}
 
 // 1. Control paint and abort independently of the event loop to test every
 // loaded/hidden/abort race on waitForPreview.
@@ -107,6 +63,24 @@ for (const painted of [0, 1]) {
   await pending;
   assert.equal(settled, true);
   assert.equal(f.paints.size, 0);
+  assert.equal(f.listeners.size, 0);
+}
+// React can replay a layout effect after load but before its second paint.
+// A keyed recording keeps the loaded document and needs no second load event.
+for (const loaded of [false, true]) {
+  const f = previewFixture();
+  const initial = {};
+  const pending = waitForPreview(f.frame, f.controller.signal, initial);
+  if (loaded) f.load();
+  f.controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  assert.equal(f.paints.size, 0);
+  const replay = waitForPreview(f.frame, new AbortController().signal, initial);
+  assert.equal(f.paints.size, loaded ? 1 : 0);
+  if (!loaded) f.load();
+  f.paint();
+  f.paint();
+  await replay;
   assert.equal(f.listeners.size, 0);
 }
 for (const loaded of [false, true]) {
@@ -517,6 +491,55 @@ for (const name of [
   Preact.render(null, mount);
 }
 
+// A skipped canvas frame leaves the visible surface, label and controls
+// together. The next accepted paint reuses the same hidden buffer.
+{
+  const { doc } = createFakeDom();
+  const mount = doc.createElement("div");
+  const commits = [];
+  async function render(token, accept, mode) {
+    const settled = deferred();
+    const frame = { width: token + 8, height: 6, pixels: { kind: "none" },
+      commands: [], caption: `Image ${token}` };
+    Preact.render(Preact.createElement(AutomatonView, {
+      content: "canvas", ready: true,
+      stage: {
+        token, run: 1, isInitial: token === 1,
+        data: { label: `Frame ${token}`, content: frame, error: { kind: "none" } },
+        controls: [{ label: `Slider ${token}`, min: 0, max: 5, value: 2 }],
+      },
+      onPresent: (stage, swap) => {
+        if (accept) { swap(mode); commits.push(stage.token); }
+        settled.resolve();
+      },
+      onError: (_, error) => settled.reject(error),
+    }), mount);
+    await settled.promise;
+    await flush();
+  }
+  const check = (current, next, id) => {
+    assert.equal(current.dataset.preview, "current");
+    assert.equal(next.dataset.preview, "next");
+    assert.equal(current.width, id + 8);
+    assert.equal(current.getAttribute("aria-label"), `Image ${id}`);
+    assert.equal(mount.querySelector("output").textContent, `Frame ${id}`);
+    assert.equal(mount.querySelector("input").getAttribute("aria-label"), `Slider ${id}`);
+  };
+  await render(1, true, "adjust");
+  const [a, b] = mount.querySelectorAll("canvas");
+  check(b, a, 1);
+  await render(2, false, "playback");
+  assert.equal(a.width, 10);
+  check(b, a, 1);
+  assert.equal(mount.querySelector(".lean-run-step"), null);
+  await render(3, true, "playback");
+  check(a, b, 3);
+  assert.ok(mount.querySelector(".lean-run-step"));
+  assert.deepEqual(commits, [1, 3]);
+  Preact.render(null, mount);
+  for (const canvas of [a, b]) assert.deepEqual([canvas.width, canvas.height], [0, 0]);
+}
+
 // Helper for full RunConsole tests with a controllable fake worker backend.
 function makeConsoleHarness(description, { context = "site", Console = RunConsole } = {}) {
   const { doc, flushPaints } = createFakeDom();
@@ -527,7 +550,7 @@ function makeConsoleHarness(description, { context = "site", Console = RunConsol
 
   const workers = [];
   const createBackend = () => ({
-    acquireCall: async () => ({ program: description.program, callable: description.callable }),
+    acquireCall: async () => ({ program: description.program, callable: description.callable, openPlayback }),
     createWorker() {
       const messages = [];
       let terminated = false;
@@ -699,6 +722,8 @@ for (const kind of ["html", "sequence"]) {
   Preact.render(null, h.mount);
 }
 
+await prepareController(openPlayback);
+
 async function startAutomaton(Console = RunConsole) {
   const desc = {
     program: "p", declaration: "Demo.life", callable: "life",
@@ -710,7 +735,7 @@ async function startAutomaton(Console = RunConsole) {
 
   // Initial Run -> commit gen 0.
   h.submit();
-  await flush(6);
+  await new Promise(resolve => setImmediate(resolve));
   const run1 = h.workers[0].messages.find(m => m.operation === "invoke");
   h.workers[0].emit({
     requestId: run1.requestId, state: "success",
@@ -757,7 +782,7 @@ async function startAutomaton(Console = RunConsole) {
     if (event.detail.state === "success") h.controllerRef.current?.stop();
   });
   h.submit();
-  await flush(6);
+  await new Promise(resolve => setImmediate(resolve));
   const worker = h.workers.at(-1);
   worker.emit({
     requestId: worker.messages.at(-1).requestId, state: "success",
@@ -793,6 +818,7 @@ async function startAutomaton(Console = RunConsole) {
   await flush(6);
   const adv1 = h.workers[0].messages.find(m => m.operation === "advance");
   assert.ok(adv1);
+  assert.equal(h.hostEl.querySelector(".lean-run-step").disabled, true);
   const heldFrame = nextIframe();
   h.workers[0].emit({
     requestId: adv1.requestId, state: "success",
@@ -800,11 +826,12 @@ async function startAutomaton(Console = RunConsole) {
   });
   await flush(6);
   assert.equal(heldFrame.getAttribute("srcdoc"), "<p>1</p>");
+  assert.equal(h.hostEl.querySelector(".lean-run-step").disabled, true, "Step waits for the visible frame");
 
   // P0-3: Restart while Gen 1 iframe is STILL loading, then release the old iframe load.
   // Replacement run is acquiring/running worker #2; old iframe MUST NOT flip data-state to success!
   h.submit();
-  await flush(6);
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.workers.length, 2);
   const stateBeforeOldLoad = h.hostEl.dataset.state;
   assert.notEqual(stateBeforeOldLoad, "success");
@@ -845,7 +872,7 @@ async function startAutomaton(Console = RunConsole) {
   h.hostEl.querySelector(".lean-run-play").dispatchEvent(new Event("click", { bubbles: true }));
   await flush(4);
   h.submit(); // Restart while playing -> spawns worker #3
-  await flush(6);
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.workers.length, 3);
   const observed = [];
   h.hostEl.addEventListener("lean-run-result", e => {

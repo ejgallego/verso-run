@@ -18,12 +18,10 @@ error in the build log; later errors may be consequences of it.
 tag := "guide-troubleshooting-the-function-does-not-fit-a-run-form"
 %%%
 
-VIR supports more interfaces than this extension currently presents. For example,
-an `Int → Int` function is a valid VIR interface, but a Run form accepts only
-monomorphic functions with one explicit argument of type `String`, `Nat`, `Bool`,
-or `UInt64`. The result can be the same scalar type, `Html`, a `Sequence` or `Automaton`
-model, or its rendered view. Scalar, HTML, and model functions must be pure;
-custom live views return an `AutomatonView` action.
+VIR supports more interfaces than a Run form can present. For example, an
+`Int → Int` function is a valid VIR interface, but no input control produces an
+`Int`. {ref "guide-reference-entry"}[The entry function] lists the conditions, and
+the sections after it list the input and result types.
 
 The diagnostic names the entry, shows its type, and explains the form restriction:
 
@@ -35,8 +33,7 @@ This interface is supported by VIR, but not by this Run form.
 Use a wrapper that parses one text input and returns text or typed HTML. For a
 multi-argument function, the wrapper can parse the arguments from that one input.
 Functions returning `IO` do not have a Run form. Move that work to the document
-build or expose a pure calculation. Live views use the separate `AutomatonView`
-action described in the authoring guide.
+build or expose a pure calculation.
 
 # VIR rejects the interface
 %%%

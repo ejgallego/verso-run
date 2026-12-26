@@ -124,9 +124,11 @@ with serve_directory(served) as base:
             for genre, path, owner, role in [
                 ('blog', 'page/', 'LeanRunBlog.Page', 'page'),
                 ('blog', 'notes/2026-10-8-running-lean-in-a-post/', 'LeanRunBlog.Post', 'post'),
-                ('slides', '', 'LeanRunSlides.Deck', 'slide')]:
+                # Open the tested slide directly. Otherwise the first slide can
+                # prewarm an unrelated worker that outlives the fragment check.
+                ('slides', '#/7', 'LeanRunSlides.Deck', 'slide')]:
                 page.goto(base+prefix+'/'+genre+'/'+path)
-                page.wait_for_selector('.lean-run[data-enhanced]')
+                page.wait_for_selector('.lean-run[data-enhanced]', state='attached')
                 if genre == 'slides':
                     page.wait_for_function('Reveal.isReady()')
                     slide(7, fragment=True)

@@ -70,73 +70,14 @@ the document's own project and checks that the quotation still matches it.
 Both block types provide the same input controls and result displays.
 Ordinary `lean` blocks display code without Run controls.
 
-# Block arguments
-%%%
-tag := "guide-authoring-block-arguments"
-%%%
-
-:::table +header
-*
-  * Argument
-  * Meaning
-  * Default
-*
-  * `(entry := My.function)`
-  * Function to call
-  * Required
-*
-  * `(input := "...")`
-  * Initial reader input; does not run on page load
-  * Empty String, `"0"` for Nat/UInt64, `"false"` for Bool
-*
-  * `(label := "...")`
-  * Caption for the input
-  * The parameter and its type, such as `seed : String`
-*
-  * `(height := 320)`
-  * Initial height of an HTML preview or HTML frame, in pixels (80–1200)
-  * 190 for HTML, 240 for sequences, automata and HTML displays
-*
-  * `+multiline`
-  * A textarea for a String argument
-  * Off
-*
-  * `+collapsed`
-  * Initially folded source
-  * Off
-:::
-
-
-An entry written `def lifeView (seed : String)` labels its input
-`seed : String`. A function whose parameter has no name, such as one declared
-`String → String`, falls back to the input type, such as “Text”. `label` replaces
-either with a caption you choose.
-
-When the browser rejects an input before running it, for example `-1` for a
-`Nat`, the message appears under the field and the field is marked invalid for
-screen readers.
-
-`Bool` inputs use a true/false selector, with presets written as the strings
-`"true"` or `"false"`. `Nat` and `UInt64` inputs accept up to 256 decimal digits,
-including leading zeros. UInt64 values cannot exceed `18446744073709551615`,
-and arithmetic uses Lean's normal wraparound. Values beyond JavaScript's safe
-integer range remain exact.
-
-`+multiline` displays a String input in a textarea, preserving whitespace and
-blank lines. Enter adds a newline; Ctrl+Enter or ⌘+Enter runs the function, as
-a hint under the textarea shows.
-The option is only available for String inputs. String input is limited to
-4096 UTF-16 code units; result limits are described below.
-
-`+collapsed` puts source in an expandable “View Lean implementation” panel.
-Source remains present in HTML and Manual TeX, including without JavaScript.
-
-Run blocks reject `-keep`, `+error`, and unknown arguments.
-
-# Result types and displays
+# Inputs and displays
 %%%
 tag := "guide-authoring-result-types"
 %%%
+
+The function's type chooses the input control and the display.
+{ref "guide-reference"}[The leanRun block] lists every supported type, the
+block's arguments and their limits.
 
 A `String` result appears as plain text, even when it contains markup. Return
 `Lean.Html` to display HTML or SVG:
@@ -148,85 +89,26 @@ public def Demo.card (name : String) : Lean.Html :=
 
 Lean's typed HTML syntax escapes interpolated text and attributes. Entering a
 name containing `<b>&` displays those characters as text in the heading.
-Raw HTML nodes remain an explicit author choice. The preview supports static
-HTML, inline CSS and data images; scripts and external embedded resources are
-disabled. An input edit marks the preview as out of date; a new call keeps it,
-dimmed, until the new result replaces it. Stop and a failed call clear it.
+Raw HTML nodes remain an explicit author choice.
+
+The result appears in a frame that the browser cannot size to its content.
+Larger results scroll within the frame, and readers can drag its lower edge to
+resize it. The `height` argument sets a different initial height, so a small
+card does not leave empty space and a tall diagram does not need scrolling.
+A canvas uses the dimensions in its `CanvasView` and scales down to fit the page.
+
+An input edit marks a result as out of date. A new call keeps the old result,
+dimmed, until the new one replaces it. Stop and a failed call clear it.
 Errors appear as plain text.
 
-The preview is a frame 190 pixels tall, and the browser cannot size it to its
-content. Larger results scroll within the frame, and readers can drag its lower
-edge to resize it. `(height := 120)` sets a different initial height, so a small
-card does not leave empty space and a tall diagram does not need scrolling.
-Sequences, automata and live HTML displays accept the same argument and
-default to 240 pixels. A canvas uses the dimensions in its `CanvasView` and
-scales down to fit the page.
-
-The supported function types are:
-
-:::table +header
-*
-  * Function type
-  * Result display
-*
-  * `String → String`, `Nat → Nat`, `Bool → Bool`, `UInt64 → UInt64`
-  * Plain text
-*
-  * `String`, `Nat`, `Bool`, or `UInt64` → `Lean.Html`
-  * An isolated HTML preview
-*
-  * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.Sequence α` or `SequenceView`
-  * Labelled states that readers can step through
-*
-  * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.Automaton α` or `AutomatonView`
-  * A live simulation with Step, Play, Pause, and Stop
-*
-  * `String`, `Nat`, `Bool`, or `UInt64` → `Lean.Vir.RuntimeM (DisplayView α)` for `α` equal to `Lean.Html` or `CanvasView`
-  * An HTML, SVG or canvas display with one or more sliders
-*
-  * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.CanvasView`
-  * A 2D canvas: a pixel buffer, vector drawing, or both
-*
-  * `String`, `Nat`, `Bool`, or `UInt64` → `VersoLeanRun.Scene3DView`
-  * A 3D scene drawn with WebGL2, which readers can orbit and zoom
-:::
-
-The [2D canvas](../api/VersoLeanRun/Canvas/) and [3D scene](../api/VersoLeanRun/Scene3D/)
-references describe how to build these views.
-
-Functions must be public, executable, and monomorphic, with one explicit argument.
-Scalar, HTML, canvas, and 3D scene entries, as well as sequence and automaton
-model functions, must be pure. Live views return an `AutomatonView` or
-`Lean.Vir.RuntimeM (DisplayView α)` action. The [live display reference](../api/VersoLeanRun/DisplaySession/)
-shows how to let readers adjust a target while Lean keeps working. Use
-`Display.slider` for one integer or `Display.controls` for a record of
-integers. Moving any slider pauses playback and sends the current values
-together. During a drag, the number after the arrow is the new target.
-The number before it is the target for the visible frame. Once they match,
-only one number remains. The frame label describes how far Lean has progressed.
-The model keeps its state until the reader stops or restarts it.
-Try changing both frequencies in [Lissajous curves](../Lissajous-curves/).
-Pause stops automatic playback. Steps requested before pausing still run.
-
-The build registers
-the entry with VIR and checks the helper functions it calls. No export attribute
-is required.
-
-For a plain `Sequence α` or `Automaton α`, HTML states keep their markup;
-other states need a `ToString` instance and appear as escaped text. The model type
-must be fixed, rather than depend on the input value. Use `.view render` for a
-custom HTML or SVG display, including model types without `ToString`.
-
-Document extensions can also display other concrete, unparameterized Lean result
-types through the same `leanRun` controls by adding a `CustomResult` instance and
-registering a `ResultPresenter` in the native publisher. See the
-[Custom results reference](../api/VersoLeanRun/Result/) for the marker and
-extension contract.
-
-Text results are limited to 65,536 UTF-16 code units. In HTML and frame results,
-the strings share that limit, including labels, content, and errors.
-Structured results also have node and depth limits; see
-[execution limits](https://github.com/ejgallego/verso-run/blob/main/docs/internals.md#interaction-and-limits).
+Live displays add sliders. `Display.slider` binds one integer and
+`Display.controls` binds a record of integers. Moving any slider pauses playback
+and sends the current values together. During a drag, the number after the arrow
+is the new target. The number before it is the target for the visible frame.
+Once they match, only one number remains. The frame label describes how far Lean
+has progressed. The model keeps its state until the reader stops or restarts it.
+Try changing both frequencies in [Lissajous curves](../Lissajous-curves/), or see
+the [live display reference](../api/VersoLeanRun/DisplaySession/) for the model.
 
 # Imported functions
 %%%
@@ -373,6 +255,21 @@ For other genres, use the {ref "guide-blog-publish-a-site"}[Blog site] or
 {ref "guide-slides-publish-a-deck"}[Slides deck] publisher. The
 [resource integration notes](https://github.com/ejgallego/verso-run/blob/main/docs/internals.md#resource-ownership-and-site-integration)
 explain how the build and publication steps fit together.
+
+Live displays and automata use a Lean playback controller on the page.
+When adding one to a Manual built with this checkout, enable WebAssembly
+compilation in the generator. The publisher checks the document and
+includes the controller automatically.
+
+```
+def main := manualMain (%doc MyChapter)
+  (config := { contentSecurityPolicy := { allowWebAssemblyCompilation := true } })
+  (extraSteps := [VersoLeanRun.publish MyResources.resources])
+```
+
+Without that setting, publishing a Manual with a live example fails.
+The greeting above and recorded sequences work with the default page policy.
+The model still runs in a dedicated worker, so Stop can interrupt a long step.
 
 # Checked source quotations
 %%%
@@ -579,8 +476,9 @@ suitable when readers need to revisit earlier states.
 tag := "guide-authoring-live-displays"
 %%%
 
-This counter moves one step at a time towards a target. The reader can change
-the target with a slider while the counter runs.
+A live display can respond to the reader between steps. This counter stores
+a pair of numbers, the current count and a target. Moving the slider changes
+the target without resetting the count.
 
 ```leanRun (entry := Demo.approach) (input := "5") (label := "Starting target") (height := 100)
 public inductive Demo.ApproachEvent where
@@ -595,22 +493,23 @@ public def Demo.approach (seed : Nat) :
       | .choose target => (n, target)
       | .tick => (if n < goal then n + 1 else n - 1, goal)
     observe := fun (n, goal) =>
-      { label := s!"Going to {goal}", content := .text (toString n) }
+      { label := s!"Target {goal}", content := .text (toString n) }
     next := fun (n, goal) => if n == goal then .idle else .step .tick }
   let start := (min seed 20).toUInt32
   model.slider { label := "Target", max := 20, value := start } .choose
 ```
 
-Run starts the count at 0 and takes the target from the input field, up to 20.
-Step moves the count by one. Play repeats the step until the count reaches the
-target. The model then returns `.idle` and waits for a new target.
+Select *Run* to start at 0 with a target of 5. *Step* moves the count by
+one. Select *Play*, then move the slider below the current count.
+Playback pauses. Select *Play* again to count down.
 
-Moving the slider pauses Play. `Display.slider` sends the new target as a
-`.choose` event. The model keeps its count, so Step or Play continues from
-there, counting down if the new target is lower.
+`Display.slider` sends a `.choose` event when the target changes.
+The model requests a `.tick` only while the count differs from the target.
+At the target, `next` returns `.idle`. The playback buttons disappear
+until you choose a different target.
 
-Restart creates a fresh model from the input field and resets the count to 0.
-Stop ends the run and clears the display.
+*Restart* resets the count to 0 and reads the starting target from the
+input field, up to a maximum of 20. *Stop* ends the run and clears the display.
 
 The [live display reference](../api/VersoLeanRun/DisplaySession/) explains
 how to bind several sliders to one event and refine a frame automatically.

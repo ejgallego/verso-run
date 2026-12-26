@@ -1,4 +1,5 @@
-import { DisplayPlayback } from "./playback.js";
+import { LivePlayer, prepareController } from "./live.js";
+import { openProgram } from "./backend.js";
 import { releaseCanvas } from "./presenter.js";
 import { drawCanvas } from "./canvas.js";
 import { attachPan } from "./pan.js";
@@ -9,7 +10,7 @@ const byId = id => document.getElementById(id);
 const play = byId("play"), step = byId("step"), toggle = byId("toggle");
 const curve = new URLSearchParams(location.search).has("curve");
 const pan = curve ? null : attachPan(canvas, () => byId("zoom").valueAsNumber, submit);
-let run, plan;
+let run, plan, controller;
 
 if (curve) {
   document.title = document.querySelector("h1").textContent = "Lissajous curve";
@@ -45,15 +46,14 @@ function submit() {
     output.value = pan && key === "zoom" ? (2 ** n) + "×" : String(n);
     input.setAttribute("aria-valuetext", output.value);
   }
-  run?.player.retarget(pan ? pan.target(values) : values);
+  run?.player.event("edit", pan ? pan.target(values) : values);
 }
 
 function stop(reason) {
   const old = run;
   run = null;
-  old?.player.reset();
+  old?.player.dispose();
   old?.worker.terminate();
-  old?.settle?.();
   pan?.cancel();
   releaseCanvas(canvas);
   byId("work").textContent = "";
@@ -69,43 +69,42 @@ function start() {
   let first = true;
   function sync() {
     if (run?.worker !== worker) return;
-    const ready = player.demand === "step" && !player.suspended;
-    const action = player.playing ? "Pause" : "Play";
+    const { mode, activity, canStep } = player.toolbar;
+    const playback = mode === "playback";
+    byId("playback").hidden = !playback;
+    const ready = playback && !document.hidden;
+    const playing = activity === "playing";
+    const action = playing ? "Pause" : "Play";
     if (play.textContent !== action) {
       play.textContent = action;
-      status.setAttribute("aria-live", player.playing ? "off" : "polite");
+      status.setAttribute("aria-live", playing ? "off" : "polite");
     }
-    step.disabled = !ready || player.playing;
+    step.disabled = !ready || !canStep;
     play.disabled = !ready;
   }
-  const player = new DisplayPlayback(target => new Promise(resolve => {
-    run.settle = resolve;
-    worker.postMessage(first ? { plan, target } : target);
+  const player = new LivePlayer(controller, effect => {
+    worker.postMessage(first ? { plan, target: effect.value } : effect);
     first = false;
-  }), () => queueMicrotask(sync));
-  player.setDelay(50);
+  }, sync, { display: true, delay: 50, hidden: document.hidden, fail: error => stop(String(error)) });
   run = { player, worker, sync };
-  step.onclick = () => player.requestStep();
-  play.onclick = () => player.playing ? player.pause() : player.play();
+  step.onclick = () => player.event("step");
+  play.onclick = () => player.event("toggle");
   worker.onerror = event => { if (run?.worker === worker) stop(event.message); };
   worker.onmessage = ({ data }) => {
     if (run?.worker !== worker) return;
     if (data.error) return stop(data.error);
     try {
-      if (player.acceptFrame(data.demand)) {
+      if (player.event("present", data.demand)) {
         drawCanvas(canvas, data.frame.content);
         status.textContent = data.frame.label;
         byId("work").textContent = data.frame.content.caption;
-        byId("playback").hidden = data.demand !== "step";
-        player.commit(data.demand);
+        sync();
       }
-      run.settle();
     } catch (error) { stop(String(error)); }
   };
   toggle.textContent = "Stop";
   status.textContent = "Starting Lean…";
-  player.suspend(document.hidden);
-  player.commit("idle");
+  player.event("present", "idle");
   submit();
 }
 
@@ -116,13 +115,18 @@ byId("reset").onclick = () => {
 };
 toggle.onclick = () => run ? stop("Stopped") : start();
 document.onvisibilitychange = () => {
-  run?.player.suspend(document.hidden);
+  run?.player.event("suspend", document.hidden);
   run?.sync();
 };
 window.onpagehide = () => stop("Stopped");
 
 try {
   plan = await (await fetch(curve ? "./curve.json" : "./viewport.json")).json();
+  const url = path => new URL(path, import.meta.url);
+  controller = await prepareController(signal => openProgram({
+    runtimeModule: url(plan.runtimeModule), runtimeManifest: url(plan.runtimeManifest),
+    programPack: url(plan.playback.pack),
+  }, plan.playback.expectedExports, signal));
   for (const [key, slider] of Object.entries(plan.controls)) makeSlider(key, slider);
   toggle.disabled = false;
   start();

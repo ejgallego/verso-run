@@ -85,7 +85,7 @@ disclosure panel.
 Without JavaScript, the deck becomes a readable static document with visible
 source and disabled controls. Slides has no TeX backend here.
 
-Slides supports the same {ref "guide-authoring-result-types"}[function types and controls]
+Slides supports the same {ref "guide-reference"}[function types and arguments]
 as Manual. `+multiline` gives String inputs a textarea; Enter adds a newline
 without changing slides, and Ctrl+Enter or ⌘+Enter runs the example. `Html` results
 appear in an isolated preview; String results remain text. No `output` argument
