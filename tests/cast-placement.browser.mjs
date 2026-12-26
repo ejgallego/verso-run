@@ -1,7 +1,8 @@
+import { documentFields } from "./cast-document.mjs";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import Widget from "../web/cast/widget.js";
-import { peer } from "@cast-test/infoview-peer";
+import { EditorContext, peer } from "@cast-test/infoview-peer";
 import { createVirRuntime } from "lean-vir";
 import { createBrowserHostBindings } from "lean-vir/host-bindings";
 import { createBrowserReactHostBindings } from "lean-vir/react-host-bindings";
@@ -86,7 +87,7 @@ window.checkPlacement = async () => {
     version: 1,
     hasErrors: false,
     documentJson,
-    sourceMapJson: '{"entries":[]}',
+    sourceEntries: [],
     reference: Object.freeze({ __rpcref: "page-1" }),
     wrongSignature: false,
     corruptWasm: false,
@@ -132,8 +133,7 @@ window.checkPlacement = async () => {
           uri: fixture.uri,
           version: fixture.replyVersion ?? fixture.version,
           snapshotRef: fixture.reference,
-          documentJson: fixture.documentJson,
-          sourceMapJson: fixture.sourceMapJson,
+          ...documentFields(fixture.documentJson, fixture.sourceEntries),
           hasErrors: fixture.hasErrors,
         };
         fixture.docRequests.push({ signal: options.abortSignal, version: fixture.version, expected: params.expectedVersion });
@@ -236,11 +236,17 @@ window.checkPlacement = async () => {
   };
 
   const pos = { uri, line: 5, character: 0 };
+  const revealed = [];
+  const editor = {
+    events: { serverStopped: "stopped", serverRestarted: "restarted" },
+    async revealLocation(location) { revealed.push(location); },
+  };
   const mount = generation => act(() => root.render(React.createElement(React.StrictMode, null,
-    React.createElement(Widget, {
-      pos, generation, wasmPath: ".vir/infoview.wasm",
-      expectedRuntimeContentId: runtimeManifest.contentId, runRuntimeManifest: runtimeManifest,
-    }))));
+    React.createElement(EditorContext.Provider, { value: editor },
+      React.createElement(Widget, {
+        pos, generation, wasmPath: ".vir/infoview.wasm",
+        expectedRuntimeContentId: runtimeManifest.contentId, runRuntimeManifest: runtimeManifest,
+      })))));
 
   try {
     await mount(1);
@@ -486,12 +492,17 @@ window.checkPlacement = async () => {
     checks.push("per-entry soundness keeps sound blocks runnable alongside page errors, refuses sorry entries, and handles stale state cleanly");
 
     // Custom presentation is disabled up front; collapsed := true renders <details>.
-    const variantDoc = documentJson
-      .replace('"presentation":{"kind":"text"}', '"presentation":{"kind":"custom","resultType":"CustomWidget"}')
-      .replace('"collapsed":false', '"collapsed":true');
-    check(variantDoc !== documentJson, "fixture contains scalar and collapsed tags to replace");
+    const variant = JSON.parse(documentJson);
+    const greeting = variant.content
+      .flatMap(block => block.kind === "concat" ? block.value : [])
+      .map(block => block.fields?.container?.data)
+      .find(data => data?.declaration === "greet");
+    check(greeting?.form.presentation.kind === "text" && greeting.collapsed === false,
+      "the first greeting is a visible text placement");
+    greeting.form.presentation = { kind: "custom", resultType: "CustomWidget" };
+    greeting.collapsed = true;
     const workersBeforeCustom = workers.length;
-    await editAndFinish({ nextDoc: variantDoc });
+    await editAndFinish({ nextDoc: JSON.stringify(variant) });
     check(slots()[0].querySelector('[type="submit"]').disabled, "custom presenter placement disabled up front");
     check(/custom/i.test(slots()[0].querySelector(".lean-run-status").textContent),
       "custom presenter placement explains limitation");
@@ -672,15 +683,24 @@ window.checkPlacement = async () => {
     checks.push("independent signature refusal fails cleanly and retry succeeds");
 
     // VersoCast cursor-following, debug timing panel, and highlight-changes controls.
-    fixture.sourceMapJson = JSON.stringify({
-      entries: [{ path: "part-root-block-0", range: { start: { line: 0, character: 0 }, end: { line: 10, character: 0 } } }],
-    });
+    fixture.sourceEntries = [{
+      path: "part-root-block-0",
+      range: { start: { line: "0", character: "0" }, end: { line: "10", character: "0" } },
+    }];
     await editAndFinish({ nextDoc: documentJson });
     const headerCheckboxes = [...document.querySelectorAll('[data-cast-preview-shell] input[type="checkbox"]')];
     check(headerCheckboxes.length === 2, "header renders Debug and Follow cursor toggles");
     const [debugToggle, followToggle] = headerCheckboxes;
     check(!debugToggle.checked && followToggle.checked, "Follow cursor defaults on and Debug defaults off");
     await until(() => Boolean(document.querySelector("article .vir-verso-block-focused")));
+    document.querySelector("article .vir-verso-block-focused")
+      .dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    const location = revealed[0];
+    check(revealed.length === 1 && location.uri === uri &&
+      location.range.start.line === 0 && location.range.start.character === 0 &&
+      location.range.end.line === 10 && location.range.end.character === 0,
+      "double-click reveals the current document with numeric LSP coordinates");
+    checks.push("structured source ranges round-trip through editor navigation");
     await act(() => { followToggle.click(); });
     check(!document.querySelector("article .vir-verso-block-focused"), "unchecking Follow cursor clears focus outline");
     await act(() => { followToggle.click(); });
@@ -732,7 +752,7 @@ window.checkPlacement = async () => {
     checks.push("RPC restart preserves the pending edit across stale progress and replies");
 
     await act(() => { debugToggle.click(); });
-    fixture.sourceMapJson = '{"entries":[]}';
+    fixture.sourceEntries = [];
     checks.push("VersoCast cursor following, Highlight changes, and debug timing panel work end-to-end");
 
     await progress([{ kind: 2 }]);

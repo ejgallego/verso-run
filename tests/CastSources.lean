@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Author: Emilio J. Gallego Arias
 -/
 module
+public import VersoCast.Manual.Codec
 public import CastEditorFixture
 public import CastMathDoc
 public import CastRichFixture
@@ -282,7 +283,7 @@ run_cmd do
     pure <| Lean.Json.mkObj [
       ("description", entry.browserDescription),
       ("expectedExport", expected)]
-  IO.FS.writeFile "_out/cast-placement/document.json" (Lean.toJson part).compress
+  IO.FS.writeFile "_out/cast-placement/document.json" (VersoCast.Manual.Codec.documentValue part).compress
   IO.FS.writeFile "_out/cast-placement/contracts.json" (Lean.Json.arr contracts).compress
   let richPart := %doc CastRichFixture
   let richEntries ← IO.ofExcept <| experiments Block.leanRun.decode? richPart
@@ -293,9 +294,9 @@ run_cmd do
     pure <| Lean.Json.mkObj [
       ("description", entry.browserDescription),
       ("expectedExport", expected)]
-  IO.FS.writeFile "_out/cast-placement/rich-document.json" (Lean.toJson richPart).compress
+  IO.FS.writeFile "_out/cast-placement/rich-document.json" (VersoCast.Manual.Codec.documentValue richPart).compress
   IO.FS.writeFile "_out/cast-placement/rich-contracts.json" (Lean.Json.arr richContracts).compress
-  IO.FS.writeFile "_out/cast-math/document.json" (Lean.toJson (%doc CastMathDoc)).compress
+  IO.FS.writeFile "_out/cast-math/document.json" (VersoCast.Manual.Codec.documentValue (%doc CastMathDoc)).compress
   let manifest := VersoLeanRun.Cast.widgetProps.runRuntimeManifest
   unless (← IO.ofExcept (manifest.getObjValAs? String "contentId")) ==
       VersoLeanRun.Cast.widgetProps.expectedRuntimeContentId do
