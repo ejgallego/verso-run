@@ -27,7 +27,9 @@ def landingPage : Template := do
 end
 
 def theme : Theme :=
-  { Theme.default with cssFiles := #[("demo-landing.css", include_str "../../web/demo-landing.css")] }
+  { Theme.default with cssFiles := #[
+      ("demo-landing.css", include_str "../../web/demo-landing.css"),
+      ("demo-code.css", include_str "../../web/demo-code.css")] }
   |>.override #[] ⟨landingPage, id⟩
 
 def site : Site := .page `LeanRunBlog.Home (%doc LeanRunBlog.Home) #[

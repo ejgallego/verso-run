@@ -175,7 +175,9 @@ lean_lib LeanRunBlogExamples where
 lean_lib LeanRunBlogDocuments where
   srcDir := "demo/chapters"
   roots := #[`LeanRunBlog.Home, `LeanRunBlog.Page, `LeanRunBlog.Index, `LeanRunBlog.Post]
-  needs := #[anchorGalleryRules, anchorGateHelper, anchorBlogExamples, anchorTypedExamples,
+  needs := #[anchorGalleryRules, anchorGalleryLife, anchorGalleryQueens, anchorGallerySorting,
+    anchorGalleryMandelbrot, anchorGalleryLorenz, anchorGalleryLissajous, anchorGalleryStack,
+    anchorGateHelper, anchorBlogExamples, anchorTypedExamples,
     anchorSequenceExamples, anchorSequenceLife, anchorRenderedExamples]
 
 lean_lib LeanRunSlidesDocuments where
@@ -194,8 +196,6 @@ lean_lib LeanRunGalleryModels where
 lean_lib LeanRunGalleryStills where
   srcDir := "demo/chapters"
   roots := #[`LeanRunGallery.Stills]
-  needs := #[anchorGalleryRules, anchorGalleryLife, anchorGalleryQueens, anchorGallerySorting,
-    anchorGalleryMandelbrot, anchorGalleryLorenz, anchorGalleryLissajous, anchorGalleryStack]
 
 lean_lib LeanRunGalleryDocument where
   srcDir := "demo/chapters"

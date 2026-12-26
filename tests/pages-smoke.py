@@ -19,6 +19,16 @@ MOVED = ['Anchored-source/', 'Color-sampler/', 'Exact-natural-numbers/',
          'Typed-inputs/', 'Typed-rendering/']
 
 
+def check_lean(code, keyword='def'):
+    """Verso supplies hover information and the theme distinguishes token kinds."""
+    assert code.locator('.keyword.token').first.text_content() == keyword
+    assert code.evaluate("""block => {
+        const name = block.querySelector('.const.token[data-verso-hover]');
+        return name && getComputedStyle(name).color !==
+            getComputedStyle(block.querySelector('.keyword.token')).color;
+    }"""), code.text_content()
+
+
 def check_moved(browser, base):
     """Old addresses reach their page, with and without JavaScript, at phone width."""
     for script in [True, False]:
@@ -95,15 +105,14 @@ with ExitStack() as servers:
         response = page.goto(base)
         assert response.status == 200
         for label, path in [
-            ('manual', 'guide/reference/'),
-            ('See the whole example', 'Cellular-automata/'),
-            ('The leanRun block', 'guide/reference/'),
-            ('User guide', 'guide/'),
-            ('View API reference', 'api/'),
+            ('How the rules work', 'Cellular-automata/'),
+            ('leanRun reference', 'guide/reference/'),
+            ('user guide', 'guide/'),
+            ('view API', 'api/'),
             ('examples', 'Cellular-automata/'),
-            ('Try a runnable page', 'blog/page/'),
-            ('read the runnable post', 'blog/notes/2026-10-8-running-lean-in-a-post/'),
-            ('Try the runnable slides', 'slides/'),
+            ('blog page', 'blog/page/'),
+            ('post', 'blog/notes/2026-10-8-running-lean-in-a-post/'),
+            ('slide deck', 'slides/'),
         ]:
             link = page.get_by_role('link', name=label, exact=True)
             assert link.evaluate('(e) => e.href') == base + path
@@ -111,14 +120,15 @@ with ExitStack() as servers:
         assert infoview.get_attribute('href') == 'https://github.com/ejgallego/verso-run/tree/main/demo/infoview#readme'
         sections = page.evaluate('''() => [...document.querySelectorAll("article.landing > section > h2")]
             .map(h => h.textContent.trim())''')
-        assert sections == ['Examples', 'Write your own', 'Where it runs'], sections
+        assert sections == ['More examples', 'Write your own example', 'Where can I use it?'], sections
         # Every card opens an existing page and shows a picture drawn by its example.
-        cards = page.evaluate('''() => [...document.querySelectorAll(".gallery > li")].map(card => ({
-            href: card.querySelector("a").href, code: card.querySelector("pre code").textContent,
-            drawn: Boolean(card.querySelector(".plate svg, .plate span")) }))''')
-        assert len(cards) == 7 and all(card['drawn'] and card['code'].startswith('def ') for card in cards), cards
-        for card in cards:
-            assert page.request.get(card['href']).status == 200, card
+        cards = page.locator('.gallery > li')
+        assert cards.count() == 7
+        for card in cards.all():
+            assert card.locator('.plate svg, .plate span').count()
+            assert page.request.get(card.locator(':scope > a').evaluate('a => a.href')).status == 200
+            check_lean(card.locator('code.hl.lean.block').first)
+        check_lean(cards.last.locator('code.hl.lean.block').last, 'theorem')
         # At full width the large card and the sort leave no gap in the grid.
         page.set_viewport_size({'width': 1280, 'height': 900})
         boxes = page.evaluate('''() => [...document.querySelectorAll(".gallery > li")]
@@ -126,17 +136,28 @@ with ExitStack() as servers:
         assert boxes[1][1] == boxes[2][1] == boxes[5][1] == boxes[6][1] and boxes[0][0] == boxes[6][0], boxes
         # The opening example replaces its picture with a live canvas.
         stage = page.locator('.stage')
+        check_lean(stage.locator('code.hl.lean.block'))
         assert stage.locator(':scope > svg').is_visible()
         stage.locator('[type=submit]').click()
         stage.locator('canvas[data-preview=current]').wait_for(timeout=30000)
         stage.get_by_role('slider', name='Rule').fill('90')
         stage.get_by_text('Rule 90, 84 rows').wait_for(timeout=30000)
         assert not stage.locator(':scope > svg').is_visible()
-        page.goto(base)
         for width in [1280, 390]:
+            page.goto(base)
             page.set_viewport_size({'width': width, 'height': 900})
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             page.screenshot(path=str(root / f'_out/landing-{width}.png'), full_page=True)
+            assert page.locator('.gallery code').evaluate_all(
+                'blocks => blocks.every(e => e.scrollWidth <= e.clientWidth)'), width
+            # The sorting card must remain a real tab stop even in the desktop grid.
+            page.locator('.gallery li > a').nth(-2).focus()
+            last_link = page.locator('.gallery .full > a:focus-visible')
+            page.keyboard.press('Tab')
+            assert last_link.count() == 1, width
+            page.keyboard.press('Enter')
+            page.wait_for_url(base + 'Proved-sorting/')
+            check_lean(page.locator('.lean-run-source code.hl.lean.block').first)
         # Only the home page is laid out as cards; other Blog pages keep one column.
         for path in ['blog/', 'blog/page/', 'blog/notes/2026-10-8-running-lean-in-a-post/']:
             page.goto(base + path)
@@ -150,7 +171,7 @@ with ExitStack() as servers:
         checks.append('former page addresses reach their page at the host root and below it'
                       if args.site else 'former page addresses reach their page')
         page.goto(base)
-        checks.append('landing links and gallery cards resolve; the opening example runs; both viewports fit')
+        checks.append('landing and Manual highlight Lean; sorting opens by keyboard at both widths; the opening example runs')
         for path, declaration, role, value, genre in [
             ('checks/Greeting/', 'LeanRunGate.greet', 'greet', '世界 🌍', 'Manual'),
             ('checks/Exact-natural-numbers/', 'LeanRunGate.double', 'double', '9007199254740993', 'Manual'),

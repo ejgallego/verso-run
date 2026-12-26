@@ -36,9 +36,9 @@ without installing Lean.
 | [Cellular automata](https://ejgallego.github.io/verso-run/Cellular-automata/) | Drag the slider through all 256 rules |
 | [Game of Life](https://ejgallego.github.io/verso-run/Game-of-Life/) | Edit the glider gun, then Play or Step |
 | [Eight queens](https://ejgallego.github.io/verso-run/Eight-queens/) | Step through a search and read its state |
-| [Proved sorting](https://ejgallego.github.io/verso-run/Proved-sorting/) | Follow each insertion, then read the correctness proof |
+| [Insertion sort with a proof](https://ejgallego.github.io/verso-run/Proved-sorting/) | Follow each insertion, then read the correctness proof |
 | [Mandelbrot set](https://ejgallego.github.io/verso-run/Mandelbrot-set/) | Move a point and follow its orbit |
-| [Lorenz attractor](https://ejgallego.github.io/verso-run/Lorenz-attractor/) | Compare 100 steps with 4000, and orbit the scene |
+| [Lorenz attractor](https://ejgallego.github.io/verso-run/Lorenz-attractor/) | Rotate the plot and compare the paths after 4000 and 100 steps |
 | [Lissajous curves](https://ejgallego.github.io/verso-run/Lissajous-curves/) | Change either number while the point moves |
 | [Stack machine](https://ejgallego.github.io/verso-run/Stack-machine/) | `6 7 * 2 +`, then `1 +` |
 | [Blog page](https://ejgallego.github.io/verso-run/blog/page/) | Exact natural numbers from an imported source anchor |

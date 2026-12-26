@@ -6,8 +6,7 @@ public section
 namespace LeanRunGallery.Rules
 open VersoLeanRun Lean.Vir
 
-/-- With 180 columns and 84 rows, a pattern grown from the centre never
-reaches the edge. -/
+/-- The grid is wide enough for 84 rows of Rule 30 starting from a single live cell. -/
 def columns : Nat := 180
 def height : Nat := 84
 
@@ -76,8 +75,8 @@ def play (next : Next) (rule : Nat) : RuntimeM (DisplayView CanvasView) :=
     { label := "Rule", max := 255, value := (min rule 255).toUInt32 } .choose
 
 -- ANCHOR: rules
-/-- Three neighbours form a number from 0 to 7.
-That bit of the rule is the new cell. -/
+/-- Read the three cells above as a number.
+Use it to pick a bit from the rule. -/
 def next (rule : Nat) (row : Row) : Row :=
   row.mapIdx fun i centre =>
     let left  := i > 0 && row[i - 1]!
