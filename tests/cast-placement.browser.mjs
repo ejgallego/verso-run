@@ -38,7 +38,7 @@ window.checkPlacement = async () => {
   const checks = [];
   const uri = "file:///CastEditorFixture.lean";
   const [wasmBytes, viewPackage, documentJson, contracts, richDocumentJson, richContracts,
-    runtimeManifest, greetPkg, doublePkg, countPkg,
+    runtimeManifest, playbackReply, greetPkg, doublePkg, countPkg,
     htmlCardPkg, chainDiagramPkg, stackViewPkg, lifeViewPkg, gradientCanvasPkg, torusScenePkg] =
     await Promise.all([
       fetch("runtime.wasm").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
@@ -48,6 +48,7 @@ window.checkPlacement = async () => {
       fetch("rich-document.json").then(r => r.text()),
       fetch("rich-contracts.json").then(r => r.json()),
       fetch("runtime.json").then(r => r.json()),
+      fetch("playback.json").then(r => r.json()),
       fetch("greet.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
       fetch("double.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
       fetch("count.irpkg").then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
@@ -90,10 +91,13 @@ window.checkPlacement = async () => {
     wrongSignature: false,
     corruptWasm: false,
     badAssetReply: false,
+    badPlaybackReply: false,
+    corruptPlayback: false,
     sorryDeclarations: new Set(),
     holdNextProgram: false,
     heldProgram: null,
     readAssetCalls: 0,
+    playbackCalls: 0,
     programCalls: 0,
     docRequests: [],
   };
@@ -109,6 +113,19 @@ window.checkPlacement = async () => {
           path: params.path,
           dataBase64: fixture.corruptWasm ? corruptWasmBase64 : wasmBase64,
         });
+      }
+      if (method === "VersoLeanRun.Cast.Server.playback") {
+        fixture.playbackCalls++;
+        if (fixture.badPlaybackReply) {
+          return Promise.resolve({ expectedExports: null, packagesBase64: [] });
+        }
+        if (fixture.corruptPlayback) {
+          return Promise.resolve({
+            expectedExports: playbackReply.expectedExports,
+            packagesBase64: [toBase64(new Uint8Array([1, 2, 3, 4]))],
+          });
+        }
+        return Promise.resolve(playbackReply);
       }
       if (method === "VersoCast.Manual.Preview.Server.document") {
         const reply = {
@@ -220,7 +237,10 @@ window.checkPlacement = async () => {
 
   const pos = { uri, line: 5, character: 0 };
   const mount = generation => act(() => root.render(React.createElement(React.StrictMode, null,
-    React.createElement(Widget, { pos, generation, wasmPath: ".vir/infoview.wasm", runRuntimeManifest: runtimeManifest }))));
+    React.createElement(Widget, {
+      pos, generation, wasmPath: ".vir/infoview.wasm",
+      expectedRuntimeContentId: runtimeManifest.contentId, runRuntimeManifest: runtimeManifest,
+    }))));
 
   try {
     await mount(1);
@@ -276,22 +296,43 @@ window.checkPlacement = async () => {
     submit(0);
     await until(() => slots()[0].dataset.state === "failed");
     const callsAfterCorrupt = fixture.readAssetCalls;
-    // A live controller can reject the same bad bytes before its worker replies.
+    check(fixture.playbackCalls === 0,
+      `scalar runs must not request playback RPC (got ${fixture.playbackCalls})`);
+    // Exercise malformed playback RPC, live-controller corrupt Wasm eviction,
+    // and corrupt playback package eviction in sequence on the same session.
     await editAndFinish({ nextDoc: richDocumentJson });
     await until(() => slots().length === 6 && !slots()[3].querySelector('[type="submit"]').disabled);
+    fixture.badPlaybackReply = true;
     submit(3);
     await until(() => slots()[3].dataset.state === "failed");
     check(fixture.readAssetCalls === callsAfterCorrupt + 1, "worker failure evicts cached Wasm");
+    check(fixture.playbackCalls === 1, "malformed playback reply recorded one RPC");
+    const callsAfterBadPlayback = fixture.readAssetCalls;
+    fixture.badPlaybackReply = false;
+    fixture.corruptPlayback = true;
+    submit(3);
+    await until(() => slots()[3].dataset.state === "failed");
+    check(fixture.readAssetCalls === callsAfterBadPlayback,
+      "playback RPC failure does not evict cached Wasm");
+    check(fixture.playbackCalls === 2, "retry after malformed playback fetched fresh playback RPC");
     const callsAfterLive = fixture.readAssetCalls;
     fixture.corruptWasm = false;
     submit(3);
+    await until(() => slots()[3].dataset.state === "failed");
+    check(fixture.readAssetCalls === callsAfterLive + 1,
+      "controller failure evicted corrupt Wasm so retry fetched fresh bytes");
+    check(fixture.playbackCalls === 2,
+      "corrupt playback bytes cached during Wasm failure are now rejected by createProgram");
+    fixture.corruptPlayback = false;
+    submit(3);
     await until(() => ["success", "failed"].includes(slots()[3].dataset.state));
-    check(slots()[3].dataset.state === "success" && fixture.readAssetCalls === callsAfterLive + 1,
-      "controller failure evicts cached Wasm and a live retry uses fresh bytes");
+    check(slots()[3].dataset.state === "success" && fixture.readAssetCalls === callsAfterLive + 1 &&
+      fixture.playbackCalls === 3,
+      `corrupt playback eviction recovers on explicit retry while reusing good Wasm (wasm=${fixture.readAssetCalls}, playback=${fixture.playbackCalls})`);
     await editAndFinish({ nextDoc: documentJson });
     await until(() => slots().length === 4 && !slots()[0].querySelector('[type="submit"]').disabled);
     await runAndExpect(0, "Hello, Ada!");
-    checks.push("malformed readAsset, worker and live controller integrity failures recover on retry");
+    checks.push("malformed readAsset, playback RPC, corrupt playback, worker and live controller failures recover on retry");
 
     const callsAfterFirstGood = fixture.readAssetCalls;
     await runAndExpect(1, "42");
@@ -512,8 +553,11 @@ window.checkPlacement = async () => {
     check(tracePlay.textContent === "Play" && slots()[2].querySelector(".lean-run-scrubber").value === "0",
       "Replay rewinds and Pause keeps the selected frame");
     // 4. AutomatonView Game of Life: Step, Stop, and edit-invalidation Restart cleanup
+    const playbackCallsBeforeRichLife = fixture.playbackCalls;
     submit(3);
     await until(() => slots()[3].dataset.state === "success");
+    check(fixture.playbackCalls === playbackCallsBeforeRichLife,
+      `live AutomatonView reuses session-cached playback RPC (expected ${playbackCallsBeforeRichLife}, got ${fixture.playbackCalls})`);
     const lifeWorker1 = workers.at(-1);
     check(slots()[3].querySelector(".lean-run-sequence-position")?.textContent === "Generation 0",
       "AutomatonView mounts Generation 0");
@@ -549,6 +593,8 @@ window.checkPlacement = async () => {
     // Restart automaton, edit seed to trigger Restart label + note, then simulate a Lean file edit
     submit(3);
     await until(() => slots()[3].dataset.state === "success");
+    check(fixture.playbackCalls === playbackCallsBeforeRichLife,
+      `restarting AutomatonView reuses cached playback controller (expected ${playbackCallsBeforeRichLife}, got ${fixture.playbackCalls})`);
     check(inputError.hidden && !seedField.hasAttribute("aria-invalid"),
       "a valid seed clears the field message");
     const lifeTextarea = slots()[3].querySelector("textarea");

@@ -19,6 +19,7 @@ module.
 | `VersoLeanRunBlog` | `src/blog/` | `Blog`, `Blog.Publish` |
 | `VersoLeanRunSlides` | `src/slides/` | `Slides`, `Slides.Publish` |
 | `VersoLeanRunCast` | `src/cast/` | `Cast`, `Cast.Server` (optional infoview preview) |
+| `VersoLeanRunCastSetup` | `src/cast-setup/` | `Cast.Setup` (optional infoview props backed by `Vir.Resources.Runtime.bundle`) |
 
 Each library's `srcDir` is disjoint. Module paths within these directories retain
 their public Lean names, so moving files does not change imports. Explicit module
@@ -410,10 +411,11 @@ The publisher detects live forms in the collected document. It adds
 `VersoLeanRun.Playback` to the program inventory only for those sites.
 The playback carrier derives the expected signatures of `create` and
 `drive` from their declarations at build time. The program pack and
-signatures have a separate entry in `publication.json`. Cast bundles
-the same program bytes and signatures with the widget and uses the
-editor's checked Wasm bytes. Missing or incompatible contracts fail
-before invoking the model.
+signatures have a separate entry in `publication.json`. In the Infoview,
+the first live placement requests those bytes and signatures from
+`VersoLeanRun.Cast.Server.playback`. The widget shares that request within
+the RPC session and checks the controller against the same Wasm bytes as
+the model. Missing or incompatible contracts fail before the model runs.
 
 The first live placement opens the trusted controller alongside its model
 worker. Other placements can join that opening. Each holds a separate

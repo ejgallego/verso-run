@@ -245,7 +245,17 @@ run_cmd do
     (← liftIO <| VersoLeanRun.Cast.Server.prepareProgram basePage "CastEditorFixture" "greet"
       (onCheckpoint := pure (.error Lean.Server.RequestError.fileChanged)))
     .contentModified "File changed"
-  logInfo m!"PASS VersoLeanRun.Cast.Server.prepareProgram admission suite (13 branches)"
+  -- 10. Trusted playback RPC payload prepares cleanly and serializes as expected.
+  match VersoLeanRun.Cast.Server.preparePlayback with
+  | .error err => throwError "preparePlayback failed: {err}"
+  | .ok reply =>
+    unless !reply.packagesBase64.isEmpty do
+      throwError "preparePlayback returned empty packagesBase64"
+    let json := Lean.Json.mkObj [
+      ("expectedExports", reply.expectedExports),
+      ("packagesBase64", Lean.toJson reply.packagesBase64)]
+    liftIO <| IO.FS.writeFile "_out/cast-placement/playback.json" json.compress
+  logInfo m!"PASS VersoLeanRun.Cast.Server.prepareProgram admission suite (13 branches) + preparePlayback"
 
 #eval show IO Unit from do
   IO.FS.createDirAll "_out/cast-placement"
@@ -286,4 +296,14 @@ run_cmd do
   IO.FS.writeFile "_out/cast-placement/rich-document.json" (Lean.toJson richPart).compress
   IO.FS.writeFile "_out/cast-placement/rich-contracts.json" (Lean.Json.arr richContracts).compress
   IO.FS.writeFile "_out/cast-math/document.json" (Lean.toJson (%doc CastMathDoc)).compress
-  IO.println "PASS actual leanRun and leanRunAnchor external source layouts and contracts"
+  let manifest := VersoLeanRun.Cast.widgetProps.runRuntimeManifest
+  unless (← IO.ofExcept (manifest.getObjValAs? String "contentId")) ==
+      VersoLeanRun.Cast.widgetProps.expectedRuntimeContentId do
+    throw <| IO.userError "Cast runtime manifest and expected content ID disagree"
+  IO.FS.writeFile "_out/cast-placement/runtime.json" manifest.compress
+  unless (VersoLeanRun.Cast.runtimeManifest.getObjVal? "descriptor").toOption != some .null do
+    throw <| IO.userError "VersoLeanRun.Cast.runtimeManifest has null descriptor"
+  unless VersoLeanRun.Cast.widgetProps.expectedRuntimeContentId == VersoLeanRun.Cast.expectedRuntimeContentId &&
+      VersoLeanRun.Cast.expectedRuntimeContentId.length == 64 do
+    throw <| IO.userError "VersoLeanRun.Cast.widgetProps.expectedRuntimeContentId is invalid"
+  IO.println "PASS actual leanRun and leanRunAnchor external source layouts, contracts, and Cast.Setup manifest"

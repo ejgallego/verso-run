@@ -12,18 +12,22 @@ required.
 
 ## Prepare and open
 
-Install Lean (`elan`), Node/npm, Python 3, and VS Code with the Lean 4
-extension 0.0.246 or newer for its React 19 Infoview.
+Install Lean (`elan`), Node/npm, and VS Code with the Lean 4 extension 0.0.246
+or newer for its React 19 Infoview.
 
 ```sh
-python3 scripts/setup-cast-demo.py
+lake run setup-cast
 ```
 
-The script installs VIR's `esbuild` dependency if needed, prepares
-`.vir/infoview.wasm` and `.vir/infoview-runtime.json`, bundles
-`.vir-generated/CastWidget.mjs`, builds `demo/infoview/LeanRunInfoview/Demo.lean`,
-and prints the `code` command to open it. Pass `--editor-fixture` to build the
-clean `tests/cast/CastEditorFixture.lean` instead.
+(`python3 scripts/setup-cast-demo.py` wraps the same command.)
+
+The script installs VIR's `esbuild` dependency if missing, runs Lake's
+`castInfoviewAssets` and `castWidgetBundle` targets to prepare
+`.vir/infoview.wasm` and `.vir-generated/CastWidget.mjs`, builds `demo/infoview/LeanRunInfoview/Demo.lean`,
+and prints the `code` command to open it. After the one-time `esbuild` install,
+`lake build LeanRunInfoviewDemo` (or `lake build VersoLeanRunCastSetup`) keeps
+runtime assets and the widget bundle up to date automatically. Pass
+`--editor-fixture` to build the clean `tests/cast/CastEditorFixture.lean` instead.
 
 Open the Lean infoview after checking completes:
 

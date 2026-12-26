@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
-  root, packageDir, loadEsbuild, readRuntimeManifest, virExportPlugin,
+  root, packageDir, loadEsbuild, virExportPlugin,
   bundleWorker, workerSourcePlugin, castPlugin,
 } from "./cast-build.mjs";
 
@@ -11,7 +11,6 @@ const cast = packageDir("verso-cast");
 const peer = resolve(cast, "tests/reference-manual/infoview-peer.mjs");
 const math = process.argv.includes("--math");
 const output = resolve(root, math ? "_out/cast-math" : "_out/cast-placement");
-const runtime = await readRuntimeManifest();
 const virPlugin = await virExportPlugin([".", "./host-bindings", "./react-host-bindings"]);
 const workerText = math ? "" : await bundleWorker(build, virPlugin);
 
@@ -23,7 +22,6 @@ await build({
   bundle: true,
   format: "esm",
   loader: { ".css": "text" },
-  define: { __RUN_RUNTIME_CONTENT_ID__: JSON.stringify(runtime.contentId) },
   // The editor supplies a single React instance. A parent checkout may also
   // have React installed, which would leave VIR using a different dispatcher.
   alias: {

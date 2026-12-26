@@ -10,7 +10,8 @@ shell.
 | Layer | Responsibility | Key modules |
 | --- | --- | --- |
 | Shared contracts | Built-in VIR call signatures and Manual block decoding | `VersoLeanRun.Contract`, `VersoLeanRun.Manual` (`Block.leanRun.decode?`) |
-| Server RPC | Resolve one admitted built-in Run entry from a checked `Page` snapshot and emit its `.irpkg` | `VersoLeanRun.Cast.Server` (`program`) |
+| Server RPC | Resolve one admitted built-in Run entry from a checked `Page` snapshot and emit its `.irpkg`; serve `VersoLeanRun.Playback` on demand | `VersoLeanRun.Cast.Server` (`program`, `playback`) |
+| Setup props | Construct `VersoLeanRun.Cast.widgetProps` directly from `Vir.Resources.Runtime.bundle` without disk JSON quoting | `VersoLeanRun.Cast.Setup` |
 | Lean view bridge | Configure `VersoCast.Manual.Preview.create` with KaTeX math and native `RunPlacement` leaves | `VersoLeanRun.Cast` (`View`, `widget`) |
 | Cast page host | Observe editor events, anchor RPC at line 0 and present the checked page | `verso-cast/infoview`, `verso-cast/preview` |
 | Native placement host | Stop each placement on page abort, preserve typed input across unrelated edits, cache Wasm bytes per session | `web/cast/widget.js`, `web/cast/backend.js` |
@@ -67,8 +68,13 @@ shell.
   `Html` (including Illuminate SVG), `SequenceView`, `AutomatonView`,
   `CanvasView`, and `Scene3DView` Run blocks execute in the infoview. Custom `ResultPresenter`
   entries are rejected on the server and disabled up front in `RunPlacement`.
-- **Optional build targets**: `VersoLeanRunCast`, `LeanRunInfoviewDemo`, and
-  `LeanRunInfoviewSetup` stay outside `@[default_target]` so ordinary site
+- **Optional build targets**: `VersoLeanRunCast`, `VersoLeanRunCastSetup`, and
+  `LeanRunInfoviewDemo` stay outside `@[default_target]` so ordinary site
   builds do not require bundling `CastWidget.mjs` or preparing `.vir/`.
+  The `castInfoviewAssets` target stages only `.vir/infoview.wasm` and
+  repairs missing or damaged bytes. Widget props carry the runtime manifest.
+  The first live example fetches the controller from the playback RPC.
+  The `castWidgetBundle` target tracks changes to the browser sources.
+  `lake run setup-cast` builds both targets.
 - **Bundled fonts**: `scripts/cast-build.mjs` strips legacy `.woff`/`.ttf`
   fallbacks from Verso's vendored `katex.min.css`, embedding `.woff2` only.

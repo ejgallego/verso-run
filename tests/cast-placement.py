@@ -15,7 +15,6 @@ for command, log in [
 ]:
     run_command(command, log, output=output, cwd=ROOT)
 shutil.copyfile(ROOT / '.vir/infoview.wasm', output / 'runtime.wasm')
-shutil.copyfile(ROOT / '.vir/infoview-runtime.json', output / 'runtime.json')
 errors = []
 with serve_directory(output) as url, sync_playwright() as playwright:
     browser = playwright.chromium.launch(headless=True, executable_path=chromium_executable(playwright))

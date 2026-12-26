@@ -1,6 +1,5 @@
 import React from "react";
 import { prepareRuntime } from "lean-vir";
-import playback from "../../.vir/playback.json";
 import consoleCss from "../lean-run.css";
 import css from "./cast.css";
 import VirShell from "__VIR_SHELL__";
@@ -61,6 +60,31 @@ function wasmFlightFor(session, wasmPath) {
   return flight;
 }
 
+const playbackFlights = new WeakMap();
+function playbackFlightFor(session) {
+  let flight = playbackFlights.get(session);
+  if (!flight) {
+    flight = singleFlight(async signal => {
+      const reply = await session.call("VersoLeanRun.Cast.Server.playback", {}, { abortSignal: signal });
+      if (!reply || typeof reply !== "object" ||
+          !reply.expectedExports || typeof reply.expectedExports !== "object" ||
+          !Array.isArray(reply.packagesBase64) || !reply.packagesBase64.length ||
+          !reply.packagesBase64.every(item => typeof item === "string" && item.length > 0)) {
+        throw new Error("Invalid infoview playback controller reply");
+      }
+      return {
+        expectedExports: reply.expectedExports,
+        packages: reply.packagesBase64.map(decodeBase64),
+      };
+    }, {
+      timeoutMs: 15000,
+      timeoutMessage: "Infoview playback loading timed out. Choose Run to retry.",
+    });
+    playbackFlights.set(session, flight);
+  }
+  return flight;
+}
+
 let infoviewInstance = 0;
 
 export function RunPlacement({ page, matchesSelection, description }) {
@@ -90,7 +114,7 @@ export function RunPlacement({ page, matchesSelection, description }) {
   const disabledReason = isCustom
     ? "Custom result presenters are not supported in the infoview preview yet"
     : !runtime
-    ? "Infoview runtime manifest is missing; run setup-cast-demo.py and restart Lean."
+    ? "Infoview runtime manifest is missing; run lake build VersoLeanRunCastSetup (or lake run setup-cast) and restart Lean."
     : (!matchesSelection || !page.signal || aborted)
     ? unavailableMessage
     : null;
@@ -116,25 +140,35 @@ export function RunPlacement({ page, matchesSelection, description }) {
 
 export default function Widget(props) {
   const manifest = props.runRuntimeManifest;
+  const expectedContentId = props.expectedRuntimeContentId;
   const wasmPath = props.wasmPath;
   const runtime = React.useMemo(() => {
-    if (!manifest || typeof manifest !== "object" || typeof wasmPath !== "string" || !wasmPath.length) {
+    if (!manifest || typeof manifest !== "object" ||
+        typeof expectedContentId !== "string" || !/^[0-9a-f]{64}$/.test(expectedContentId) ||
+        typeof wasmPath !== "string" || !wasmPath.length) {
       return null;
     }
     return {
       manifest,
-      contentId: __RUN_RUNTIME_CONTENT_ID__,
-      async openPlayback(wasmBytes, signal) {
+      contentId: expectedContentId,
+      async openPlayback(session, wasmBytes, signal) {
+        const flight = playbackFlightFor(session);
+        const playback = await flight.acquire(signal);
         const runtime = await prepareRuntime({ wasmBytes, runtimeManifest: manifest,
-          expectedRuntimeContentId: __RUN_RUNTIME_CONTENT_ID__, signal });
-        return runtime.createProgram({
-          irPackageSet: playback.packages.map(bytes => Uint8Array.from(bytes)),
-          expectedExports: playback.expectedExports, signal,
-        });
+          expectedRuntimeContentId: expectedContentId, signal });
+        try {
+          return await runtime.createProgram({
+            irPackageSet: playback.packages.map(bytes => Uint8Array.from(bytes)),
+            expectedExports: playback.expectedExports, signal,
+          });
+        } catch (error) {
+          if (!signal?.aborted && flight.value === playback) flight.evict();
+          throw error;
+        }
       },
       wasmFlight(session) { return wasmFlightFor(session, wasmPath); },
     };
-  }, [manifest, wasmPath]);
+  }, [manifest, expectedContentId, wasmPath]);
   return React.createElement(RuntimeContext.Provider, { value: runtime },
     React.createElement("style", null, consoleCss),
     React.createElement("style", null, css),
