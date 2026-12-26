@@ -51,7 +51,7 @@ private meta def emitWidgetPackage (source : String) (env : Environment) (root :
     (path : System.FilePath) : CommandElabM Unit := do
   let (_, package) ← match ← liftIO <| prepareWidgetPackage source env root with
     | .ok package => pure package
-    | .error error => throwError "Cannot prepare {root}: {error}"
+    | .error error => throwError "Cannot prepare {root}: {error.report}"
   let bytes ← match Vir.GeneratePackage.emitPackage package.closure package.manifest with
     | .ok bytes => pure bytes
     | .error error => throwError "Cannot emit {root}: {error}"
@@ -315,4 +315,8 @@ run_cmd do
   unless VersoLeanRun.Cast.widgetProps.expectedRuntimeContentId == VersoLeanRun.Cast.expectedRuntimeContentId &&
       VersoLeanRun.Cast.expectedRuntimeContentId.length == 64 do
     throw <| IO.userError "VersoLeanRun.Cast.widgetProps.expectedRuntimeContentId is invalid"
+  unless VersoLeanRun.Cast.widgetProps.wasmPath.isEmpty do
+    throw <| IO.userError "VersoLeanRun.Cast.widgetProps.wasmPath should default to empty for embedded readRuntime"
+  unless (VersoLeanRun.Cast.widgetPropsWith ".vir/infoview.wasm").wasmPath == ".vir/infoview.wasm" do
+    throw <| IO.userError "VersoLeanRun.Cast.widgetPropsWith did not preserve explicit wasmPath"
   IO.println "PASS actual leanRun and leanRunAnchor external source layouts, contracts, and Cast.Setup manifest"

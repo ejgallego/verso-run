@@ -61,9 +61,10 @@ def runtimeManifest : Lean.Json :=
 def expectedRuntimeContentId : String :=
   Vir.Resources.Runtime.bundle.contentId
 
-/-- Panel widget props with a custom Wasm asset path and setup hint. -/
-def widgetPropsWith (wasmPath : String)
-    (setupHint : String := "Run `lake build VersoLeanRunCastSetup` (or `lake run verso_run/setup-cast` in a downstream workspace), then restart this file's Lean server.") :
+/-- Panel widget props with an optional explicit Wasm asset path and setup hint.
+Leave `wasmPath` empty to serve the embedded runtime through `Lean.Vir.Infoview.readRuntime`. -/
+def widgetPropsWith (wasmPath : String := "")
+    (setupHint : String := "Import VersoLeanRun.Cast.Setup (which imports Vir.Infoview) and restart this file's Lean server.") :
     Props where
   wasmPath := wasmPath
   irPackage := irPackage
@@ -71,8 +72,8 @@ def widgetPropsWith (wasmPath : String)
   expectedRuntimeContentId := expectedRuntimeContentId
   runRuntimeManifest := runtimeManifest
 
-/-- Standard panel widget props backed by VIR's locked runtime bundle. -/
+/-- Standard panel widget props backed by VIR's embedded runtime (`Lean.Vir.Infoview.readRuntime`). -/
 def widgetProps : Props :=
-  widgetPropsWith ".vir/infoview.wasm"
+  widgetPropsWith ""
 
 end VersoLeanRun.Cast

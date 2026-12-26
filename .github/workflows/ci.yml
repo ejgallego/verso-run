@@ -131,11 +131,11 @@ jobs:
         run: |
           lake run check-library-ownership
           python3 scripts/setup-cast-demo.py --editor-fixture
-          test ! -e .vir/infoview-runtime.json
-          test ! -e .vir/playback.json
+          test ! -e .vir
+          lake build castInfoviewAssets
           cp .vir/infoview.wasm "$RUNNER_TEMP/expected.wasm"
           printf 'damaged' > .vir/infoview.wasm
-          lake build VersoLeanRunCastSetup
+          lake build castInfoviewAssets
           cmp "$RUNNER_TEMP/expected.wasm" .vir/infoview.wasm
           lake build +CastMathDoc:olean +CastRichFixture:olean
           lake env lean tests/CastSources.lean

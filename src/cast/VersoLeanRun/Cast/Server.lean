@@ -125,7 +125,7 @@ def prepareProgram (page : Page) (document declaration : String)
     let (_, package) ←
       match ← liftM (m := IO) (prepareWidgetPackage page.meta.uri page.env root) with
       | .ok pkg => pure pkg
-      | .error err => throw ⟨.invalidParams, summarizePackageError entry.declaration err⟩
+      | .error err => throw ⟨.invalidParams, summarizePackageError entry.declaration err.report⟩
     -- Match Lean's `#eval` execution boundary (`DeclInfo.sorryDep?`): reject
     -- compiled IR closures that depend on `sorry` or an elaboration error while
     -- allowing proof-erased `Prop` `sorry` (consistent with batch `verso-run`).

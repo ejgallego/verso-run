@@ -92,12 +92,15 @@ window.checkPlacement = async () => {
     wrongSignature: false,
     corruptWasm: false,
     badAssetReply: false,
+    badRuntimeReply: false,
+    mismatchedRuntimeContentId: false,
     badPlaybackReply: false,
     playbackExports: playbackReply.expectedExports,
     corruptPlayback: false,
     sorryDeclarations: new Set(),
     holdNextProgram: false,
     heldProgram: null,
+    readRuntimeCalls: 0,
     readAssetCalls: 0,
     playbackCalls: 0,
     programCalls: 0,
@@ -106,6 +109,17 @@ window.checkPlacement = async () => {
 
   peer.session = {
     call(method, params, options) {
+      if (method === "Lean.Vir.Infoview.readRuntime") {
+        fixture.readRuntimeCalls++;
+        if (fixture.badRuntimeReply) {
+          return Promise.resolve({ contentId: "not-hex", descriptor: null, wasmBase64: "" });
+        }
+        return Promise.resolve({
+          contentId: fixture.mismatchedRuntimeContentId ? "0".repeat(64) : runtimeManifest.contentId,
+          descriptor: runtimeManifest.descriptor,
+          wasmBase64: fixture.corruptWasm ? corruptWasmBase64 : wasmBase64,
+        });
+      }
       if (method === "Lean.Vir.Infoview.readAsset") {
         fixture.readAssetCalls++;
         if (fixture.badAssetReply) {
@@ -242,10 +256,10 @@ window.checkPlacement = async () => {
     events: { serverStopped: "stopped", serverRestarted: "restarted" },
     async revealLocation(location) { revealed.push(location); },
   };
-  const mount = generation => act(() => root.render(React.createElement(React.StrictMode, null,
+  const mount = (generation, wasmPath = "") => act(() => root.render(React.createElement(React.StrictMode, null,
     React.createElement(EditorContext.Provider, { value: editor },
       React.createElement(Widget, {
-        pos, generation, wasmPath: ".vir/infoview.wasm",
+        pos, generation, wasmPath,
         expectedRuntimeContentId: runtimeManifest.contentId, runRuntimeManifest: runtimeManifest,
       })))));
 
@@ -292,17 +306,26 @@ window.checkPlacement = async () => {
     }
     checks.push("token inspection claims Escape only while open and retains focus");
 
-    // Malformed readAsset reply is rejected and not cached; corrupt Wasm fails integrity and evicts cache.
-    fixture.badAssetReply = true;
+    // Malformed readRuntime and mismatched contentId replies are rejected and not cached;
+    // corrupt Wasm fails integrity and evicts cache.
+    fixture.badRuntimeReply = true;
     submit(0);
     await until(() => slots()[0].dataset.state === "failed");
-    check(/Invalid infoview runtime asset reply/.test(slots()[0].querySelector(".lean-run-output").textContent),
-      "malformed readAsset reply fails with clear diagnostic");
-    fixture.badAssetReply = false;
+    check(/Invalid infoview embedded runtime reply/.test(slots()[0].querySelector(".lean-run-output").textContent),
+      "malformed readRuntime reply fails with clear diagnostic");
+    fixture.badRuntimeReply = false;
+    fixture.mismatchedRuntimeContentId = true;
+    submit(0);
+    await until(() => slots()[0].dataset.state === "failed");
+    check(/Infoview embedded runtime mismatch/.test(slots()[0].querySelector(".lean-run-output").textContent),
+      "mismatched readRuntime contentId fails with clear diagnostic");
+    fixture.mismatchedRuntimeContentId = false;
     fixture.corruptWasm = true;
     submit(0);
     await until(() => slots()[0].dataset.state === "failed");
-    const callsAfterCorrupt = fixture.readAssetCalls;
+    const callsAfterCorrupt = fixture.readRuntimeCalls;
+    check(fixture.readAssetCalls === 0,
+      `default embedded runtime must not call readAsset (got ${fixture.readAssetCalls})`);
     check(fixture.playbackCalls === 0,
       `scalar runs must not request playback RPC (got ${fixture.playbackCalls})`);
     // Exercise malformed playback RPC, live-controller corrupt Wasm eviction,
@@ -312,21 +335,21 @@ window.checkPlacement = async () => {
     fixture.badPlaybackReply = true;
     submit(3);
     await until(() => slots()[3].dataset.state === "failed");
-    check(fixture.readAssetCalls === callsAfterCorrupt + 1, "worker failure evicts cached Wasm");
+    check(fixture.readRuntimeCalls === callsAfterCorrupt + 1, "worker failure evicts cached Wasm");
     check(fixture.playbackCalls === 1, "malformed playback reply recorded one RPC");
-    const callsAfterBadPlayback = fixture.readAssetCalls;
+    const callsAfterBadPlayback = fixture.readRuntimeCalls;
     fixture.badPlaybackReply = false;
     fixture.corruptPlayback = true;
     submit(3);
     await until(() => slots()[3].dataset.state === "failed");
-    check(fixture.readAssetCalls === callsAfterBadPlayback,
+    check(fixture.readRuntimeCalls === callsAfterBadPlayback,
       "playback RPC failure does not evict cached Wasm");
     check(fixture.playbackCalls === 2, "retry after malformed playback fetched fresh playback RPC");
-    const callsAfterLive = fixture.readAssetCalls;
+    const callsAfterLive = fixture.readRuntimeCalls;
     fixture.corruptWasm = false;
     submit(3);
     await until(() => slots()[3].dataset.state === "failed");
-    check(fixture.readAssetCalls === callsAfterLive + 1,
+    check(fixture.readRuntimeCalls === callsAfterLive + 1,
       "controller failure evicted corrupt Wasm so retry fetched fresh bytes");
     check(fixture.playbackCalls === 2,
       "corrupt playback bytes cached during Wasm failure are now rejected by createProgram");
@@ -346,20 +369,20 @@ window.checkPlacement = async () => {
     const beforeRetry = fixture.playbackCalls;
     submit(3);
     await until(() => ["success", "failed"].includes(slots()[3].dataset.state));
-    check(slots()[3].dataset.state === "success" && fixture.readAssetCalls === callsAfterLive + 1 &&
+    check(slots()[3].dataset.state === "success" && fixture.readRuntimeCalls === callsAfterLive + 1 &&
       fixture.playbackCalls === beforeRetry + 1,
-      `corrupt playback eviction recovers on explicit retry while reusing good Wasm (wasm=${fixture.readAssetCalls}, playback=${fixture.playbackCalls})`);
+      `corrupt playback eviction recovers on explicit retry while reusing good Wasm (wasm=${fixture.readRuntimeCalls}, playback=${fixture.playbackCalls})`);
     await editAndFinish({ nextDoc: documentJson });
     await until(() => slots().length === 4 && !slots()[0].querySelector('[type="submit"]').disabled);
     await runAndExpect(0, "Hello, Ada!");
-    checks.push("malformed readAsset, playback RPC, corrupt playback, worker and live controller failures recover on retry");
+    checks.push("malformed readRuntime, playback RPC, corrupt playback, worker and live controller failures recover on retry");
 
-    const callsAfterFirstGood = fixture.readAssetCalls;
+    const callsAfterFirstGood = fixture.readRuntimeCalls;
     await runAndExpect(1, "42");
     await runAndExpect(2, "Hello, Grace!");
-    check(fixture.readAssetCalls === callsAfterFirstGood,
-      `readAsset cached across placements (expected ${callsAfterFirstGood}, got ${fixture.readAssetCalls})`);
-    checks.push("real inline, anchored, and peer placements run through production module workers with cached Wasm");
+    check(fixture.readRuntimeCalls === callsAfterFirstGood,
+      `readRuntime cached across placements (expected ${callsAfterFirstGood}, got ${fixture.readRuntimeCalls})`);
+    checks.push("real inline, anchored, and peer placements run through production module workers with cached embedded Wasm");
 
     // Subsequent Run on an already-alive worker skips redundant program RPC.
     const programCallsBeforeRepeat = fixture.programCalls;
@@ -368,6 +391,23 @@ window.checkPlacement = async () => {
     check(fixture.programCalls === programCallsBeforeRepeat,
       "repeated Run on an alive worker does not re-issue program RPC");
     checks.push("repeated Run reuses alive worker without redundant RPC");
+
+    // Explicit wasmPath opts into readAsset (with malformed-reply rejection) while
+    // keeping default embedded runtime separate.
+    await mount(1, ".vir/infoview.wasm");
+    await until(() => slots().length === 4 && !slots()[0].querySelector('[type="submit"]').disabled);
+    fixture.badAssetReply = true;
+    submit(0);
+    await until(() => slots()[0].dataset.state === "failed");
+    check(/Invalid infoview runtime asset reply/.test(slots()[0].querySelector(".lean-run-output").textContent),
+      "malformed explicit readAsset reply fails with clear diagnostic");
+    fixture.badAssetReply = false;
+    await runAndExpect(0, "Hello, Linus!");
+    check(fixture.readAssetCalls === 2,
+      `explicit wasmPath routed to readAsset (expected 2 calls, got ${fixture.readAssetCalls})`);
+    await mount(1, "");
+    await until(() => slots().length === 4 && !slots()[0].querySelector('[type="submit"]').disabled);
+    checks.push("explicit wasmPath routes cleanly to readAsset with malformed-reply recovery");
 
     // Long-running counter Stop terminates synchronous Wasm; peer stays callable.
     submit(3);

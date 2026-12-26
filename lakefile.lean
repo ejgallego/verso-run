@@ -3,10 +3,10 @@ open Lake DSL
 
 -- VIR's source revision also selects its matching browser runtime.
 require verso from git "https://github.com/leanprover/verso.git" @ "df1f1b371ac1dddb9f817ac91e54f4745ab6e0df"
-require lean_vir from git "https://github.com/leanprover/lean-vir" @ "f40862f2cfb6352280bdbee272dadaeb213c310f"
+require lean_vir from git "https://github.com/leanprover/lean-vir" @ "4a4b60667d40512ec8601d04c2c4b6262d60e568"
 require illuminate from git "https://github.com/leanprover/illuminate" @ "81c656a1af8a0a50a7c40c8a196f599bf35cdd56"
 require «verso-slides» from git "https://github.com/leanprover/verso-slides" @ "803b9b2999de78811c6d8ee39ea749b4029f75f1"
-require «verso-cast» from git "https://github.com/ejgallego/verso-cast" @ "16c0b033918df951d53faa322cc44974d9e2def2"
+require «verso-cast» from git "https://github.com/ejgallego/verso-cast" @ "abc8f541275317031717c70edff9ed4a69e04503"
 
 package verso_run where
   enableArtifactCache := true
@@ -405,7 +405,6 @@ lean_lib VersoLeanRunCastSetup where
   roots := #[]
   globs := #[.one `VersoLeanRun.Cast.Setup]
   requiresModuleSystem := true
-  needs := #[castInfoviewAssets]
 
 lean_lib LeanRunInfoviewDemo where
   srcDir := "demo/infoview"
@@ -419,7 +418,7 @@ lean_lib LeanRunInfoviewSourceGate where
   needs := #[anchorInfoviewHelper, anchorSequenceExamples, anchorSequenceLife, anchorRenderedExamples]
 
 /-- Prepare the optional Cast infoview preview (installs VIR's esbuild if needed,
-builds runtime assets and CastWidget.mjs, and builds the demo or editor fixture). -/
+builds CastWidget.mjs, and builds the demo, editor fixture, or downstream setup). -/
 script «setup-cast» (args) do
   let editorFixture := args.contains "--editor-fixture"
   let ws ← getWorkspace
@@ -443,14 +442,14 @@ script «setup-cast» (args) do
   let lake ← getLake
   let docTarget := if editorFixture then "+CastEditorFixture:olean" else "+LeanRunInfoview.Demo:olean"
   let buildArgs := if rootDir == pkgDir then
-    #["-d", rootDir.toString, "build", "castInfoviewAssets", "castWidgetBundle", docTarget]
+    #["-d", rootDir.toString, "build", "castWidgetBundle", docTarget]
   else
-    #["-d", rootDir.toString, "build", "@verso_run/castInfoviewAssets", "@verso_run/castWidgetBundle",
+    #["-d", rootDir.toString, "build", "@verso_run/castWidgetBundle",
       "@verso_run/VersoLeanRunCastSetup"]
   let status ← Lake.env lake.toString buildArgs
   if status != 0 then return status
   if rootDir != pkgDir then
-    IO.println s!"Ready: staged {rootDir / ".vir/infoview.wasm"} and built VersoLeanRunCastSetup for {rootDir}"
+    IO.println s!"Ready: built CastWidget.mjs and VersoLeanRunCastSetup for {rootDir}"
   else
     let docPath := if editorFixture then "tests/cast/CastEditorFixture.lean"
       else "demo/infoview/LeanRunInfoview/Demo.lean"
