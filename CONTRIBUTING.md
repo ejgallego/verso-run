@@ -177,9 +177,9 @@ those files. Check the working tree after an interrupted test run.
 
 Individual command logs and `results.json` are written to the selected output
 directory. The default is the checkout's `_out/acceptance` if `--output` is
-omitted. Each run empties its output directory first, so files from an earlier run
-cannot affect the checks. It refuses a non-empty directory without the `build.log`
-of an earlier run.
+omitted. Each run clears the output of the previous one, so old files cannot
+affect the checks. A run marks the directory it creates with `.verso-run-output`.
+It refuses a symbolic link, and any non-empty directory without its own marker.
 Existing qualification reports and screenshots are described in
 [validation](docs/validation.md).
 

@@ -1,5 +1,5 @@
 """Real native/browser acceptance; run from the repository root with uv/Playwright."""
-from harness import chromium_executable, run_command, inventory, serve_directory
+from harness import chromium_executable, prepare_output, run_command, inventory, serve_directory
 from signatures import type_name
 from display_session import check_display, check_canvas_display, check_curve
 from mandelbrot import check_mandelbrot
@@ -12,16 +12,13 @@ ROOT = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser()
 parser.add_argument('--mutations', action='store_true')
 parser.add_argument('--output', default=ROOT/'_out/acceptance', type=Path,
-                    help='new or earlier acceptance directory; emptied before the run')
+                    help='new, empty, or earlier acceptance directory; cleared before the run')
 args = parser.parse_args()
-OUTPUT = args.output.resolve()
 # Leftover sites and bundles from an earlier run would change inventory checks.
-# Every run writes build.log first, so it marks a directory that is safe to empty.
-if OUTPUT.exists() and any(OUTPUT.iterdir()):
-    if not (OUTPUT/'build.log').is_file():
-        sys.exit(f'{OUTPUT} is not empty and is not an earlier acceptance run; choose another --output')
-    shutil.rmtree(OUTPUT)
-OUTPUT.mkdir(parents=True, exist_ok=True)
+try:
+    OUTPUT = prepare_output(args.output)
+except ValueError as error:
+    parser.error(str(error))
 results = []
 command = functools.partial(run_command, output=OUTPUT, cwd=ROOT)
 
@@ -37,6 +34,8 @@ def oracle(role, value):
     output = subprocess.check_output([str(ROOT/'.lake/build/bin/lean-run-oracle'), role, value], cwd=ROOT, text=True)
     return json.loads(output)
 
+command([sys.executable, 'tests/output-directory.py'], 'output-directory')
+record('output directories are cleared only when an earlier run created them')
 command(['lake','build'], 'build')
 command([sys.executable, 'tests/user-guide.py', '--output', str(OUTPUT/'user-guide')], 'user-guide')
 record('Verso user guide: checked authoring, cross-chapter links, compiled examples and relocated root/nested sites')
