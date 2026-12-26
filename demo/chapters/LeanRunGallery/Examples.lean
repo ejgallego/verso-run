@@ -17,19 +17,18 @@ set_option verso.exampleProject "."
 
 #doc (Manual) "verso-run examples" =>
 
-Each page shows a Lean function beside what it computes. The code in the box is
-the code that runs. Drawing and playback live in ordinary Lean modules, linked
-from each page.
+Run each example in your browser and compare the result with the Lean code.
+The link at the end of each page leads to the full source.
 
 # Cellular automata
 
-Each row of the picture is computed from the row above it. A cell looks at itself
-and its two neighbours, which gives eight cases. The rule is a number whose eight
-binary digits answer those cases.
+Start with a single live cell. To decide whether a cell in the next row
+will be alive, look at the three cells above it. There are eight possible
+patterns, so eight bits are enough to describe a rule.
 
 ```leanRunAnchor rules (module := LeanRunGallery.Rules) (entry := LeanRunGallery.Rules.explore) (input := "30") (label := "Starting rule")
-/-- Three neighbours form a number from 0 to 7.
-That bit of the rule is the new cell. -/
+/-- Read the three cells above as a number.
+Use it to pick a bit from the rule. -/
 def next (rule : Nat) (row : Row) : Row :=
   row.mapIdx fun i centre =>
     let left  := i > 0 && row[i - 1]!
@@ -42,22 +41,25 @@ def explore (rule : Nat) :
   play next rule
 ```
 
-The strip above the picture shows the eight cases in gold and teal, and the line
-below it shows the digits. `next` reads one digit for each new cell.
+The strip above the picture shows all eight patterns. Teal marks live cells
+in the current row. A gold square means the cell below will be alive in the
+next row. The function `next` looks up the corresponding bit with `testBit`.
 
-Some rules to try:
+Enter a number in *Starting rule* and select *Run*. You can also move the
+slider to switch rules while the example runs.
 
- * *30* looks random down the middle, although every row is determined.
- * *90* makes a live cell when exactly one neighbour is live, and draws Sierpiński's triangle.
- * *110* is Turing complete with a suitable starting row.
- * *184* moves live cells to the right, like cars in traffic.
+ * *Rule 30* produces an irregular pattern down the middle.
+ * *Rule 90* draws Sierpiński's triangle. A cell lives if exactly one of its
+   left and right neighbours is alive.
+ * *Rule 110* can perform universal computation with a suitable starting pattern.
+ * *Rule 184* moves a single cell one space to the right at each step.
 
-[Drawing and model source](https://github.com/ejgallego/verso-run/blob/main/demo/chapters/LeanRunGallery/Rules.lean)
+[View the full Lean source](https://github.com/ejgallego/verso-run/blob/main/demo/chapters/LeanRunGallery/Rules.lean)
 
 # Game of Life
 
-One line of Lean decides whether a cell lives. The board starts with Gosper's
-glider gun, which sends out a new glider every 30 generations.
+Gosper's glider gun produces a new glider every 30 generations. Select *Run*,
+then *Play* to watch the gliders travel across the board.
 
 ```leanRunAnchor life (module := LeanRunGallery.Life) (entry := LeanRunGallery.Life.life) (input := "........................#...........\n......................#.#...........\n............##......##............##\n...........#...#....##............##\n##........#.....#...##..............\n##........#...#.##....#.#...........\n..........#.....#.......#...........\n...........#...#....................\n............##......................") (label := "Starting cells: # is alive") +multiline
 /-- A dead cell with three live neighbours is born.
@@ -70,11 +72,16 @@ def life (seed : String) :
   play rule seed
 ```
 
-Gold cells were just born, teal cells survived and dim cells just died. The
-line below the board counts them. Edit the pattern and restart to see your own,
-or raise the slider to compute several generations at each step.
+New cells appear in gold. Cells that survive turn teal, and those that
+just died fade to grey for one frame. Move the *Generations per step* slider
+to speed up the simulation.
 
-`generation` counts the live cells around each one and applies the rule:
+Use `#` for a live cell and `.` for an empty space. Replace the glider gun
+with a single row of three live cells (`###`) and select *Restart*.
+What happens after two generations?
+
+The function `generation` counts each cell's live neighbours and applies
+`rule` to all the cells at once.
 
 ```anchor generation (module := LeanRunGallery.Life)
 /-- Every new cell reads the old board, so all cells change together. -/
@@ -93,12 +100,14 @@ def generation (rule : Rule) (board : Array Bool) : Array Bool :=
     rule cell (around.countP alive)
 ```
 
-[Drawing and model source](https://github.com/ejgallego/verso-run/blob/main/demo/chapters/LeanRunGallery/Life.lean)
+[View the full Lean source](https://github.com/ejgallego/verso-run/blob/main/demo/chapters/LeanRunGallery/Life.lean)
 
 # Eight queens
 
-Place one queen in each row so that no two share a column or a diagonal. The
-search has three pieces of state:
+Can you place eight queens on a chessboard so that none can attack another?
+With one queen per row, you only need to check the columns and diagonals.
+The search keeps track of the board size, the queens already placed and the
+next column to try.
 
 ```anchor search (module := LeanRunGallery.Queens)
 /-- One queen per row, newest first. `column` is where to look next. -/
@@ -108,8 +117,9 @@ structure Search where
   column : Nat := 0
 ```
 
-`step` either places a queen or takes one back. Step through the first few
-moves and compare the state below the board with the code.
+Select *Run*, then *Step* to follow the search one move at a time. When
+there is no safe square in a row, the search goes back to the previous row
+and tries the next column.
 
 ```leanRunAnchor queens (module := LeanRunGallery.Queens) (entry := LeanRunGallery.Queens.solve) (input := "8") (label := "Starting size")
 /-- Check the column and both diagonals. -/
@@ -136,16 +146,25 @@ def solve (size : Nat) :
   play safe step size
 ```
 
-In the current row, red dots mark the columns where `safe` is false. Gold dots
-mark the ones `step` can still choose. The search stops when the board is
-full. A larger board can be quicker: seven queens take 11 steps, and six take 56.
+In the row under consideration, red dots mark squares under attack and
+gold dots mark squares the search can still try. The list below the board
+gives the column of each queen, starting with the most recent one.
+Columns are numbered from zero.
 
-[Drawing and model source](https://github.com/ejgallego/verso-run/blob/main/demo/chapters/LeanRunGallery/Queens.lean)
+Try changing the board size. This search finds a solution for seven queens
+in 11 steps, but needs 56 steps for six queens.
 
-# Proved sorting
+[View the full Lean source](https://github.com/ejgallego/verso-run/blob/main/demo/chapters/LeanRunGallery/Queens.lean)
 
-Insertion sort takes one value at a time and puts it in its place among the
-values already sorted. Each frame shows one call to `insert` and its result.
+# Insertion sort with a proof
+%%%
+file := "Proved-sorting"
+%%%
+
+Insertion sort builds a sorted list one number at a time. Select *Run*, then
+*Next* to see where each number goes. Teal bars are already in order.
+The gold bar is the next number to insert, and the grey bars are still
+waiting. Below the bars you can see the call to `insert` and its result.
 
 ```leanRunAnchor sort (module := LeanRunGallery.Sorting) (entry := LeanRunGallery.Sorting.watch) (input := "31 74 12 90 55 8 67 43 82 25 60 38") (label := "Numbers to sort") (height := 320)
 /-- Put `x` before the first value `≥ x`. -/
@@ -167,9 +186,10 @@ def watch (input : String) : SequenceView :=
   record insert stages input
 ```
 
-The sorted list is the last stage. Lean checked the theorem `sort_correct` about
-it when this page was built: for every list, the result is in increasing order and
-has the same values.
+The theorem `sort_correct` tells us two things about the final list.
+Each number is at most the next one (`Increasing`), so equal neighbours
+are allowed. Each number also occurs just as often as it did in the
+input (`Perm`).
 
 ```anchor result (module := LeanRunGallery.Sorting)
 /-- The result is the sorted part of the last stage. -/
@@ -187,7 +207,8 @@ theorem sort_correct (values : List Nat) :
   simpa [sort, last] using And.intro ordered perm
 ```
 
-The proof follows the stages, using these facts about `insert`:
+The proof uses two facts about `insert`. It preserves the order of a sorted
+list, and it adds exactly one copy of the new number.
 
 ```anchor proof (module := LeanRunGallery.Sorting)
 theorem insert_perm (x : Nat) (ys : List Nat) : (insert x ys).Perm (x :: ys) := by
@@ -228,13 +249,16 @@ theorem last_stage (sorted values : List Nat) (h : sorted.Pairwise (· ≤ ·)) 
     · exact ((insert_perm x sorted).append_right rest).trans List.perm_middle.symm
 ```
 
-[Drawing and parsing source](https://github.com/ejgallego/verso-run/blob/main/demo/chapters/LeanRunGallery/Sorting.lean)
+[View the full Lean source](https://github.com/ejgallego/verso-run/blob/main/demo/chapters/LeanRunGallery/Sorting.lean)
 
 # Mandelbrot set
 
-Start from a point `c` and apply `next c` again and again. The dark points are the
-ones still inside the disc of radius 2 after 64 steps. The others are coloured
-by the number of steps they take to leave it.
+Pick a complex number `c`. Start with `z = 0`, then replace `z` with
+`z² + c` over and over. The sequence of points is the orbit of zero.
+
+The picture shows how quickly each orbit leaves the disc of radius 2.
+The nearly black region marks points whose orbits stayed in the disc
+for the first 64 steps.
 
 ```leanRunAnchor mandelbrot (module := LeanRunGallery.Mandelbrot) (entry := LeanRunGallery.Mandelbrot.explore) (input := "156") (label := "Starting column, from 0 to 239")
 /-- The next point of the orbit is `z² + c`. -/
@@ -251,18 +275,20 @@ def explore (column : Nat) :
   play next escaped column
 ```
 
-Move the white point with the sliders. The red path is its orbit, computed by the
-same two functions as the picture. This one settles into a cycle of three points. Near the edge of the dark region, a small move
-can change the orbit completely.
+Select *Run* and use the sliders to move the white dot, which marks `c`.
+The red line traces the orbit starting at `c`, the first point after zero.
+With the default settings, the orbit approaches a cycle of three points.
+Move the dot near the edge of the nearly black region. How much does the
+orbit change with a single step of the slider?
 
-[Drawing and model source](https://github.com/ejgallego/verso-run/blob/main/demo/chapters/LeanRunGallery/Mandelbrot.lean)
+[View the full Lean source](https://github.com/ejgallego/verso-run/blob/main/demo/chapters/LeanRunGallery/Mandelbrot.lean)
 
 # Lorenz attractor
 
-Three equations say how fast a point moves. Two paths follow them from starting
-points a hundred-thousandth apart.
+These two paths start just 0.00001 units apart. Both follow the same
+three equations. How long do they stay close together?
 
-```leanRunAnchor lorenz (module := LeanRunGallery.Lorenz) (entry := LeanRunGallery.Lorenz.butterfly) (input := "4000")
+```leanRunAnchor lorenz (module := LeanRunGallery.Lorenz) (entry := LeanRunGallery.Lorenz.butterfly) (input := "4000") (label := "Steps")
 /-- How fast each coordinate changes at `p`. -/
 def flow (p : Vec3) : Vec3 :=
   { x := 10 * (p.y - p.x)
@@ -274,10 +300,12 @@ def butterfly (steps : Nat) : Scene3DView :=
   compare flow steps ⟨1, 1, 20⟩ ⟨1.00001, 1, 20⟩
 ```
 
-Run it with 100 steps, then with 4000, and compare the two end points below the
-scene. They agree at first and end up far apart. Drag to orbit and scroll to zoom.
+Select *Run* to see the paths after 4000 steps. Then change *Steps* to 100
+and run it again. Compare the distances shown below the plot.
+Drag to rotate the view or scroll to zoom in.
 
-`path` follows a flow with the fourth-order Runge–Kutta method:
+The function `path` computes each position using the fourth-order
+Runge–Kutta method.
 
 ```anchor path (module := LeanRunGallery.Lorenz)
 /-- One fourth-order Runge–Kutta step of length `dt`. -/
@@ -298,11 +326,12 @@ def path (flow : Vec3 → Vec3) (steps : Nat) (start : Vec3) : Array Vec3 := Id.
   return points
 ```
 
-[Drawing source](https://github.com/ejgallego/verso-run/blob/main/demo/chapters/LeanRunGallery/Lorenz.lean)
+[View the full Lean source](https://github.com/ejgallego/verso-run/blob/main/demo/chapters/LeanRunGallery/Lorenz.lean)
 
 # Lissajous curves
 
-A point swings `a` times from side to side while it swings `b` times up and down.
+A Lissajous curve combines two oscillations. While the point makes `a`
+trips back and forth horizontally, it makes `b` trips up and down.
 
 ```leanRunAnchor lissajous (module := LeanRunGallery.Lissajous) (entry := LeanRunGallery.Lissajous.trace) (input := "20") (label := "Starting step")
 /-- Where the point is at time `t`. -/
@@ -315,15 +344,16 @@ def trace (start : Nat) :
   play point start
 ```
 
-The two gold dots on the edges show `x` and `y` separately, and the line below
-the curve shows the call and its value. Press Play, then change `a` or `b` while
-the point is moving.
+Select *Run*, then *Play*. Follow the gold dots along the edges. One tracks
+the horizontal position and the other tracks the vertical position.
+Change either slider to see how the ratio of the two frequencies shapes the curve.
 
-[Drawing and model source](https://github.com/ejgallego/verso-run/blob/main/demo/chapters/LeanRunGallery/Lissajous.lean)
+[View the full Lean source](https://github.com/ejgallego/verso-run/blob/main/demo/chapters/LeanRunGallery/Lissajous.lean)
 
 # Stack machine
 
-A program is a list of instructions, each of which changes a stack of numbers:
+In this small language, numbers go onto a stack. Each instruction takes
+its inputs from the top of the stack and puts its result back there.
 
 ```anchor instruction (module := LeanRunGallery.Stack)
 inductive Instruction where
@@ -331,7 +361,8 @@ inductive Instruction where
   deriving Repr
 ```
 
-`step` gives the meaning of each one. It returns `none` when the stack is too small.
+The first item in the list is the top of the stack. The function `step`
+returns `none` if an instruction needs more numbers than the stack holds.
 
 ```leanRunAnchor stack (module := LeanRunGallery.Stack) (entry := LeanRunGallery.Stack.run) (input := "6 7 * 2 +") (label := "Program") (height := 235)
 /-- Run one instruction. The top comes first. -/
@@ -347,8 +378,11 @@ def run (program : String) : SequenceView :=
   trace step program
 ```
 
-Every frame shows a call to `step` with the stack before and after it. Teal
-values are the ones the instruction used and produced. Try `5 dup *`, or `1 +`
-to see a program fail.
+Select *Run*, then *Next* to follow the program `6 7 * 2 +`.
+The teal boxes show which values each instruction reads and writes.
 
-[Drawing and parsing source](https://github.com/ejgallego/verso-run/blob/main/demo/chapters/LeanRunGallery/Stack.lean)
+Now enter `5 dup *` and select *Run*. The first instruction pushes 5,
+the second makes a copy, and the third multiplies the two numbers.
+Try `1 +` to see what happens when the stack has only one number.
+
+[View the full Lean source](https://github.com/ejgallego/verso-run/blob/main/demo/chapters/LeanRunGallery/Stack.lean)

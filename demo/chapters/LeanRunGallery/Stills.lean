@@ -8,7 +8,6 @@ public import LeanRunGallery.Mandelbrot
 public import LeanRunGallery.Lorenz
 public import LeanRunGallery.Lissajous
 public import LeanRunGallery.Stack
-public meta import Lean.Elab.Term
 public section
 
 /-!
@@ -123,44 +122,5 @@ def sorting : Html :=
 
 def stack : Html :=
   ((Stack.run "6 7 * 2 +").steps[1]?.map (·.content)).getD .empty
-
-/-- A definition as it is written in its module, up to the next blank line. -/
-def excerpt (source start : String) : String :=
-  let lines := (source.splitOn "\n").dropWhile (!·.startsWith start)
-  "\n".intercalate (lines.takeWhile (!·.isEmpty))
-
-open Lean Elab Term Meta in
-/-- The type of a published function, read from its declaration. -/
-elab "type_of% " name:ident : term => do
-  let info ← getConstInfo (← realizeGlobalConstNoOverload name)
-  let shorten := fun (c : Core.Context) =>
-    { c with openDecls := [`VersoLeanRun, `Lean.Vir, `LeanRunGallery.Sorting].map (.simple · []) }
-  let type ← withTheReader Core.Context shorten <| ppExpr info.type
-  return mkStrLit (type.pretty (width := 1000))
-
-structure Card where
-  title : String
-  href : String
-  /-- The part of the source that produces the picture. -/
-  code : String
-  blurb : String
-  picture : Html
-  /-- Pictures drawn for a white page sit on white. -/
-  light : Bool := false
-  /-- An extra style class for a larger card. -/
-  size : String := ""
-  /-- A theorem about the published function. -/
-  theorem? : Option String := none
-
-def Card.html (c : Card) : Html :=
-  html%{<li class={c.size}><a href={c.href}>
-    <span class={if c.light then "plate light" else "plate"} aria-hidden="true">{c.picture}</span>
-    <strong>{c.title}</strong>
-    <span class="blurb">{c.blurb}</span></a>
-    <pre><code>{c.code}</code></pre>
-    {c.theorem?.elim .empty fun t => html%{<code class="theorem">{t}</code>}}</li>}
-
-def cards (items : Array Card) : Html :=
-  html%{<ul class="gallery">{Html.ofArray (items.map Card.html)}</ul>}
 
 end LeanRunGallery.Stills

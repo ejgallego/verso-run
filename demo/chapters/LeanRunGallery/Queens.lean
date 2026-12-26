@@ -22,11 +22,11 @@ private def row (s : Search) : Nat := s.queens.length
 
 /-- What the next step will do, found by running it. -/
 private def plan (step : Search → Search) (s : Search) : String :=
-  if row s == s.size then "solved" else
+  if row s == s.size then "Puzzle solved." else
   let next := step s
-  match next.queens with
-  | c :: _ => if row next > row s then s!"next, place column {c}" else "no safe column, so go back"
-  | [] => "no safe column, so go back"
+  match next.queens, decide (row next > row s) with
+  | c :: _, true => s!"Place a queen in column {c}."
+  | _, _ => "No safe square remains. Go back one row."
 
 def draw (safe : Nat → List Nat → Bool) (step : Search → Search) (s : Search) : CanvasView := Id.run do
   let side := 480 / s.size
@@ -43,7 +43,7 @@ def draw (safe : Nat → List Nat → Bool) (step : Search → Search) (s : Sear
   for c in s.queens.reverse, r in [:s.size] do
     commands := commands.push (square r c 0.32 (if row s == s.size then gold else teal))
   let size := (side * s.size).toUInt32
-  return .ofCommands size size commands s!"queens = {s.queens}, column = {s.column}: {plan step s}"
+  return .ofCommands size size commands s!"queens = {s.queens}, column = {s.column}. {plan step s}"
 
 def model (safe : Nat → List Nat → Bool) (step : Search → Search) (size : Nat) :
     Display (Search × Nat) Event CanvasView where
