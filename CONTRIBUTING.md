@@ -417,7 +417,8 @@ UV_CACHE_DIR="$PWD/.cache/uv" UV_PYTHON_INSTALL_DIR="$PWD/.cache/uv-python" \
 `demo/generators/GalleryMain.lean` builds the published examples, which live in
 `demo/chapters/LeanRunGallery/`. `demo/generators/DemoMain.lean` builds a Manual
 with one small page for each feature. The tests use it, and the site keeps an
-unlinked copy under `/checks/` for the deployment check. Add an example to the
+unlinked copy under `/checks/` for the deployment check. Each feature page's
+former address at the site root redirects to that copy. Add an example to the
 first and a feature test to the second.
 `demo/generators/BlogMain.lean` builds the Blog site.
 `demo/generators/SlidesMain.lean` builds the deck. `scripts/build-demo-site.py` combines them with a landing page.

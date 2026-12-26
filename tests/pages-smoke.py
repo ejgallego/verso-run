@@ -11,6 +11,29 @@ from urllib.request import urlopen
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parent.parent
+# Feature pages once published at the site root; each address must keep working.
+MOVED = ['Anchored-source/', 'Color-sampler/', 'Exact-natural-numbers/',
+         'Exact-natural-numbers/Another-independent-greeting/', 'Greeting/', 'HTML-greeting/',
+         'Illuminate-diagrams/', 'Mandelbrot-explorer/', 'Multiline-text/', 'Ordinary-Lean/',
+         'Pascal___s-triangle/', 'Stack-calculator/', 'Stack-stepper/', 'Try-Stop/',
+         'Typed-inputs/', 'Typed-rendering/']
+
+
+def check_moved(browser, base):
+    """Old addresses reach their page, with and without JavaScript, at phone width."""
+    for script in [True, False]:
+        with browser.new_context(java_script_enabled=script,
+                                 viewport={'width': 390, 'height': 900}) as context:
+            page = context.new_page()
+            for old in MOVED:
+                suffix = '?from=old#section' if script else ''
+                page.goto(base + old + suffix, wait_until='commit')
+                page.wait_for_url(base + 'checks/' + old + suffix)
+                assert page.locator('main h1').count() == 1, old
+                if script:
+                    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), old
+
+
 parser = argparse.ArgumentParser()
 parser.add_argument('--url', default='https://ejgallego.github.io/verso-run/')
 parser.add_argument('--revision', help='require the immutable deployed source revision and a clean build')
@@ -118,6 +141,14 @@ with ExitStack() as servers:
         for path in ['blog/', 'blog/page/', 'blog/notes/2026-10-8-running-lean-in-a-post/']:
             page.goto(base + path)
             assert page.locator('article.landing').count() == (1 if path == 'blog/' else 0), path
+        check_moved(browser, base)
+        if args.site:
+            # GitHub Pages serves the site below the host root.
+            directory = (root / args.site).resolve()
+            with serve_directory(directory.parent) as parent:
+                check_moved(browser, parent + directory.name + '/')
+        checks.append('former page addresses reach their page at the host root and below it'
+                      if args.site else 'former page addresses reach their page')
         page.goto(base)
         checks.append('landing links and gallery cards resolve; the opening example runs; both viewports fit')
         for path, declaration, role, value, genre in [

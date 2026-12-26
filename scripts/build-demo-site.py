@@ -1,26 +1,52 @@
-"""Generate the three genres and their landing page, preserving Manual URLs."""
+"""Generate the examples, the other sites, and the landing page that joins them."""
+from html import escape
 from pathlib import Path
 import json
 import re
 import shutil
 import subprocess
 import sys
+from urllib.parse import quote
+
+MOVED = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>This page has moved</title>
+<link rel="canonical" href="{target}">
+<script>location.replace({script} + location.search + location.hash)</script>
+<noscript><meta http-equiv="refresh" content="0; url={target}"></noscript>
+</head><body><p><a href="{target}">This page has moved.</a></p></body></html>
+"""
+
+
+def redirect_moved_pages(site, folder):
+    """Send `/<page>/` to `/<folder>/<page>/` for each page the root does not have."""
+    for page in sorted((site / folder).rglob("index.html")):
+        old = page.relative_to(site / folder)
+        if (site / old).exists():
+            continue
+        target = "../" * len(old.parent.parts) + quote(f"{folder}/{old.parent.as_posix()}/")
+        (site / old).parent.mkdir(parents=True, exist_ok=True)
+        (site / old).write_text(MOVED.format(target=escape(target), script=json.dumps(target)))
+
 
 root = Path(__file__).resolve().parent.parent
 site = root / "_out/html-multi"
 if site.exists():
     shutil.rmtree(site)
 subprocess.run(["lake", "exe", "lean-run-gallery", "--depth", "2"], cwd=root, check=True)
-# One page for each feature. The deployment check runs them; no page links here.
+# One page for each feature, for the deployment check. These pages used to be at
+# the root, so their old addresses redirect here.
 subprocess.run(["lake", "exe", "lean-run-demo", "--output", "_out/checks", "--depth", "2"],
                cwd=root, check=True)
 shutil.copytree(root / "_out/checks/html-multi", site / "checks")
+redirect_moved_pages(site, "checks")
 subprocess.run(["lake", "exe", "lean-run-blog-demo", "--output", str(site / "blog")],
                cwd=root, check=True)
 subprocess.run(["lake", "exe", "lean-run-slides-demo", "--output", str(site / "slides")],
                cwd=root, check=True)
 # The root landing uses the Blog home's own relative asset/link convention.
-# Existing Manual chapters and their root execution inventory keep their URLs.
+# The example pages and their execution inventory are already at the root.
 home = (site / "blog/index.html").read_text()
 home, base_count = re.subn(r'(<base\s+href=")[^"]*(")',
     lambda match: match[1] + 'blog/' + match[2], home)
