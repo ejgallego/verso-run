@@ -467,10 +467,55 @@ each transition to finish before starting the next, with no fixed step limit.
 Each frame has the same string limit and HTML preview restrictions as a sequence
 result. Stop can interrupt a transition that has not finished.
 
-The [Game of Life demo](../Game-of-Life/) computes each new generation in Lean
-and adds a slider with a live display. It keeps advancing even when the board
-stops changing. A sequence is more
-suitable when readers need to revisit earlier states.
+In the [Game of Life demo](../Game-of-Life/), a slider controls how many
+generations Lean computes at each step. The simulation keeps running even
+when the board stops changing. Use a sequence if readers need to revisit
+earlier states.
+
+# Live displays with a slider
+%%%
+tag := "guide-authoring-live-displays"
+%%%
+
+A live display can respond to the reader between steps. This counter stores
+the current count and a target as a pair of numbers. Moving the slider
+changes the target without resetting the count.
+
+```leanRun (entry := Demo.approach) (input := "5") (label := "Starting target") (height := 100)
+public inductive Demo.ApproachEvent where
+  | choose (target : Nat)
+  | tick
+
+public def Demo.approach (seed : Nat) :
+    Lean.Vir.RuntimeM (DisplayView Lean.Html) :=
+  let model : Display (Nat × Nat) Demo.ApproachEvent Lean.Html := {
+    initial := (0, 0)
+    update := fun (n, goal) event => match event with
+      | .choose target => (n, target)
+      | .tick => (if n < goal then n + 1 else n - 1, goal)
+    observe := fun (n, goal) =>
+      let label := if n == goal then "At target"
+        else if n < goal then "Counting up" else "Counting down"
+      { label, content := .text (toString n) }
+    next := fun (n, goal) => if n == goal then .idle else .step .tick }
+  let start := (min seed 20).toUInt32
+  model.slider { label := "Target", max := 20, value := start } .choose
+```
+
+Select *Run* to start at 0 with a target of 5. Try *Step* twice, then
+move the slider to 0. Select *Play* to count back down.
+Moving the slider during playback pauses the counter.
+
+`Display.slider` sends a `.choose` event when the target changes.
+The model requests a `.tick` only while the count differs from the target.
+At the target, `next` returns `.idle`. The playback buttons disappear
+until you choose a different target.
+
+*Restart* resets the count to 0 and reads the starting target from the
+input field, up to a maximum of 20. *Stop* ends the run and clears the display.
+
+The [live display reference](../api/VersoLeanRun/DisplaySession/) explains
+how to bind several sliders to one event and refine a frame automatically.
 
 # Rendering and model operations
 %%%

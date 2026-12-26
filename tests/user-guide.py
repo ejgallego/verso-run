@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 from urllib.parse import unquote, urljoin, urlsplit
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from harness import delayed_renderer, run_command, serve_directory
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,7 +44,7 @@ expected = {'index.html', 'find/index.html', 'search/index.html', *[
 assert {str(p.relative_to(guide)) for p in guide.rglob('index.html')} == expected
 plan = json.loads((guide / 'lean-run/publication.json').read_text())
 assert set(plan['programs']) == {'VersoRunGuide.Authoring'}
-assert set(plan['programs']['VersoRunGuide.Authoring']) == {'Demo.greet', 'Demo.card'}
+assert set(plan['programs']['VersoRunGuide.Authoring']) == {'Demo.greet', 'Demo.card', 'Demo.approach'}
 record('dedicated Verso manual publishes six guide chapters and its own example programs')
 
 
@@ -129,6 +129,51 @@ with serve_directory(served) as base, sync_playwright() as p:
                 preview = form.frame_locator('iframe')
                 assert preview.locator('h2').inner_text() == 'Hello, <b>& Ada!'
                 assert preview.locator('b').count() == 0
+        counter = page.locator('.lean-run[data-experiment*="Demo.approach"]')
+        run = counter.locator('[type=submit]')
+        target = counter.get_by_role('slider', name='Target')
+        label = counter.locator('.lean-run-sequence-position')
+        count = counter.frame_locator('iframe[data-preview="current"]').locator('body')
+        step = counter.locator('.lean-run-step')
+        play = counter.locator('.lean-run-play')
+        delay = counter.get_by_label('Delay between steps')
+        run.click()
+        expect(label).to_have_text('Counting up', timeout=30000)
+        step.click()
+        expect(count).to_have_text('1')
+        # Play advances immediately. Leave time to edit before the following tick.
+        delay.select_option('2000')
+        play.click()
+        expect(play).to_have_text('Pause')
+        expect(count).to_have_text('2')
+        target.press('ArrowRight')
+        expect(target).to_have_value('6')
+        expect(play).to_have_text('Play')
+        expect(count).to_have_text('2')
+        step.click()
+        expect(count).to_have_text('3')
+        target.press('Home')
+        expect(label).to_have_text('Counting down')
+        step.click()
+        expect(count).to_have_text('2')
+        delay.select_option('100')
+        play.click()
+        expect(count).to_have_text('0')
+        expect(label).to_have_text('At target')
+        expect(step).to_have_count(0)
+        expect(play).to_have_count(0)
+        target.press('ArrowRight')
+        expect(step).to_be_enabled()
+        step.click()
+        expect(count).to_have_text('1')
+        expect(run).to_have_text('Restart')
+        run.click()
+        expect(label).to_have_text('Counting up')
+        expect(target).to_have_value('5')
+        expect(count).to_have_text('0')
+        counter.locator('.lean-run-stop').click()
+        expect(target).to_have_count(0)
+        record(f'live counter pauses on input, reverses, idles, restarts and stops under {prefix}')
         # Follow both sides of the guide/reference boundary after relocation.
         page.get_by_role('link', name='Live automata reference', exact=True).click()
         page.wait_for_url(base + prefix + '/api/VersoLeanRun/Automaton/')
@@ -153,7 +198,9 @@ with serve_directory(served) as base, sync_playwright() as p:
     static = browser.new_context(java_script_enabled=False)
     static_page = static.new_page()
     static_page.goto(base + 'root/guide/authoring/')
-    assert 'public def Demo.greet' in static_page.locator('main').inner_text()
+    source = static_page.locator('main').inner_text()
+    for declaration in ('Demo.greet', 'Demo.card', 'Demo.approach'):
+        assert 'public def ' + declaration in source
     for button in static_page.locator('.lean-run [type=submit]').all():
         assert button.is_disabled()
     static.close()
