@@ -804,6 +804,8 @@ record('typed rendered inputs, exact structured payloads, shared DOM policy and 
 command([sys.executable, 'tests/life.py', '--site', str(OUTPUT/'sequence/site'),
          '--output', str(OUTPUT/'life')], 'life')
 record('Game of Life rules, every native generation, edited seeds and all genre views')
+command([sys.executable, 'tests/gallery.py', '--output', str(OUTPUT/'gallery')], 'gallery')
+record('published examples agree with native Lean and show code beside its result')
 command([sys.executable, 'tests/preview-policy.py', '--site', str(site/'html-multi'),
          '--output', str(OUTPUT/'preview-policy')], 'preview-policy')
 record('raw Html and sequence previews block scripts, external resources, top navigation and forms')

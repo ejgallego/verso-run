@@ -376,7 +376,7 @@ and last steps. None of these actions runs Lean again.
 Hiding the page pauses playback. Editing the input marks the trace as out of
 date. The next Run keeps it on screen, dimmed, while computing a new trace.
 Stop clears the trace. Try these controls in the
-[stack-machine demo](../Stack-stepper/).
+[stack-machine demo](../Stack-machine/).
 
 A displayed sequence contains 1–128 frames. Labels, content, and error messages
 share the 65,536 UTF-16 code unit result limit. Oversized results are rejected
@@ -467,9 +467,10 @@ each transition to finish before starting the next, with no fixed step limit.
 Each frame has the same string limit and HTML preview restrictions as a sequence
 result. Stop can interrupt a transition that has not finished.
 
-The [Game of Life demo](../Game-of-Life/) computes and renders each new generation in
-Lean. It keeps advancing even when the board stops changing. A sequence is more
-suitable when readers need to revisit earlier states.
+In the [Game of Life demo](../Game-of-Life/), a slider controls how many
+generations Lean computes at each step. The simulation keeps running even
+when the board stops changing. Use a sequence if readers need to revisit
+earlier states.
 
 # Live displays with a slider
 %%%
@@ -477,8 +478,8 @@ tag := "guide-authoring-live-displays"
 %%%
 
 A live display can respond to the reader between steps. This counter stores
-a pair of numbers, the current count and a target. Moving the slider changes
-the target without resetting the count.
+the current count and a target as a pair of numbers. Moving the slider
+changes the target without resetting the count.
 
 ```leanRun (entry := Demo.approach) (input := "5") (label := "Starting target") (height := 100)
 public inductive Demo.ApproachEvent where
@@ -493,15 +494,17 @@ public def Demo.approach (seed : Nat) :
       | .choose target => (n, target)
       | .tick => (if n < goal then n + 1 else n - 1, goal)
     observe := fun (n, goal) =>
-      { label := s!"Target {goal}", content := .text (toString n) }
+      let label := if n == goal then "At target"
+        else if n < goal then "Counting up" else "Counting down"
+      { label, content := .text (toString n) }
     next := fun (n, goal) => if n == goal then .idle else .step .tick }
   let start := (min seed 20).toUInt32
   model.slider { label := "Target", max := 20, value := start } .choose
 ```
 
-Select *Run* to start at 0 with a target of 5. *Step* moves the count by
-one. Select *Play*, then move the slider below the current count.
-Playback pauses. Select *Play* again to count down.
+Select *Run* to start at 0 with a target of 5. Try *Step* twice, then
+move the slider to 0. Select *Play* to count back down.
+Moving the slider during playback pauses the counter.
 
 `Display.slider` sends a `.choose` event when the target changes.
 The model requests a `.tick` only while the count differs from the target.
