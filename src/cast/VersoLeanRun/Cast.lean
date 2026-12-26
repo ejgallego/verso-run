@@ -11,6 +11,7 @@ public import Vir.Infoview.Widget
 public meta import VersoLeanRun.Cast.Server
 public meta import Vir.Infoview.Widget
 meta import all VersoCast.Manual.Preview
+meta import all VersoCast.Manual.Preview.Panel
 meta import all VersoCast.Manual.Preview.State
 meta import all VersoCast.Manual.Preview.Timing
 meta import all VersoCast.Manual.Preview.Client
@@ -98,7 +99,7 @@ def View : RuntimeM (FunctionComponent Infoview.PanelWidgetProps) := do
       | some existing => pure existing
       | none => do
         let bridge ← create placement math
-        let obj ← js%{ "page" := bridge.page }
+        let obj ← js%{ "page" := bridge.page, "locate" := bridge.locate }
         React.Ref.set bridgeRef (Js.Nullable.ofJs obj)
         pure obj
     Node.functionComponent host bridgeObj (← Js.Array.empty)

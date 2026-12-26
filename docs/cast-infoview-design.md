@@ -34,8 +34,10 @@ shell.
    character zero and connects that session to the document.
    Cast mounts `bridge.page` through `Preview` for this document epoch. The
    Lean component issues the RPC, checks the URI and version before decoding,
-   and owns page history. Run uses Cast's `PreviewPanel` with its own
-   retry label and guidance about errors in other blocks.
+   and owns page history. Cast's Lean panel controls cursor following,
+   change highlighting and Debug. Run passes `bridge.locate` to the host so
+   a double-click on a current block reveals its source range in the editor.
+   Run supplies its own retry label and guidance about errors in other blocks.
    A commit records the displayed version and consumes the edit time once.
    `PreviewTiming` records each update even while Debug is hidden. If Lean
    reports fatal progress without a final idle event, **Retry preview**
