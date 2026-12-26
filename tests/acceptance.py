@@ -1,5 +1,5 @@
 """Real native/browser acceptance; run from the repository root with uv/Playwright."""
-from harness import chromium_executable, run_command, inventory, serve_directory
+from harness import chromium_executable, prepare_output, run_command, inventory, serve_directory
 from signatures import type_name
 from display_session import check_display, check_canvas_display, check_curve
 from mandelbrot import check_mandelbrot
@@ -11,10 +11,14 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser()
 parser.add_argument('--mutations', action='store_true')
-parser.add_argument('--output', default='/tmp/verso-lean-run-acceptance')
+parser.add_argument('--output', default=ROOT/'_out/acceptance', type=Path,
+                    help='new, empty, or earlier acceptance directory; cleared before the run')
 args = parser.parse_args()
-OUTPUT = Path(args.output).resolve()
-OUTPUT.mkdir(parents=True, exist_ok=True)
+# Leftover sites and bundles from an earlier run would change inventory checks.
+try:
+    OUTPUT = prepare_output(args.output)
+except ValueError as error:
+    parser.error(str(error))
 results = []
 command = functools.partial(run_command, output=OUTPUT, cwd=ROOT)
 
@@ -30,6 +34,8 @@ def oracle(role, value):
     output = subprocess.check_output([str(ROOT/'.lake/build/bin/lean-run-oracle'), role, value], cwd=ROOT, text=True)
     return json.loads(output)
 
+command([sys.executable, 'tests/output-directory.py'], 'output-directory')
+record('output directories are cleared only when an earlier run created them')
 command(['lake','build'], 'build')
 command([sys.executable, 'tests/user-guide.py', '--output', str(OUTPUT/'user-guide')], 'user-guide')
 record('Verso user guide: checked authoring, cross-chapter links, compiled examples and relocated root/nested sites')

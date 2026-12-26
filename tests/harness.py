@@ -14,6 +14,35 @@ def chromium_executable(playwright):
     return None if Path(playwright.chromium.executable_path).is_file() else shutil.which('google-chrome')
 
 
+OUTPUT_MARKER = '.verso-run-output'
+
+
+def prepare_output(path):
+    """Return an empty output directory, clearing only one that this function created.
+
+    The marker records the directory's own path, so a copied marker or a moved
+    directory does not permit deletion. Raises ValueError and changes nothing
+    when the path holds anything else.
+    """
+    path = Path(path).absolute()
+    if path.is_symlink():
+        raise ValueError(f'{path} is a symbolic link; choose a real directory')
+    path = path.resolve()
+    marker = path / OUTPUT_MARKER
+    if path.exists():
+        if not path.is_dir():
+            raise ValueError(f'{path} is not a directory')
+        if any(path.iterdir()):
+            owned = (marker.is_file() and not marker.is_symlink()
+                     and marker.read_text() == f'{path}\n')
+            if not owned or Path(__file__).resolve().is_relative_to(path):
+                raise ValueError(f'{path} is not empty and was not created by an earlier run; remove it or choose another')
+            shutil.rmtree(path)
+    path.mkdir(parents=True, exist_ok=True)
+    marker.write_text(f'{path}\n')
+    return path
+
+
 def run_command(arguments, log, expected=0, *, output, cwd):
     """Stream merged output to a log and return it for diagnostic assertions."""
     path = Path(output) / (log + '.log')
