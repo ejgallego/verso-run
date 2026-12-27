@@ -1,3 +1,4 @@
+import { documentFields } from "./cast-document.mjs";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import Widget from "../web/cast/widget.js";
@@ -29,8 +30,7 @@ window.checkMath = async () => {
       return Promise.resolve({
         uri: pos.uri,
         version: 1,
-        documentJson,
-        sourceMapJson: '{"entries":[]}',
+        ...documentFields(documentJson),
         snapshotRef: Object.freeze({ __rpcref: "controlled-page" }),
         hasErrors: false,
       });
