@@ -1,16 +1,15 @@
 // Bundle the Cast infoview widget and independent worker from this checkout's
-// Lake-managed dependencies and prepared runtime manifest.
+// Lake-managed dependencies. Independent of runtime content IDs and playback IR.
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
-  root, loadEsbuild, readRuntimeManifest, virExportPlugin,
+  root, loadEsbuild, virExportPlugin,
   bundleWorker, workerSourcePlugin, castPlugin,
 } from "./cast-build.mjs";
 
 const { build } = loadEsbuild();
-const runtime = await readRuntimeManifest();
 const virPlugin = await virExportPlugin(["."]);
-const workerText = await bundleWorker(build, virPlugin);
+const workerText = await bundleWorker(build, virPlugin, { minify: true });
 
 const widget = await build({
   absWorkingDir: root,
@@ -18,10 +17,10 @@ const widget = await build({
   bundle: true,
   format: "esm",
   platform: "browser",
+  minify: true,
   write: false,
   external: ["react", "@leanprover/infoview", "__VIR_SHELL__"],
   loader: { ".css": "text" },
-  define: { __RUN_RUNTIME_CONTENT_ID__: JSON.stringify(runtime.contentId) },
   plugins: [virPlugin, await castPlugin(build), workerSourcePlugin(workerText)],
 });
 

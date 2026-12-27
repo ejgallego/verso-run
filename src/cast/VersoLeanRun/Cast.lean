@@ -128,6 +128,7 @@ structure Props where
   wasmPath : String
   irPackage : Infoview.IRPackage
   setupHint : String
+  expectedRuntimeContentId : String
   runRuntimeManifest : Lean.Json
   deriving Lean.Server.RpcEncodable
 

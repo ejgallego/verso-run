@@ -4,14 +4,23 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { root, packageDir } from "../scripts/cast-build.mjs";
+import { root, packageDir, loadEsbuild } from "../scripts/cast-build.mjs";
+
+// The browser fixtures use a controlled shell. Link the real modules as well,
+// leaving only the editor-provided dependencies external.
+await loadEsbuild().build({
+  entryPoints: [resolve(root, "_out/cast-placement/run-widget.mjs")],
+  bundle: true, write: false, format: "esm", platform: "browser",
+  external: ["react", "react-dom", "@leanprover/infoview"],
+});
+console.log("PASS Run widget links against the registered VIR shell");
 
 const vir = packageDir("lean_vir");
 const virManifest = JSON.parse(await readFile(resolve(vir, "package.json"), "utf8"));
 const nodeEntry = virManifest.exports["./node"] ?? "./web/src/vir-runtime-node.js";
 const { prepareRuntime } = await import(pathToFileURL(resolve(vir, nodeEntry)));
 
-const runtimeManifest = JSON.parse(await readFile(resolve(root, ".vir/infoview-runtime.json"), "utf8"));
+const runtimeManifest = JSON.parse(await readFile(resolve(root, "_out/cast-placement/runtime.json"), "utf8"));
 const wasmBytes = new Uint8Array(await readFile(resolve(root, ".vir/infoview.wasm")));
 const contracts = JSON.parse(await readFile(resolve(root, "_out/cast-placement/contracts.json"), "utf8"));
 

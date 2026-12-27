@@ -1,4 +1,4 @@
-import { prepareController } from "../web/live.js";
+import { createControllerOwner, prepareController } from "../web/live.js";
 import { openPlayback } from "./playback-runtime.mjs";
 import { editorBackend } from "../web/cast/backend.js";
 import { singleFlight } from "../web/lifetime.js";
@@ -74,6 +74,25 @@ await test("A failed Cast worker or controller cannot evict a newer runtime", as
   first.onFailure(error);
   await assert.rejects(first.openPlayback(signal), error);
   assert.equal(flight.value, retry.programRequest.wasmBytes);
+});
+
+await test("The last editor placement retires its controller without affecting peers or another session", async () => {
+  const a = createControllerOwner(), b = createControllerOwner();
+  const leave = a.retain(), leavePeer = a.retain(), leaveOther = b.retain();
+  const acquire = owner => prepareController(openPlayback, undefined, undefined, owner);
+  const [first, peer, other] = await Promise.all([acquire(a), acquire(a), acquire(b)]);
+  assert.equal(first, peer);
+  assert.notEqual(first, other);
+  leave();
+  assert.equal(peer.status, "active");
+  leavePeer();
+  assert.equal(peer.status, "disposed");
+  assert.equal(other.status, "active");
+  const remount = a.retain();
+  assert.equal((await acquire(a)).status, "active");
+  remount();
+  leaveOther();
+  assert.equal(other.status, "disposed");
 });
 
 await test("A last-waiter abort at controller settlement leaves a single live program after retry", async () => {

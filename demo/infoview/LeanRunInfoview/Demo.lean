@@ -4,16 +4,16 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Author: Emilio J. Gallego Arias
 -/
 module
-public import LeanRunInfoview.Setup
+public import VersoLeanRun.Cast.Setup
 public import LeanRunSequence.Examples
 public import LeanRunSequence.Life
 public import Illuminate
-public meta import LeanRunInfoview.Setup
+public meta import VersoLeanRun.Cast.Setup
 
 set_option compiler.postponeCompile false
 open Verso Genre Manual VersoLeanRun
 
-show_panel_widgets [local VersoLeanRun.Cast.widget with LeanRunInfoview.widgetProps]
+show_panel_widgets [local VersoLeanRun.Cast.widget with VersoLeanRun.Cast.widgetProps]
 
 #doc (Manual) "Interactive Lean in the infoview" =>
 

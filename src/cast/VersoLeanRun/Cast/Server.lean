@@ -8,6 +8,7 @@ public meta import VersoCast.Manual.Preview.Server
 public meta import VersoLeanRun.Manual
 public meta import VersoLeanRun.Collect
 public meta import VersoLeanRun.Contract
+public meta import VersoLeanRun.PlaybackAssets
 public meta import Vir.Infoview.Package
 public meta import Vir.Attributes
 
@@ -28,6 +29,19 @@ structure ProgramReply where
   expectedExport : Json
   packageBase64 : String
   deriving RpcEncodable
+
+structure PlaybackParams where
+  deriving RpcEncodable
+
+structure PlaybackReply where
+  expectedExports : Json
+  packagesBase64 : Array String
+  deriving RpcEncodable
+
+/-- Pure preparation for the trusted playback controller package set. -/
+def preparePlayback : Except String PlaybackReply := do
+  let packagesBase64 := (← VersoLeanRun.playbackPackages).map base64Encode
+  return { expectedExports := ← VersoLeanRun.playbackExports, packagesBase64 }
 
 private def liftInvalid (result : Except String α) : ExceptT RequestError IO α :=
   ExceptT.mk <| pure (result.mapError fun message => ⟨.invalidParams, message⟩)
@@ -154,5 +168,13 @@ def program (params : ProgramParams) : RequestM (RequestTask ProgramReply) :=
     match ← prepareProgram page params.document params.declaration check with
     | .ok reply => pure reply
     | .error err => throw err
+
+/-- Serve the trusted Lean playback controller on demand for live views. -/
+@[server_rpc_method]
+def playback (_ : PlaybackParams) : RequestM (RequestTask PlaybackReply) :=
+  RequestM.asTask do
+    match preparePlayback with
+    | .ok reply => pure reply
+    | .error message => throw ⟨.internalError, message⟩
 
 end VersoLeanRun.Cast.Server

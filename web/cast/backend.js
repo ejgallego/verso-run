@@ -13,9 +13,10 @@ export function decodeBase64(value) {
 }
 
 // This backend retains the displayed snapshot, never a global latest reference.
-export function editorBackend(page, runtime, createWorker) {
+export function editorBackend(page, runtime, createWorker, controllerOwner) {
   const current = () => !!page.signal && !page.signal.aborted;
   return {
+    controllerOwner,
     async acquireCall(description, signal) {
       if (signal?.aborted) throw signal.reason;
       if (description.form.presentation.kind === "custom") {
@@ -49,9 +50,9 @@ export function editorBackend(page, runtime, createWorker) {
         return {
           onFailure,
           async openPlayback(signal) {
-            try { return await runtime.openPlayback(wasmBytes, signal); }
+            try { return await runtime.openPlayback(page.session, wasmBytes, signal); }
             catch (error) {
-              if (!signal.aborted) onFailure(error);
+              if (!signal?.aborted) onFailure(error);
               throw error;
             }
           },

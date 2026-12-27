@@ -1,23 +1,31 @@
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const PKG_ENV = {
+  lean_vir: "LAKE_PKG_LEAN_VIR",
+  "verso-cast": "LAKE_PKG_VERSO_CAST",
+  verso: "LAKE_PKG_VERSO",
+};
+
 export const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
-export const packageDir = name => resolve(root, ".lake/packages", name);
+export const packageDir = name => {
+  const envKey = PKG_ENV[name];
+  const candidates = [
+    envKey && process.env[envKey] ? resolve(process.env[envKey]) : null,
+    process.env.LAKE_PACKAGES_DIR ? resolve(process.env.LAKE_PACKAGES_DIR, name) : null,
+    resolve(root, ".lake/packages", name),
+    resolve(root, "..", name),
+  ].filter(Boolean);
+  return candidates.find(dir => existsSync(dir)) ?? candidates[0];
+};
 
 export function loadEsbuild() {
   const vir = packageDir("lean_vir");
   const require = createRequire(resolve(vir, "package.json"));
   return require("esbuild");
-}
-
-export async function readRuntimeManifest() {
-  const runtime = JSON.parse(await readFile(resolve(root, ".vir/infoview-runtime.json"), "utf8"));
-  if (!/^[0-9a-f]{64}$/.test(runtime?.contentId ?? "")) {
-    throw Error("Prepare the infoview runtime with lean-run-infoview-assets before bundling");
-  }
-  return runtime;
 }
 
 export async function virExportPlugin(subpaths = ["."]) {
@@ -39,13 +47,14 @@ export async function virExportPlugin(subpaths = ["."]) {
   };
 }
 
-export async function bundleWorker(build, virPlugin) {
+export async function bundleWorker(build, virPlugin, { minify = false } = {}) {
   const result = await build({
     absWorkingDir: root,
     entryPoints: ["web/cast/worker.js"],
     bundle: true,
     format: "esm",
     platform: "browser",
+    minify,
     write: false,
     plugins: [virPlugin],
   });

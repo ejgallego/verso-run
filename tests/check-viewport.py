@@ -20,7 +20,7 @@ subprocess.run(['lake', 'build', '+Viewport:virResourcePack', '+Curve:virResourc
 subprocess.run(['lake', 'env', 'lean', '--run', str(fixture / 'Publish.lean'), str(site)], cwd=root, check=True)
 for name in ['host.js', 'pan.js', 'worker.js', 'index.html']:
     shutil.copy2(fixture / name, site / name)
-for name in ['backend.js', 'live.js', 'canvas.js', 'canvas-contract.js', 'lifetime.js', 'presenter.js']:
+for name in ['backend.js', 'contract.js', 'live.js', 'canvas.js', 'canvas-contract.js', 'lifetime.js', 'presenter.js']:
     shutil.copy2(root / 'web' / name, site / name)
 
 
