@@ -15,7 +15,7 @@ shell.
 | Lean view bridge | Configure `VersoCast.Manual.Preview.create` with KaTeX math and native `RunPlacement` leaves | `VersoLeanRun.Cast` (`View`, `widget`) |
 | Cast page host | Observe editor events, anchor RPC at line 0 and present the checked page | `verso-cast/infoview`, `verso-cast/preview` |
 | Native placement host | Stop each placement on page abort, preserve typed input across unrelated edits, cache Wasm bytes per session | `web/cast/widget.js`, `web/cast/backend.js` |
-| Live playback | Share one trusted Lean program across placements, with a separate cell and timer for each live view | `VersoLeanRun.Playback`, `web/live.js` |
+| Live playback | Share the controller within a widget and RPC session, with a separate cell and timer for each live view | `VersoLeanRun.Playback`, `web/live.js` |
 | Worker execution | Run compiled `.irpkg` bytes via `prepareRuntime` + `runtime.createProgram` in a dedicated module worker | `web/worker-core.js`, `web/cast/worker.js` |
 
 ## Ownership and lifecycle

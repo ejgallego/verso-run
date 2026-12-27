@@ -8,6 +8,14 @@ function hasFields(value, ...keys) {
   return Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 }
 
+// VIR checks each supplied signature. Run requires both controller operations.
+export const playbackCreate = "VersoLeanRun.Playback.create";
+export const playbackDrive = "VersoLeanRun.Playback.drive";
+export function hasPlaybackExports(exports) {
+  return isPlainObject(exports) && [playbackCreate, playbackDrive].every(name =>
+    Object.hasOwn(exports, name) && isPlainObject(exports[name]));
+}
+
 function validInput(input) {
   return input.kind === "string"
     ? hasFields(input, "kind", "multiline") && typeof input.multiline === "boolean"

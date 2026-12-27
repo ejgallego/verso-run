@@ -90,7 +90,7 @@ export class ExperimentHost {
         if (!current()) return;
         touch();
         // Overlap the shared UI program with the independent model worker.
-        const openController = () => prepareController(openPlayback, scope.signal, touch);
+        const openController = () => prepareController(openPlayback, scope.signal, touch, this.backend.controllerOwner);
         const fail = error => { if (current()) this.fail(error); };
         const ui = hasSession(this.description.form) && openController();
         if (ui) ui.catch(fail);

@@ -9,7 +9,8 @@ import mathCss from "__KATEX_CSS__";
 import { createMathComponent } from "verso-cast/katex";
 import { createInfoviewWidget } from "verso-cast/infoview";
 import { PreviewPanel } from "verso-cast/preview";
-import { parseDescription } from "../contract.js";
+import { hasPlaybackExports, parseDescription } from "../contract.js";
+import { createControllerOwner } from "../live.js";
 import { singleFlight } from "../lifetime.js";
 import { createRunUi } from "../ui.js";
 import { editorBackend, decodeBase64 } from "./backend.js";
@@ -67,7 +68,7 @@ function playbackFlightFor(session) {
     flight = singleFlight(async signal => {
       const reply = await session.call("VersoLeanRun.Cast.Server.playback", {}, { abortSignal: signal });
       if (!reply || typeof reply !== "object" ||
-          !reply.expectedExports || typeof reply.expectedExports !== "object" ||
+          !hasPlaybackExports(reply.expectedExports) ||
           !Array.isArray(reply.packagesBase64) || !reply.packagesBase64.length ||
           !reply.packagesBase64.every(item => typeof item === "string" && item.length > 0)) {
         throw new Error("Invalid infoview playback controller reply");
@@ -119,9 +120,12 @@ export function RunPlacement({ page, matchesSelection, description }) {
     ? unavailableMessage
     : null;
 
+  const owner = runtime?.controllerFor(page.session);
+  React.useLayoutEffect(() => owner?.retain(), [owner]);
+
   const backend = React.useMemo(
-    () => (disabledReason ? null : editorBackend(page, runtime, createRunWorker)),
-    [disabledReason, runtime, page.session, page.signal, page.snapshotRef, page.uri, page.version],
+    () => (disabledReason ? null : editorBackend(page, runtime, createRunWorker, owner)),
+    [disabledReason, runtime, owner, page.session, page.signal, page.snapshotRef, page.uri, page.version],
   );
 
   return React.createElement("div", {
@@ -148,7 +152,12 @@ export default function Widget(props) {
         typeof wasmPath !== "string" || !wasmPath.length) {
       return null;
     }
+    const owners = new WeakMap();
     return {
+      controllerFor(session) {
+        if (!owners.has(session)) owners.set(session, createControllerOwner());
+        return owners.get(session);
+      },
       manifest,
       contentId: expectedContentId,
       async openPlayback(session, wasmBytes, signal) {

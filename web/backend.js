@@ -1,3 +1,4 @@
+import { hasPlaybackExports } from "./contract.js";
 import { singleFlight } from "./lifetime.js";
 
 // Site publication and editor RPC implement the same plain AbortSignal boundary.
@@ -38,7 +39,7 @@ export function createSiteBackend() {
         rendererUrl = url(presenter.rendererModule);
       }
       const { pack, expectedExports } = plan.playback ?? {};
-      const openPlayback = pack && expectedExports?.["VersoLeanRun.Playback.create"] && expectedExports["VersoLeanRun.Playback.drive"]
+      const openPlayback = pack && hasPlaybackExports(expectedExports)
         ? (signal, progress) => openProgram({ ...programRequest, programPack: url(pack) }, expectedExports, signal, progress)
         : null;
       return { programRequest, rendererUrl, openPlayback };

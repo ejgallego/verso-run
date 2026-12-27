@@ -13,9 +13,10 @@ export function decodeBase64(value) {
 }
 
 // This backend retains the displayed snapshot, never a global latest reference.
-export function editorBackend(page, runtime, createWorker) {
+export function editorBackend(page, runtime, createWorker, controllerOwner) {
   const current = () => !!page.signal && !page.signal.aborted;
   return {
+    controllerOwner,
     async acquireCall(description, signal) {
       if (signal?.aborted) throw signal.reason;
       if (description.form.presentation.kind === "custom") {

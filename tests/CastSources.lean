@@ -260,6 +260,14 @@ run_cmd do
 #eval show IO Unit from do
   IO.FS.createDirAll "_out/cast-placement"
   IO.FS.createDirAll "_out/cast-math"
+  -- Resolve the actual widget-module import locally for the production linkage test.
+  let shell := Lean.Vir.Infoview.widget
+  let specifier := "widget_module:hash," ++ toString shell.javascriptHash.val
+  let widget := VersoLeanRun.Cast.widget.javascript
+  unless widget.contains specifier do
+    throw <| IO.userError "Cast widget does not import the registered VIR shell"
+  IO.FS.writeFile "_out/cast-placement/vir-shell.mjs" shell.javascript
+  IO.FS.writeFile "_out/cast-placement/run-widget.mjs" (widget.replace specifier "./vir-shell.mjs")
   let part := %doc CastEditorFixture
   let entries ← IO.ofExcept <| experiments Block.leanRun.decode? part
   unless entries.size == 4 do

@@ -92,6 +92,7 @@ window.checkPlacement = async () => {
     corruptWasm: false,
     badAssetReply: false,
     badPlaybackReply: false,
+    playbackExports: playbackReply.expectedExports,
     corruptPlayback: false,
     sorryDeclarations: new Set(),
     holdNextProgram: false,
@@ -125,7 +126,7 @@ window.checkPlacement = async () => {
             packagesBase64: [toBase64(new Uint8Array([1, 2, 3, 4]))],
           });
         }
-        return Promise.resolve(playbackReply);
+        return Promise.resolve({ ...playbackReply, expectedExports: fixture.playbackExports });
       }
       if (method === "VersoCast.Manual.Preview.Server.document") {
         const reply = {
@@ -324,10 +325,23 @@ window.checkPlacement = async () => {
     check(fixture.playbackCalls === 2,
       "corrupt playback bytes cached during Wasm failure are now rejected by createProgram");
     fixture.corruptPlayback = false;
+    const signatures = Object.entries(playbackReply.expectedExports);
+    check(signatures.length === 2, "the native fixture supplies both playback contracts");
+    for (const entries of [[], ...signatures.map(entry => [entry])]) {
+      fixture.playbackExports = Object.fromEntries(entries);
+      submit(3);
+      await until(() => ["failed", "success"].includes(slots()[3].dataset.state));
+      check(slots()[3].dataset.state === "failed" &&
+        /Invalid infoview playback controller reply/.test(slots()[3].querySelector(".lean-run-output").textContent),
+        "incomplete playback signatures must fail before invocation");
+      check(!workers.at(-1).states.includes("running"), "the rejected model never runs");
+    }
+    fixture.playbackExports = playbackReply.expectedExports;
+    const beforeRetry = fixture.playbackCalls;
     submit(3);
     await until(() => ["success", "failed"].includes(slots()[3].dataset.state));
     check(slots()[3].dataset.state === "success" && fixture.readAssetCalls === callsAfterLive + 1 &&
-      fixture.playbackCalls === 3,
+      fixture.playbackCalls === beforeRetry + 1,
       `corrupt playback eviction recovers on explicit retry while reusing good Wasm (wasm=${fixture.readAssetCalls}, playback=${fixture.playbackCalls})`);
     await editAndFinish({ nextDoc: documentJson });
     await until(() => slots().length === 4 && !slots()[0].querySelector('[type="submit"]').disabled);
@@ -787,12 +801,28 @@ window.checkPlacement = async () => {
     await act(() => peer.notify("textDocument/didChange", {
       textDocument: { uri, version: fixture.version }, contentChanges: [{ text: "between generations" }],
     }));
+    // A replacement session must prove its own controller contract.
+    const oldSession = peer.session;
+    peer.session = { call: (...args) => oldSession.call(...args) };
+    const previousPlaybackCalls = fixture.playbackCalls;
+    fixture.badPlaybackReply = true;
     await mount(2);
     check(fixture.docRequests.length === beforeReload, "replacement waits for the edit made while loading");
     await progress([]);
     await until(() => slots().length === 4 && !slots()[1].querySelector('[type="submit"]').disabled);
     check(fixture.docRequests.at(-1).expected === fixture.version, "the replacement requests the edited version");
     await runAndExpect(1, "42");
+    await editAndFinish({ nextDoc: richDocumentJson });
+    await until(() => slots().length === 6 && !slots()[3].querySelector('[type="submit"]').disabled);
+    submit(3);
+    await until(() => ["failed", "success"].includes(slots()[3].dataset.state));
+    check(slots()[3].dataset.state === "failed" && fixture.playbackCalls === previousPlaybackCalls + 1,
+      "new session must reject its own bad playback reply instead of reusing a previous controller");
+    fixture.badPlaybackReply = false;
+    submit(3);
+    await until(() => slots()[3].dataset.state === "success");
+    check(fixture.playbackCalls === previousPlaybackCalls + 2, "session retries with fresh controller bytes");
+    checks.push("replacement sessions require both playback exports and recover on retry");
     checks.push("the document survives a missing VIR generation and retains edits until the next preview");
   } finally {
     await act(() => root.unmount());

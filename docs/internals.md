@@ -420,9 +420,11 @@ the model. Missing or incompatible contracts fail before the model runs.
 The first live placement opens the trusted controller alongside its model
 worker. Other placements can join that opening. Each holds a separate
 opaque state cell in the shared UI program. Cancelling the last waiter
-aborts an unfinished opening. The program stays available across restarts
-and is disposed on permanent page exit. Scalar calls and recordings never
-open it.
+aborts an unfinished opening. A published page keeps the program until
+permanent page exit. In the editor, placements share a controller only
+within one widget configuration and RPC session. The last placement to
+unmount releases it. A new session must supply both `create` and `drive`
+signatures before the model runs. Scalar calls and recordings never open it.
 
 `Playback.update` is pure. Each event produces a toolbar snapshot, a
 publication decision and at most one timer or worker action. Lean uses
