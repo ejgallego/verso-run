@@ -6,7 +6,7 @@ require verso from git "https://github.com/leanprover/verso.git" @ "df1f1b371ac1
 require lean_vir from git "https://github.com/leanprover/lean-vir" @ "4a4b60667d40512ec8601d04c2c4b6262d60e568"
 require illuminate from git "https://github.com/leanprover/illuminate" @ "81c656a1af8a0a50a7c40c8a196f599bf35cdd56"
 require «verso-slides» from git "https://github.com/leanprover/verso-slides" @ "803b9b2999de78811c6d8ee39ea749b4029f75f1"
-require «verso-cast» from git "https://github.com/ejgallego/verso-cast" @ "74b6eed5f70243f4b4c82d682460d7051871e03f"
+require «verso-cast» from git "https://github.com/ejgallego/verso-cast" @ "c0699248c68acb8cc1b7eeabea6d0aa2b2d8e947"
 
 package verso_run where
   enableArtifactCache := true
