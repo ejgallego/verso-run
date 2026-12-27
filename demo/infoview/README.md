@@ -22,12 +22,14 @@ lake run setup-cast
 (`python3 scripts/setup-cast-demo.py` wraps the same command.)
 
 The script installs VIR's `esbuild` dependency if missing, runs Lake's
-`castInfoviewAssets` and `castWidgetBundle` targets to prepare
-`.vir/infoview.wasm` and `.vir-generated/CastWidget.mjs`, builds `demo/infoview/LeanRunInfoview/Demo.lean`,
-and prints the `code` command to open it. After the one-time `esbuild` install,
-`lake build LeanRunInfoviewDemo` (or `lake build VersoLeanRunCastSetup`) keeps
-runtime assets and the widget bundle up to date automatically. Pass
-`--editor-fixture` to build the clean `tests/cast/CastEditorFixture.lean` instead.
+`castWidgetBundle` target to prepare `.vir-generated/CastWidget.mjs`, builds
+`demo/infoview/LeanRunInfoview/Demo.lean`, and prints the `code` command to
+open it. No `.vir/` directory is needed for editor previews: `Vir.Infoview`
+serves the embedded runtime Wasm directly via `Lean.Vir.Infoview.readRuntime`.
+After the one-time `esbuild` install, `lake build LeanRunInfoviewDemo` (or
+`lake build VersoLeanRunCastSetup`) keeps the widget bundle up to date
+automatically. Pass `--editor-fixture` to build the clean
+`tests/cast/CastEditorFixture.lean` instead.
 
 Open the Lean infoview after checking completes:
 

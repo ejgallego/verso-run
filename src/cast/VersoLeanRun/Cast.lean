@@ -7,9 +7,8 @@ module
 public import VersoCast.Manual.Preview
 public import VersoCast.Debug
 public import VersoLeanRun.Manual
-public import Vir.Infoview.Widget
+public import Vir.Infoview
 public meta import VersoLeanRun.Cast.Server
-public meta import Vir.Infoview.Widget
 meta import all VersoCast.Manual.Preview
 meta import all VersoCast.Manual.Preview.Panel
 meta import all VersoCast.Manual.Preview.State
@@ -126,9 +125,11 @@ def widget : Lean.Widget.Module where
   javascript := preparedCastWidget%
 
 structure Props where
-  wasmPath : String
+  /-- Leave empty to load VIR's embedded runtime via `Lean.Vir.Infoview.readRuntime`.
+  Supply a project-relative path only to read a staged Wasm file via `readAsset`. -/
+  wasmPath : String := ""
   irPackage : Infoview.IRPackage
-  setupHint : String
+  setupHint : String := ""
   expectedRuntimeContentId : String
   runRuntimeManifest : Lean.Json
   deriving Lean.Server.RpcEncodable

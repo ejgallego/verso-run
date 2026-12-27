@@ -49,11 +49,15 @@ shell.
    the reader's input until the replacement page is ready.
 4. **Program acquisition.** Both backends implement `acquireCall` and
    `createWorker`. Repeated scalar calls can reuse a worker. Restarting a live
-   session creates a fresh worker. The widget caches Wasm bytes from
-   `Lean.Vir.Infoview.readAsset` by RPC session and path. The live controller
-   and model worker verify the same bytes independently. If either reports a
-   runtime verification failure, the next Run fetches fresh bytes. A late
-   failure cannot evict another attempt's replacement.
+   session creates a fresh worker. VIR's shell exports the loader used by
+   playback. The worker runs in its own JavaScript environment and includes
+   its own loader. Run caches Wasm by RPC session, expected runtime ID and
+   path. With the default empty path, it checks the content ID returned by
+   `Lean.Vir.Infoview.readRuntime` against the one built into the widget.
+   An explicit path selects `Lean.Vir.Infoview.readAsset`. The live
+   controller and model worker verify the same bytes independently. If either
+   reports a runtime verification failure, the next Run fetches fresh bytes. A
+   late failure cannot evict another attempt's replacement.
 5. **Server admission (`src/cast/VersoLeanRun/Cast/Server.lean`)**: The
    `VersoLeanRun.Cast.Server.program` RPC enforces per-entry soundness on a
    version-matched `Page` snapshot (matching Lean's `#eval` boundary):
@@ -72,11 +76,10 @@ shell.
   entries are rejected on the server and disabled up front in `RunPlacement`.
 - **Optional build targets**: `VersoLeanRunCast`, `VersoLeanRunCastSetup`, and
   `LeanRunInfoviewDemo` stay outside `@[default_target]` so ordinary site
-  builds do not require bundling `CastWidget.mjs` or preparing `.vir/`.
-  The `castInfoviewAssets` target stages only `.vir/infoview.wasm` and
-  repairs missing or damaged bytes. Widget props carry the runtime manifest.
-  The first live example fetches the controller from the playback RPC.
-  The `castWidgetBundle` target tracks changes to the browser sources.
-  `lake run setup-cast` builds both targets.
+  builds do not require bundling `CastWidget.mjs`. Editor previews use
+  the runtime embedded by `Vir.Infoview`. Only the browser and Node tests
+  write Wasm to disk, in their own output directories. Widget props carry
+  the runtime manifest and independent `expectedRuntimeContentId`. The first
+  live example fetches the controller from the playback RPC.
 - **Bundled fonts**: `scripts/cast-build.mjs` strips legacy `.woff`/`.ttf`
   fallbacks from Verso's vendored `katex.min.css`, embedding `.woff2` only.

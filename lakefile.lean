@@ -3,10 +3,10 @@ open Lake DSL
 
 -- VIR's source revision also selects its matching browser runtime.
 require verso from git "https://github.com/leanprover/verso.git" @ "df1f1b371ac1dddb9f817ac91e54f4745ab6e0df"
-require lean_vir from git "https://github.com/leanprover/lean-vir" @ "f40862f2cfb6352280bdbee272dadaeb213c310f"
+require lean_vir from git "https://github.com/leanprover/lean-vir" @ "4a4b60667d40512ec8601d04c2c4b6262d60e568"
 require illuminate from git "https://github.com/leanprover/illuminate" @ "81c656a1af8a0a50a7c40c8a196f599bf35cdd56"
 require «verso-slides» from git "https://github.com/leanprover/verso-slides" @ "803b9b2999de78811c6d8ee39ea749b4029f75f1"
-require «verso-cast» from git "https://github.com/ejgallego/verso-cast" @ "16c0b033918df951d53faa322cc44974d9e2def2"
+require «verso-cast» from git "https://github.com/ejgallego/verso-cast" @ "c0699248c68acb8cc1b7eeabea6d0aa2b2d8e947"
 
 package verso_run where
   enableArtifactCache := true
@@ -310,10 +310,6 @@ input_file castBundleScript where
   path := "scripts/bundle-cast-demo.mjs"
   text := true
 
-lean_exe «lean-run-infoview-assets» where
-  srcDir := "demo/infoview"
-  root := `Prepare
-
 private def traceRequiredFile (path : System.FilePath) : JobM Unit := do
   unless ← path.pathExists do
     error s!"Missing required Cast bundle input: {path}"
@@ -332,27 +328,6 @@ private def traceRequiredDir (dir : System.FilePath) (exts : Array String) : Job
     error s!"No matching inputs ({exts}) found under Cast bundle directory: {dir}"
   for entry in files.qsort (·.toString < ·.toString) do
     addTrace (← computeTrace entry)
-
-target castInfoviewAssets (_pkg) : System.FilePath := do
-  let tool ← «lean-run-infoview-assets».fetch
-  let ws ← getWorkspace
-  tool.mapM fun tool => do
-    let wasm := (← IO.FS.realPath ws.root.dir) / ".vir/infoview.wasm"
-    addTrace (← computeTrace tool)
-    addPureTrace wasm.toString "Cast infoview Wasm destination"
-    -- Lake ordinarily trusts the cached output hash. A client can lose or
-    -- damage the staged file without changing any of the build inputs.
-    if ← wasm.pathExists then
-      let cached ← Hash.load? (System.FilePath.mk (wasm.toString ++ ".hash"))
-      unless cached == some (← computeFileHash wasm) do
-        removeFileIfExists (System.FilePath.mk (wasm.toString ++ ".trace"))
-    buildFileUnlessUpToDate' wasm do
-      proc {
-        cmd := (← IO.FS.realPath tool).toString
-        args := #[wasm.toString]
-        env := ← getAugmentedEnv
-      }
-    return wasm
 
 private def requireWorkspacePkgDir (ws : Workspace) (name : Lean.Name) : JobM System.FilePath := do
   let some dep := ws.findPackageByName? name
@@ -405,7 +380,6 @@ lean_lib VersoLeanRunCastSetup where
   roots := #[]
   globs := #[.one `VersoLeanRun.Cast.Setup]
   requiresModuleSystem := true
-  needs := #[castInfoviewAssets]
 
 lean_lib LeanRunInfoviewDemo where
   srcDir := "demo/infoview"
@@ -419,7 +393,7 @@ lean_lib LeanRunInfoviewSourceGate where
   needs := #[anchorInfoviewHelper, anchorSequenceExamples, anchorSequenceLife, anchorRenderedExamples]
 
 /-- Prepare the optional Cast infoview preview (installs VIR's esbuild if needed,
-builds runtime assets and CastWidget.mjs, and builds the demo or editor fixture). -/
+builds CastWidget.mjs, and builds the demo, editor fixture, or downstream setup). -/
 script «setup-cast» (args) do
   let editorFixture := args.contains "--editor-fixture"
   let ws ← getWorkspace
@@ -443,14 +417,14 @@ script «setup-cast» (args) do
   let lake ← getLake
   let docTarget := if editorFixture then "+CastEditorFixture:olean" else "+LeanRunInfoview.Demo:olean"
   let buildArgs := if rootDir == pkgDir then
-    #["-d", rootDir.toString, "build", "castInfoviewAssets", "castWidgetBundle", docTarget]
+    #["-d", rootDir.toString, "build", "castWidgetBundle", docTarget]
   else
-    #["-d", rootDir.toString, "build", "@verso_run/castInfoviewAssets", "@verso_run/castWidgetBundle",
+    #["-d", rootDir.toString, "build", "@verso_run/castWidgetBundle",
       "@verso_run/VersoLeanRunCastSetup"]
   let status ← Lake.env lake.toString buildArgs
   if status != 0 then return status
   if rootDir != pkgDir then
-    IO.println s!"Ready: staged {rootDir / ".vir/infoview.wasm"} and built VersoLeanRunCastSetup for {rootDir}"
+    IO.println s!"Ready: built CastWidget.mjs and VersoLeanRunCastSetup for {rootDir}"
   else
     let docPath := if editorFixture then "tests/cast/CastEditorFixture.lean"
       else "demo/infoview/LeanRunInfoview/Demo.lean"

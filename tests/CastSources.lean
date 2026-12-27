@@ -20,6 +20,8 @@ public meta import VersoLeanRun.Cast.Server
 public meta import Vir.Infoview.Package
 public meta import Lean.Elab.Command
 public import Vir.Attributes
+import Vir.Resources.Runtime
+import Vir.Resources.Members
 
 open Lean Lean.Elab.Command Lean.Vir.Infoview Verso Genre Manual VersoLeanRun
 
@@ -51,7 +53,7 @@ private meta def emitWidgetPackage (source : String) (env : Environment) (root :
     (path : System.FilePath) : CommandElabM Unit := do
   let (_, package) ← match ← liftIO <| prepareWidgetPackage source env root with
     | .ok package => pure package
-    | .error error => throwError "Cannot prepare {root}: {error}"
+    | .error error => throwError "Cannot prepare {root}: {error.report}"
   let bytes ← match Vir.GeneratePackage.emitPackage package.closure package.manifest with
     | .ok bytes => pure bytes
     | .error error => throwError "Cannot emit {root}: {error}"
@@ -305,6 +307,9 @@ run_cmd do
   IO.FS.writeFile "_out/cast-placement/rich-document.json" (VersoCast.Manual.Codec.documentValue richPart).compress
   IO.FS.writeFile "_out/cast-placement/rich-contracts.json" (Lean.Json.arr richContracts).compress
   IO.FS.writeFile "_out/cast-math/document.json" (VersoCast.Manual.Codec.documentValue (%doc CastMathDoc)).compress
+  let runtime ← IO.ofExcept Vir.Resources.Runtime.bundle.runtimePayload
+  IO.FS.writeBinFile "_out/cast-placement/runtime.wasm" runtime.wasm.bytes
+  IO.FS.writeBinFile "_out/cast-math/runtime.wasm" runtime.wasm.bytes
   let manifest := VersoLeanRun.Cast.widgetProps.runRuntimeManifest
   unless (← IO.ofExcept (manifest.getObjValAs? String "contentId")) ==
       VersoLeanRun.Cast.widgetProps.expectedRuntimeContentId do
@@ -315,4 +320,8 @@ run_cmd do
   unless VersoLeanRun.Cast.widgetProps.expectedRuntimeContentId == VersoLeanRun.Cast.expectedRuntimeContentId &&
       VersoLeanRun.Cast.expectedRuntimeContentId.length == 64 do
     throw <| IO.userError "VersoLeanRun.Cast.widgetProps.expectedRuntimeContentId is invalid"
+  unless VersoLeanRun.Cast.widgetProps.wasmPath.isEmpty do
+    throw <| IO.userError "VersoLeanRun.Cast.widgetProps.wasmPath should default to empty for embedded readRuntime"
+  unless (VersoLeanRun.Cast.widgetPropsWith ".vir/infoview.wasm").wasmPath == ".vir/infoview.wasm" do
+    throw <| IO.userError "VersoLeanRun.Cast.widgetPropsWith did not preserve explicit wasmPath"
   IO.println "PASS actual leanRun and leanRunAnchor external source layouts, contracts, and Cast.Setup manifest"

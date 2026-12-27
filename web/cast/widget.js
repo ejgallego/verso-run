@@ -1,8 +1,7 @@
 import React from "react";
-import { prepareRuntime } from "lean-vir";
 import consoleCss from "../lean-run.css";
 import css from "./cast.css";
-import VirShell from "__VIR_SHELL__";
+import VirShell, { prepareRuntime } from "__VIR_SHELL__";
 import workerSource from "__RUN_WORKER__";
 import katex from "__KATEX__";
 import mathCss from "__KATEX_CSS__";
@@ -37,15 +36,32 @@ function createRunWorker() {
 }
 
 const wasmFlights = new WeakMap();
-function wasmFlightFor(session, wasmPath) {
-  let byPath = wasmFlights.get(session);
-  if (!byPath) {
-    byPath = new Map();
-    wasmFlights.set(session, byPath);
+function wasmFlightFor(session, wasmPath, expectedContentId) {
+  let byKey = wasmFlights.get(session);
+  if (!byKey) {
+    byKey = new Map();
+    wasmFlights.set(session, byKey);
   }
-  let flight = byPath.get(wasmPath);
+  const key = `${expectedContentId}:${wasmPath}`;
+  let flight = byKey.get(key);
   if (!flight) {
     flight = singleFlight(async signal => {
+      if (wasmPath === "") {
+        const reply = await session.call("Lean.Vir.Infoview.readRuntime", {}, { abortSignal: signal });
+        if (!reply || typeof reply !== "object" ||
+            typeof reply.contentId !== "string" || !/^[0-9a-f]{64}$/.test(reply.contentId) ||
+            !reply.descriptor || typeof reply.descriptor !== "object" ||
+            typeof reply.wasmBase64 !== "string" || !reply.wasmBase64.length) {
+          throw new Error("Invalid infoview embedded runtime reply");
+        }
+        if (reply.contentId !== expectedContentId) {
+          const error = new Error(
+            `Infoview embedded runtime mismatch (expected ${expectedContentId}, got ${reply.contentId}); restart the Lean server.`);
+          error.phase = "integrity";
+          throw error;
+        }
+        return decodeBase64(reply.wasmBase64);
+      }
       const reply = await session.call("Lean.Vir.Infoview.readAsset", { path: wasmPath }, { abortSignal: signal });
       if (!reply || typeof reply !== "object" || reply.path !== wasmPath ||
           typeof reply.dataBase64 !== "string" || !reply.dataBase64.length) {
@@ -56,7 +72,7 @@ function wasmFlightFor(session, wasmPath) {
       timeoutMs: 15000,
       timeoutMessage: "Infoview runtime loading timed out. Choose Run to retry.",
     });
-    byPath.set(wasmPath, flight);
+    byKey.set(key, flight);
   }
   return flight;
 }
@@ -145,11 +161,11 @@ export function RunPlacement({ page, matchesSelection, description }) {
 export default function Widget(props) {
   const manifest = props.runRuntimeManifest;
   const expectedContentId = props.expectedRuntimeContentId;
-  const wasmPath = props.wasmPath;
+  const wasmPath = props.wasmPath === undefined ? "" : props.wasmPath;
   const runtime = React.useMemo(() => {
     if (!manifest || typeof manifest !== "object" ||
         typeof expectedContentId !== "string" || !/^[0-9a-f]{64}$/.test(expectedContentId) ||
-        typeof wasmPath !== "string" || !wasmPath.length) {
+        typeof wasmPath !== "string") {
       return null;
     }
     const owners = new WeakMap();
@@ -175,7 +191,7 @@ export default function Widget(props) {
           throw error;
         }
       },
-      wasmFlight(session) { return wasmFlightFor(session, wasmPath); },
+      wasmFlight(session) { return wasmFlightFor(session, wasmPath, expectedContentId); },
     };
   }, [manifest, expectedContentId, wasmPath]);
   return React.createElement(RuntimeContext.Provider, { value: runtime },

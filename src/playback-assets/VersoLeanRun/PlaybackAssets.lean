@@ -6,7 +6,7 @@ module
 public import Vir.Resources
 public import Lean.Data.Json
 import Vir.Resources.Assets
-import Vir.Resources.Validate
+import Vir.Resources.Members
 public meta import Vir.Compiler.Interface.Classify.Signature
 public meta import Vir.Compiler.Interface.Encode
 public meta import Lean.Elab.Term
@@ -38,15 +38,6 @@ public def playbackExports : Except String Lean.Json := do
 
 /-- The controller's IR packages in dependency order, with its entry point last. -/
 public def playbackPackages : Except String (Array ByteArray) := do
-  let program := playbackProgram
-  program.validate.mapError reprStr
-  let some index := program.entryPath? "programSet" >>= program.file?
-    | throw "Missing playback package set"
-  let some text := String.fromUTF8? index.bytes | throw "Invalid playback package set"
-  let entries ← (← (← Lean.Json.parse text).getObjVal? "packages").getArr?
-  entries.mapM fun entry => do
-    let path ← entry.getObjValAs? String "path"
-    let some file := program.file? path | throw s!"Missing playback package {path}"
-    pure file.bytes
+  return (← playbackProgram.programMembers).map (·.bytes)
 
 end VersoLeanRun

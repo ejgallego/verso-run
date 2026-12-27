@@ -1,7 +1,6 @@
 """Native Cast placement/worker ownership and real production module-worker gate."""
 import json
 from pathlib import Path
-import shutil
 from playwright.sync_api import sync_playwright
 from harness import chromium_executable, serve_directory, run_command
 
@@ -14,7 +13,6 @@ for command, log in [
     (['node', 'scripts/check-cast-placement.mjs'], 'bundle'),
 ]:
     run_command(command, log, output=output, cwd=ROOT)
-shutil.copyfile(ROOT / '.vir/infoview.wasm', output / 'runtime.wasm')
 errors = []
 with serve_directory(output) as url, sync_playwright() as playwright:
     browser = playwright.chromium.launch(headless=True, executable_path=chromium_executable(playwright))
