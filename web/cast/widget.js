@@ -1,7 +1,7 @@
 import React from "react";
 import consoleCss from "../lean-run.css";
 import css from "./cast.css";
-import VirShell, { prepareRuntime } from "__VIR_SHELL__";
+import VirShell, { acquireRuntimeWasm, prepareRuntime } from "__VIR_SHELL__";
 import workerSource from "__RUN_WORKER__";
 import katex from "__KATEX__";
 import mathCss from "__KATEX_CSS__";
@@ -35,46 +35,42 @@ function createRunWorker() {
   return new Worker(workerBlobUrl, { type: "module" });
 }
 
-const wasmFlights = new WeakMap();
-function wasmFlightFor(session, wasmPath, expectedContentId) {
-  let byKey = wasmFlights.get(session);
-  if (!byKey) {
-    byKey = new Map();
-    wasmFlights.set(session, byKey);
-  }
-  const key = `${expectedContentId}:${wasmPath}`;
-  let flight = byKey.get(key);
-  if (!flight) {
-    flight = singleFlight(async signal => {
-      if (wasmPath === "") {
-        const reply = await session.call("Lean.Vir.Infoview.readRuntime", {}, { abortSignal: signal });
-        if (!reply || typeof reply !== "object" ||
-            typeof reply.contentId !== "string" || !/^[0-9a-f]{64}$/.test(reply.contentId) ||
-            !reply.descriptor || typeof reply.descriptor !== "object" ||
-            typeof reply.wasmBase64 !== "string" || !reply.wasmBase64.length) {
-          throw new Error("Invalid infoview embedded runtime reply");
-        }
-        if (reply.contentId !== expectedContentId) {
-          const error = new Error(
-            `Infoview embedded runtime mismatch (expected ${expectedContentId}, got ${reply.contentId}); restart the Lean server.`);
-          error.phase = "integrity";
-          throw error;
-        }
-        return decodeBase64(reply.wasmBase64);
+// Each widget configuration keeps one verified module per editor session.
+// The preparation never retains the RPC buffer or an instantiated model.
+function sessionRuntime(rpcSession, wasmPath, expectedRuntimeContentId, manifest) {
+  const preparation = singleFlight(async signal => {
+    try {
+      const { wasmBytes, runtimeManifest } = await acquireRuntimeWasm({
+        rpcSession, signal, ...(wasmPath ? { wasmPath } : { expectedRuntimeContentId }),
+      });
+      return await prepareRuntime({
+        wasmBytes, runtimeManifest: runtimeManifest ?? manifest, expectedRuntimeContentId, signal,
+      });
+    } catch (cause) {
+      signal.throwIfAborted();
+      throw new Error("Could not load the Lean runtime. Choose Run to retry. If this persists, restart the Lean server.", { cause });
+    }
+  }, {
+    timeoutMs: 15000,
+    timeoutMessage: "Infoview runtime loading timed out. Choose Run to retry.",
+  });
+  return {
+    controllerOwner: createControllerOwner(),
+    expectedRuntimeContentId,
+    preparation,
+    async openPlayback(runtime, signal) {
+      const flight = playbackFlightFor(rpcSession);
+      const playback = await flight.acquire(signal);
+      try {
+        return await runtime.createProgram({
+          irPackageSet: playback.packages, expectedExports: playback.expectedExports, signal,
+        });
+      } catch (error) {
+        if (!signal?.aborted && flight.value === playback) flight.evict();
+        throw error;
       }
-      const reply = await session.call("Lean.Vir.Infoview.readAsset", { path: wasmPath }, { abortSignal: signal });
-      if (!reply || typeof reply !== "object" || reply.path !== wasmPath ||
-          typeof reply.dataBase64 !== "string" || !reply.dataBase64.length) {
-        throw new Error(`Invalid infoview runtime asset reply for '${wasmPath}'`);
-      }
-      return decodeBase64(reply.dataBase64);
-    }, {
-      timeoutMs: 15000,
-      timeoutMessage: "Infoview runtime loading timed out. Choose Run to retry.",
-    });
-    byKey.set(key, flight);
-  }
-  return flight;
+    },
+  };
 }
 
 const playbackFlights = new WeakMap();
@@ -105,7 +101,7 @@ function playbackFlightFor(session) {
 let infoviewInstance = 0;
 
 export function RunPlacement({ page, matchesSelection, description }) {
-  const runtime = React.useContext(RuntimeContext);
+  const runtime = React.useContext(RuntimeContext)?.(page.session);
   const controllerRef = React.useRef(null);
   const instanceRef = React.useRef(null);
   if (!instanceRef.current) instanceRef.current = `lean-run-cast-${++infoviewInstance}`;
@@ -136,12 +132,11 @@ export function RunPlacement({ page, matchesSelection, description }) {
     ? unavailableMessage
     : null;
 
-  const owner = runtime?.controllerFor(page.session);
-  React.useLayoutEffect(() => owner?.retain(), [owner]);
+  React.useLayoutEffect(() => runtime?.controllerOwner.retain(), [runtime]);
 
   const backend = React.useMemo(
-    () => (disabledReason ? null : editorBackend(page, runtime, createRunWorker, owner)),
-    [disabledReason, runtime, owner, page.session, page.signal, page.snapshotRef, page.uri, page.version],
+    () => (disabledReason ? null : editorBackend(page, runtime, createRunWorker)),
+    [disabledReason, runtime, page.session, page.signal, page.snapshotRef, page.uri, page.version],
   );
 
   return React.createElement("div", {
@@ -168,30 +163,12 @@ export default function Widget(props) {
         typeof wasmPath !== "string") {
       return null;
     }
-    const owners = new WeakMap();
-    return {
-      controllerFor(session) {
-        if (!owners.has(session)) owners.set(session, createControllerOwner());
-        return owners.get(session);
-      },
-      manifest,
-      contentId: expectedContentId,
-      async openPlayback(session, wasmBytes, signal) {
-        const flight = playbackFlightFor(session);
-        const playback = await flight.acquire(signal);
-        const runtime = await prepareRuntime({ wasmBytes, runtimeManifest: manifest,
-          expectedRuntimeContentId: expectedContentId, signal });
-        try {
-          return await runtime.createProgram({
-            irPackageSet: playback.packages.map(bytes => Uint8Array.from(bytes)),
-            expectedExports: playback.expectedExports, signal,
-          });
-        } catch (error) {
-          if (!signal?.aborted && flight.value === playback) flight.evict();
-          throw error;
-        }
-      },
-      wasmFlight(session) { return wasmFlightFor(session, wasmPath, expectedContentId); },
+    const sessions = new WeakMap();
+    return session => {
+      if (!sessions.has(session)) {
+        sessions.set(session, sessionRuntime(session, wasmPath, expectedContentId, manifest));
+      }
+      return sessions.get(session);
     };
   }, [manifest, expectedContentId, wasmPath]);
   return React.createElement(RuntimeContext.Provider, { value: runtime },

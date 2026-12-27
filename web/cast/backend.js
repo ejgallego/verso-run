@@ -1,7 +1,6 @@
-import { errorPhase, waitForSignal } from "../lifetime.js";
+import { waitForSignal } from "../lifetime.js";
 
 const CUSTOM_UNSUPPORTED_MESSAGE = "Custom result presenters are not supported in the infoview preview yet";
-const RUNTIME_FAILURE_PHASES = new Set(["integrity", "runtime-manifest", "runtime-creation", "compatibility"]);
 
 export function decodeBase64(value) {
   if (typeof value !== "string") throw new TypeError("Expected base64 string");
@@ -13,10 +12,10 @@ export function decodeBase64(value) {
 }
 
 // This backend retains the displayed snapshot, never a global latest reference.
-export function editorBackend(page, runtime, createWorker, controllerOwner) {
+export function editorBackend(page, runtime, createWorker) {
   const current = () => !!page.signal && !page.signal.aborted;
   return {
-    controllerOwner,
+    controllerOwner: runtime.controllerOwner,
     async acquireCall(description, signal) {
       if (signal?.aborted) throw signal.reason;
       if (description.form.presentation.kind === "custom") {
@@ -39,27 +38,14 @@ export function editorBackend(page, runtime, createWorker, controllerOwner) {
             !reply.expectedExport || typeof reply.expectedExport !== "object") {
           throw new Error("The Run package does not match the displayed page");
         }
-        const flight = runtime.wasmFlight(page.session);
-        const wasmBytes = await flight.acquire(joined);
+        const prepared = await runtime.preparation.acquire(joined);
         if (joined?.aborted) throw joined.reason;
         if (!current()) throw new Error("The displayed page was replaced");
-        // Both programs verify the same bytes. A late failure must spare a newer retry.
-        const onFailure = error => {
-          if (RUNTIME_FAILURE_PHASES.has(errorPhase(error)) && flight.value === wasmBytes) flight.evict();
-        };
         return {
-          onFailure,
-          async openPlayback(signal) {
-            try { return await runtime.openPlayback(page.session, wasmBytes, signal); }
-            catch (error) {
-              if (!signal?.aborted) onFailure(error);
-              throw error;
-            }
-          },
+          openPlayback: signal => runtime.openPlayback(prepared, signal),
           programRequest: {
-            wasmBytes,
-            runtimeManifest: runtime.manifest,
-            expectedRuntimeContentId: runtime.contentId,
+            preparedRuntime: prepared.share(),
+            expectedRuntimeContentId: runtime.expectedRuntimeContentId,
             expectedExport: reply.expectedExport,
             irPackageSet: [decodeBase64(reply.packageBase64)],
           },

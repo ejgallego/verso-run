@@ -90,6 +90,7 @@ window.checkPlacement = async () => {
     sourceEntries: [],
     reference: Object.freeze({ __rpcref: "page-1" }),
     wrongSignature: false,
+    wrongWorkerRuntime: false,
     corruptWasm: false,
     badAssetReply: false,
     badRuntimeReply: false,
@@ -197,6 +198,17 @@ window.checkPlacement = async () => {
       this.states = [];
       this.addEventListener("message", event => this.states.push(event.data.state));
       workers.push(this);
+    }
+    postMessage(data, ...rest) {
+      if (data.operation === "open") {
+        const request = data.programRequest;
+        if (fixture.wrongWorkerRuntime) request.expectedRuntimeContentId = "0".repeat(64);
+        this.module = request.preparedRuntime?.module;
+        check(this.module instanceof WebAssembly.Module &&
+          !("wasmBytes" in request) && !("runtimeManifest" in request),
+          "the worker receives only the prepared runtime snapshot and program inputs");
+      }
+      return super.postMessage(data, ...rest);
     }
     terminate() {
       this.terminated = true;
@@ -311,13 +323,13 @@ window.checkPlacement = async () => {
     fixture.badRuntimeReply = true;
     submit(0);
     await until(() => slots()[0].dataset.state === "failed");
-    check(/Invalid infoview embedded runtime reply/.test(slots()[0].querySelector(".lean-run-output").textContent),
+    check(/Could not load the Lean runtime.*INVALID_DESCRIPTOR/s.test(slots()[0].querySelector(".lean-run-output").textContent),
       "malformed readRuntime reply fails with clear diagnostic");
     fixture.badRuntimeReply = false;
     fixture.mismatchedRuntimeContentId = true;
     submit(0);
     await until(() => slots()[0].dataset.state === "failed");
-    check(/Infoview embedded runtime mismatch/.test(slots()[0].querySelector(".lean-run-output").textContent),
+    check(/CONTENT_ID_MISMATCH/.test(slots()[0].querySelector(".lean-run-output").textContent),
       "mismatched readRuntime contentId fails with clear diagnostic");
     fixture.mismatchedRuntimeContentId = false;
     fixture.corruptWasm = true;
@@ -328,31 +340,23 @@ window.checkPlacement = async () => {
       `default embedded runtime must not call readAsset (got ${fixture.readAssetCalls})`);
     check(fixture.playbackCalls === 0,
       `scalar runs must not request playback RPC (got ${fixture.playbackCalls})`);
-    // Exercise malformed playback RPC, live-controller corrupt Wasm eviction,
-    // and corrupt playback package eviction in sequence on the same session.
+    check(workers.length === 0, "no worker starts before the runtime is verified");
+    fixture.corruptWasm = false;
+    // Once verified, preparation survives controller and program failures.
     await editAndFinish({ nextDoc: richDocumentJson });
     await until(() => slots().length === 6 && !slots()[3].querySelector('[type="submit"]').disabled);
     fixture.badPlaybackReply = true;
     submit(3);
     await until(() => slots()[3].dataset.state === "failed");
-    check(fixture.readRuntimeCalls === callsAfterCorrupt + 1, "worker failure evicts cached Wasm");
+    check(fixture.readRuntimeCalls === callsAfterCorrupt + 1, "failed preparation retries with fresh Wasm");
     check(fixture.playbackCalls === 1, "malformed playback reply recorded one RPC");
     const callsAfterBadPlayback = fixture.readRuntimeCalls;
     fixture.badPlaybackReply = false;
     fixture.corruptPlayback = true;
     submit(3);
     await until(() => slots()[3].dataset.state === "failed");
-    check(fixture.readRuntimeCalls === callsAfterBadPlayback,
-      "playback RPC failure does not evict cached Wasm");
     check(fixture.playbackCalls === 2, "retry after malformed playback fetched fresh playback RPC");
-    const callsAfterLive = fixture.readRuntimeCalls;
-    fixture.corruptWasm = false;
-    submit(3);
-    await until(() => slots()[3].dataset.state === "failed");
-    check(fixture.readRuntimeCalls === callsAfterLive + 1,
-      "controller failure evicted corrupt Wasm so retry fetched fresh bytes");
-    check(fixture.playbackCalls === 2,
-      "corrupt playback bytes cached during Wasm failure are now rejected by createProgram");
+    check(fixture.readRuntimeCalls === callsAfterBadPlayback, "corrupt playback preserves the verified module");
     fixture.corruptPlayback = false;
     const signatures = Object.entries(playbackReply.expectedExports);
     check(signatures.length === 2, "the native fixture supplies both playback contracts");
@@ -369,7 +373,7 @@ window.checkPlacement = async () => {
     const beforeRetry = fixture.playbackCalls;
     submit(3);
     await until(() => ["success", "failed"].includes(slots()[3].dataset.state));
-    check(slots()[3].dataset.state === "success" && fixture.readRuntimeCalls === callsAfterLive + 1 &&
+    check(slots()[3].dataset.state === "success" && fixture.readRuntimeCalls === callsAfterBadPlayback &&
       fixture.playbackCalls === beforeRetry + 1,
       `corrupt playback eviction recovers on explicit retry while reusing good Wasm (wasm=${fixture.readRuntimeCalls}, playback=${fixture.playbackCalls})`);
     await editAndFinish({ nextDoc: documentJson });
@@ -382,7 +386,9 @@ window.checkPlacement = async () => {
     await runAndExpect(2, "Hello, Grace!");
     check(fixture.readRuntimeCalls === callsAfterFirstGood,
       `readRuntime cached across placements (expected ${callsAfterFirstGood}, got ${fixture.readRuntimeCalls})`);
-    checks.push("real inline, anchored, and peer placements run through production module workers with cached embedded Wasm");
+    check(workers.every(worker => worker.module === workers[0].module),
+      "worker requests in one session refer to the same compiled module");
+    checks.push("independent placements share one prepared runtime without sending Wasm bytes");
 
     // Subsequent Run on an already-alive worker skips redundant program RPC.
     const programCallsBeforeRepeat = fixture.programCalls;
@@ -399,12 +405,18 @@ window.checkPlacement = async () => {
     fixture.badAssetReply = true;
     submit(0);
     await until(() => slots()[0].dataset.state === "failed");
-    check(/Invalid infoview runtime asset reply/.test(slots()[0].querySelector(".lean-run-output").textContent),
+    check(/asset response path mismatch/.test(slots()[0].querySelector(".lean-run-output").textContent),
       "malformed explicit readAsset reply fails with clear diagnostic");
     fixture.badAssetReply = false;
+    fixture.corruptWasm = true;
+    const beforeBadAsset = workers.length;
+    submit(0);
+    await until(() => slots()[0].dataset.state === "failed");
+    check(workers.length === beforeBadAsset, "a project asset must match the independent manifest before opening");
+    fixture.corruptWasm = false;
     await runAndExpect(0, "Hello, Linus!");
-    check(fixture.readAssetCalls === 2,
-      `explicit wasmPath routed to readAsset (expected 2 calls, got ${fixture.readAssetCalls})`);
+    check(fixture.readAssetCalls === 3,
+      `explicit wasmPath routed to readAsset (expected 3 calls, got ${fixture.readAssetCalls})`);
     await mount(1, "");
     await until(() => slots().length === 4 && !slots()[0].querySelector('[type="submit"]').disabled);
     checks.push("explicit wasmPath routes cleanly to readAsset with malformed-reply recovery");
@@ -415,7 +427,7 @@ window.checkPlacement = async () => {
     submit(0);
     await until(() => slots()[0].dataset.state === "failed");
     check(fixture.readRuntimeCalls === readsBeforeUpdate + 1 &&
-      /embedded runtime mismatch/.test(slots()[0].querySelector(".lean-run-output").textContent),
+      /runtime content ID mismatch/.test(slots()[0].querySelector(".lean-run-output").textContent),
       "changed runtime identity must recheck the embedded reply before launching a worker");
     await mount(1);
     await runAndExpect(0, "Hello, Linus!");
@@ -735,6 +747,19 @@ window.checkPlacement = async () => {
     await until(() => slots().length === 4 && slots().every(slot => !slot.querySelector('[type="submit"]').disabled));
     checks.push("all 6 built-in rich views (Html, Illuminate SVG, SequenceView, AutomatonView, CanvasView, Scene3DView) execute, stop, and reset cleanly in Cast infoview");
 
+    // Change the independent ID in transit, after host preparation succeeded.
+    const beforeWrongRuntime = fixture.readRuntimeCalls;
+    fixture.wrongWorkerRuntime = true;
+    submit(0);
+    await until(() => slots()[0].dataset.state === "failed");
+    check(workers.at(-1).terminated && !workers.at(-1).states.includes("running") &&
+      /runtime content identity/.test(slots()[0].querySelector(".lean-run-output").textContent),
+      "worker rejects a snapshot with the wrong runtime ID before invoking Lean");
+    fixture.wrongWorkerRuntime = false;
+    await runAndExpect(1, "42");
+    check(fixture.readRuntimeCalls === beforeWrongRuntime, "a worker failure preserves the verified module");
+    checks.push("worker verifies its runtime ID independently and a peer can still start");
+
     // Independent signature mismatch fails before execution and explicit retry succeeds.
     fixture.wrongSignature = true;
     submit(0);
@@ -876,6 +901,7 @@ window.checkPlacement = async () => {
     // A replacement session must prove its own controller contract.
     const oldSession = peer.session;
     peer.session = { call: (...args) => oldSession.call(...args) };
+    const previousRuntimeCalls = fixture.readRuntimeCalls;
     const previousPlaybackCalls = fixture.playbackCalls;
     fixture.badPlaybackReply = true;
     await mount(2);
@@ -884,6 +910,7 @@ window.checkPlacement = async () => {
     await until(() => slots().length === 4 && !slots()[1].querySelector('[type="submit"]').disabled);
     check(fixture.docRequests.at(-1).expected === fixture.version, "the replacement requests the edited version");
     await runAndExpect(1, "42");
+    check(fixture.readRuntimeCalls === previousRuntimeCalls + 1, "a new session verifies its own runtime");
     await editAndFinish({ nextDoc: richDocumentJson });
     await until(() => slots().length === 6 && !slots()[3].querySelector('[type="submit"]').disabled);
     submit(3);

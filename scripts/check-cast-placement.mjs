@@ -35,7 +35,10 @@ await build({
     {
       name: "controlled-editor",
       setup(builder) {
-        builder.onResolve({ filter: /^(@leanprover\/infoview|@cast-test\/infoview-peer)$/ }, () => ({ path: peer }));
+        builder.onResolve({ filter: /^@cast-test\/infoview-peer$/ }, () => ({ path: peer }));
+        builder.onResolve({ filter: /^@leanprover\/infoview$/ }, () => ({
+          path: resolve(root, "tests/cast-infoview-peer.mjs"),
+        }));
         builder.onResolve({ filter: /^__VIR_SHELL__$/ }, () => ({
           path: resolve(root, math ? "tests/cast-math-shell.mjs" : "tests/cast-placement-shell.mjs"),
         }));

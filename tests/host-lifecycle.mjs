@@ -53,27 +53,35 @@ async function fixture({ honorAbort = true, holdWorker = false, experiment = des
 }
 async function test(name, run) { await run(); checks.push(name); console.log("PASS", name); }
 
-await test("A failed Cast worker or controller cannot evict a newer runtime", async () => {
-  const flight = singleFlight(async () => new Uint8Array([1]));
-  const signal = new AbortController().signal;
+await test("Cast preparation survives one cancellation and retires when the last caller stops", async () => {
+  const calls = [];
+  const preparation = singleFlight(signal => new Promise(resolve => calls.push({ signal, resolve })));
   const reply = { uri: "file:///test", version: 1, callable: description.callable,
     packageBase64: "AQ==", expectedExport: signature };
-  const page = { ...reply, signal, session: { call: async () => reply } };
-  const error = Object.assign(new Error("corrupt bytes"), { phase: "integrity" });
-  const backend = editorBackend(page, {
-    wasmFlight: () => flight,
-    async openPlayback() { throw error; },
-  });
-  const first = await backend.acquireCall(description, signal);
-  first.onFailure({ phase: "invocation" });
-  first.onFailure({ get phase() { throw null; } });
-  assert.equal(flight.value, first.programRequest.wasmBytes);
-  first.onFailure(error);
-  const retry = await backend.acquireCall(description, signal);
-  assert.notEqual(first.programRequest.wasmBytes, retry.programRequest.wasmBytes);
-  first.onFailure(error);
-  await assert.rejects(first.openPlayback(signal), error);
-  assert.equal(flight.value, retry.programRequest.wasmBytes);
+  const page = { ...reply, signal: new AbortController().signal, session: { call: async () => reply } };
+  const backend = editorBackend(page, { preparation, expectedRuntimeContentId: "build-id" });
+  const first = new AbortController(), peer = new AbortController();
+  const a = backend.acquireCall(description, first.signal);
+  const b = backend.acquireCall(description, peer.signal);
+  await tick();
+  assert.equal(calls.length, 1);
+  first.abort();
+  await assert.rejects(a, { name: "AbortError" });
+  assert.equal(calls[0].signal.aborted, false);
+  peer.abort();
+  await assert.rejects(b, { name: "AbortError" });
+  assert.equal(calls[0].signal.aborted, true);
+  const retry = backend.acquireCall(description, page.signal);
+  await tick();
+  assert.equal(calls.length, 2);
+  calls[1].resolve({ share: () => "new module" });
+  const result = await retry;
+  assert.equal(result.programRequest.expectedRuntimeContentId, "build-id");
+  assert.equal(result.programRequest.preparedRuntime, "new module");
+  calls[0].resolve({ share: () => "stale module" });
+  await tick();
+  assert.equal((await backend.acquireCall(description, page.signal)).programRequest.preparedRuntime, "new module");
+  assert.equal(calls.length, 2);
 });
 
 await test("The last editor placement retires its controller without affecting peers or another session", async () => {

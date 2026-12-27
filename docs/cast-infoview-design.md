@@ -14,7 +14,7 @@ shell.
 | Setup props | Construct `VersoLeanRun.Cast.widgetProps` directly from `Vir.Resources.Runtime.bundle` without disk JSON quoting | `VersoLeanRun.Cast.Setup` |
 | Lean view bridge | Configure `VersoCast.Manual.Preview.create` with KaTeX math and native `RunPlacement` leaves | `VersoLeanRun.Cast` (`View`, `widget`) |
 | Cast page host | Observe editor events, anchor RPC at line 0 and present the checked page | `verso-cast/infoview`, `verso-cast/preview` |
-| Native placement host | Stop each placement on page abort, preserve typed input across unrelated edits, cache Wasm bytes per session | `web/cast/widget.js`, `web/cast/backend.js` |
+| Native placement host | Stop each placement on page abort, preserve typed input across unrelated edits, share a prepared runtime within a widget and session | `web/cast/widget.js`, `web/cast/backend.js` |
 | Live playback | Share the controller within a widget and RPC session, with a separate cell and timer for each live view | `VersoLeanRun.Playback`, `web/live.js` |
 | Worker execution | Run compiled `.irpkg` bytes via `prepareRuntime` + `runtime.createProgram` in a dedicated module worker | `web/worker-core.js`, `web/cast/worker.js` |
 
@@ -49,15 +49,19 @@ shell.
    the reader's input until the replacement page is ready.
 4. **Program acquisition.** Both backends implement `acquireCall` and
    `createWorker`. Repeated scalar calls can reuse a worker. Restarting a live
-   session creates a fresh worker. VIR's shell exports the loader used by
-   playback. The worker runs in its own JavaScript environment and includes
-   its own loader. Run caches Wasm by RPC session, expected runtime ID and
-   path. With the default empty path, it checks the content ID returned by
-   `Lean.Vir.Infoview.readRuntime` against the one built into the widget.
-   An explicit path selects `Lean.Vir.Infoview.readAsset`. The live
-   controller and model worker verify the same bytes independently. If either
-   reports a runtime verification failure, the next Run fetches fresh bytes. A
-   late failure cannot evict another attempt's replacement.
+   session creates a fresh worker. Each widget configuration prepares the
+   runtime once per RPC session. VIR’s `acquireRuntimeWasm` reads and verifies
+   the embedded runtime against the build’s content ID. An explicit project
+   path selects a raw asset instead. In that case `prepareRuntime` verifies
+   the asset against the build’s manifest and ID.
+
+   The widget keeps the prepared runtime and releases the original bytes.
+   The playback controller opens its own program locally. A model worker
+   receives the compiled module and compatibility data through
+   `prepared.share()`, checks the build ID and creates its own instance.
+   Stopping one worker leaves the other programs running. If preparation
+   fails or the last waiter cancels, the next attempt starts a fresh read.
+   A rejected program leaves the verified module available to its peers.
 5. **Server admission (`src/cast/VersoLeanRun/Cast/Server.lean`)**: The
    `VersoLeanRun.Cast.Server.program` RPC enforces per-entry soundness on a
    version-matched `Page` snapshot (matching Lean's `#eval` boundary):
