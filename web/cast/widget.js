@@ -1,8 +1,7 @@
 import React from "react";
-import { prepareRuntime } from "lean-vir";
 import consoleCss from "../lean-run.css";
 import css from "./cast.css";
-import VirShell from "__VIR_SHELL__";
+import VirShell, { prepareRuntime } from "__VIR_SHELL__";
 import workerSource from "__RUN_WORKER__";
 import katex from "__KATEX__";
 import mathCss from "__KATEX_CSS__";
@@ -43,11 +42,11 @@ function wasmFlightFor(session, wasmPath, expectedContentId) {
     byKey = new Map();
     wasmFlights.set(session, byKey);
   }
-  const key = wasmPath || "";
+  const key = `${expectedContentId}:${wasmPath}`;
   let flight = byKey.get(key);
   if (!flight) {
     flight = singleFlight(async signal => {
-      if (key === "") {
+      if (wasmPath === "") {
         const reply = await session.call("Lean.Vir.Infoview.readRuntime", {}, { abortSignal: signal });
         if (!reply || typeof reply !== "object" ||
             typeof reply.contentId !== "string" || !/^[0-9a-f]{64}$/.test(reply.contentId) ||
@@ -63,10 +62,10 @@ function wasmFlightFor(session, wasmPath, expectedContentId) {
         }
         return decodeBase64(reply.wasmBase64);
       }
-      const reply = await session.call("Lean.Vir.Infoview.readAsset", { path: key }, { abortSignal: signal });
-      if (!reply || typeof reply !== "object" || reply.path !== key ||
+      const reply = await session.call("Lean.Vir.Infoview.readAsset", { path: wasmPath }, { abortSignal: signal });
+      if (!reply || typeof reply !== "object" || reply.path !== wasmPath ||
           typeof reply.dataBase64 !== "string" || !reply.dataBase64.length) {
-        throw new Error(`Invalid infoview runtime asset reply for '${key}'`);
+        throw new Error(`Invalid infoview runtime asset reply for '${wasmPath}'`);
       }
       return decodeBase64(reply.dataBase64);
     }, {

@@ -132,16 +132,12 @@ jobs:
           lake run check-library-ownership
           python3 scripts/setup-cast-demo.py --editor-fixture
           test ! -e .vir
-          lake build castInfoviewAssets
-          cp .vir/infoview.wasm "$RUNNER_TEMP/expected.wasm"
-          printf 'damaged' > .vir/infoview.wasm
-          lake build castInfoviewAssets
-          cmp "$RUNNER_TEMP/expected.wasm" .vir/infoview.wasm
           lake build +CastMathDoc:olean +CastRichFixture:olean
           lake env lean tests/CastSources.lean
           node tests/cast-byte-program.mjs
           uv run --with playwright python tests/cast-placement.py
           uv run --with playwright python tests/cast-math.py
+          test ! -e .vir
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:

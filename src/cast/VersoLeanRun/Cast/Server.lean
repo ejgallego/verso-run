@@ -49,36 +49,17 @@ private def liftInvalid (result : Except String α) : ExceptT RequestError IO α
 private def liftInternal (result : Except String α) : ExceptT RequestError IO α :=
   ExceptT.mk <| pure (result.mapError fun message => ⟨.internalError, message⟩)
 
-private def blockingHeadings : Array String := #[
-  "## Missing IR Declarations",
-  "## Missing Native Extern Registrations",
-  "## Unsupported Init Globals",
-  "## Package Diagnostics"
-]
-
-/-- Extract a concise one-line summary from `prepareWidgetPackage`'s report so
-blocking diagnostics do not dump multi-section Markdown into `.lean-run-output`. -/
-private def summarizePackageError (declaration error : String) : String :=
-  let trimmed := error.trimAscii.toString
-  if !trimmed.startsWith "# Generated IR Package Report" then
-    s!"Cannot prepare {declaration}: {trimmed}"
-  else
-    let lines := trimmed.splitOn "\n"
-    let rec findIssue (sectionName? : Option String) : List String → Option String
-      | [] => none
-      | line :: rest =>
-        if line.startsWith "## " then
-          let next := if blockingHeadings.contains line then some (line.drop 3).toString else none
-          findIssue next rest
-        else
-          match sectionName? with
-          | some sec =>
-            if line.startsWith "- " then some s!"{sec}: {(line.drop 2).toString}"
-            else findIssue sectionName? rest
-          | none => findIssue none rest
-    match findIssue none lines with
-    | some issue => s!"Cannot prepare {declaration}: {issue}"
-    | none => s!"Cannot prepare {declaration}: blocking VIR package diagnostics"
+/-- Show the first typed blocker in the placement. Keep the full report for tooling. -/
+private def summarizePackageError (declaration : String) (error : WidgetPackagePreparationError) : String :=
+  let reason := match error.diagnostics[0]? with
+    | some (.snapshotPreparationError message) => message
+    | some (.missingDeclaration dep) => s!"Missing IR Declarations: `{dep.name}`{dep.pathSuffix}"
+    | some (.missingNativeExtern dep) =>
+      s!"Missing Native Extern Registrations: `{dep.name}`{dep.toClosureDependency.pathSuffix}"
+    | some (.unsupportedInitGlobal dep) => s!"Unsupported Init Globals: `{dep.name}`{dep.pathSuffix}"
+    | some (.packageDiagnostic diag) => s!"{diag.name} ({diag.source}): {diag.reason}"
+    | none => "blocking VIR package diagnostics"
+  s!"Cannot prepare {declaration}: {reason.replace "\n" " "}"
 
 /-- Pure-IO admission and package preparation for one Run entry in a captured `Page`.
 Factored out of the RPC handler so native tests can exercise every admission branch
@@ -125,7 +106,7 @@ def prepareProgram (page : Page) (document declaration : String)
     let (_, package) ←
       match ← liftM (m := IO) (prepareWidgetPackage page.meta.uri page.env root) with
       | .ok pkg => pure pkg
-      | .error err => throw ⟨.invalidParams, summarizePackageError entry.declaration err.report⟩
+      | .error err => throw ⟨.invalidParams, summarizePackageError entry.declaration err⟩
     -- Match Lean's `#eval` execution boundary (`DeclInfo.sorryDep?`): reject
     -- compiled IR closures that depend on `sorry` or an elaboration error while
     -- allowing proof-erased `Prop` `sorry` (consistent with batch `verso-run`).

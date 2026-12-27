@@ -9,12 +9,11 @@ ROOT = Path(__file__).resolve().parent.parent
 output = ROOT / '_out/cast-math'
 output.mkdir(parents=True, exist_ok=True)
 for command, log in [
-    (['lake', 'build', '+CastEditorFixture:olean', '+CastMathDoc:olean'], 'build'),
+    (['lake', 'build', '+CastEditorFixture:olean', '+CastMathDoc:olean', '+CastRichFixture:olean'], 'build'),
     (['lake', 'env', 'lean', 'tests/CastSources.lean'], 'prepare'),
     (['node', 'scripts/check-cast-placement.mjs', '--math'], 'bundle'),
 ]:
     run_command(command, log, output=output, cwd=ROOT)
-shutil.copyfile(ROOT / '.vir/infoview.wasm', output / 'runtime.wasm')
 errors = []
 with serve_directory(output) as url, sync_playwright() as playwright:
     browser = playwright.chromium.launch(headless=True, executable_path=shutil.which('google-chrome'))

@@ -20,6 +20,8 @@ public meta import VersoLeanRun.Cast.Server
 public meta import Vir.Infoview.Package
 public meta import Lean.Elab.Command
 public import Vir.Attributes
+import Vir.Resources.Runtime
+import Vir.Resources.Members
 
 open Lean Lean.Elab.Command Lean.Vir.Infoview Verso Genre Manual VersoLeanRun
 
@@ -305,6 +307,9 @@ run_cmd do
   IO.FS.writeFile "_out/cast-placement/rich-document.json" (VersoCast.Manual.Codec.documentValue richPart).compress
   IO.FS.writeFile "_out/cast-placement/rich-contracts.json" (Lean.Json.arr richContracts).compress
   IO.FS.writeFile "_out/cast-math/document.json" (VersoCast.Manual.Codec.documentValue (%doc CastMathDoc)).compress
+  let runtime ← IO.ofExcept Vir.Resources.Runtime.bundle.runtimePayload
+  IO.FS.writeBinFile "_out/cast-placement/runtime.wasm" runtime.wasm.bytes
+  IO.FS.writeBinFile "_out/cast-math/runtime.wasm" runtime.wasm.bytes
   let manifest := VersoLeanRun.Cast.widgetProps.runRuntimeManifest
   unless (← IO.ofExcept (manifest.getObjValAs? String "contentId")) ==
       VersoLeanRun.Cast.widgetProps.expectedRuntimeContentId do

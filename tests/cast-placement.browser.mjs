@@ -256,11 +256,11 @@ window.checkPlacement = async () => {
     events: { serverStopped: "stopped", serverRestarted: "restarted" },
     async revealLocation(location) { revealed.push(location); },
   };
-  const mount = (generation, wasmPath = "") => act(() => root.render(React.createElement(React.StrictMode, null,
+  const mount = (generation, wasmPath = "", expectedRuntimeContentId = runtimeManifest.contentId) => act(() => root.render(React.createElement(React.StrictMode, null,
     React.createElement(EditorContext.Provider, { value: editor },
       React.createElement(Widget, {
         pos, generation, wasmPath,
-        expectedRuntimeContentId: runtimeManifest.contentId, runRuntimeManifest: runtimeManifest,
+        expectedRuntimeContentId, runRuntimeManifest: runtimeManifest,
       })))));
 
   try {
@@ -408,6 +408,18 @@ window.checkPlacement = async () => {
     await mount(1, "");
     await until(() => slots().length === 4 && !slots()[0].querySelector('[type="submit"]').disabled);
     checks.push("explicit wasmPath routes cleanly to readAsset with malformed-reply recovery");
+
+    // A new build can expect a different runtime while the editor keeps its RPC session.
+    const readsBeforeUpdate = fixture.readRuntimeCalls;
+    await mount(1, "", "0".repeat(64));
+    submit(0);
+    await until(() => slots()[0].dataset.state === "failed");
+    check(fixture.readRuntimeCalls === readsBeforeUpdate + 1 &&
+      /embedded runtime mismatch/.test(slots()[0].querySelector(".lean-run-output").textContent),
+      "changed runtime identity must recheck the embedded reply before launching a worker");
+    await mount(1);
+    await runAndExpect(0, "Hello, Linus!");
+    checks.push("embedded runtime cache respects a changed content ID in the same session");
 
     // Long-running counter Stop terminates synchronous Wasm; peer stays callable.
     submit(3);
