@@ -72,9 +72,6 @@ Wait for a second concrete use case before designing a general gesture API.
 
 ## Work that can proceed independently
 
-- **Authoring guide.** [Issue #67](https://github.com/ejgallego/verso-run/issues/67)
-  can use today's slider API. Add a short runnable example showing how edits
-  pause Play and how Stop and Restart affect the model.
 - **Blueprint integration.** Reassess [Run #48](https://github.com/ejgallego/verso-run/pull/48)
   against the current host before resolving its conflicts. Demonstrate a real
   call from the intended Blueprint document and rejection of stale versions.
