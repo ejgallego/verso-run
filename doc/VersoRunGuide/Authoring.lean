@@ -477,27 +477,33 @@ earlier states.
 tag := "guide-authoring-live-displays"
 %%%
 
-A live display can respond to the reader between steps. This counter stores
-the current count and a target as a pair of numbers. Moving the slider
-changes the target without resetting the count.
+A live display can respond to the reader between steps. This counter moves
+one step at a time towards a target. Moving the slider changes the target
+without resetting the count.
 
 ```leanRun (entry := Demo.approach) (input := "5") (label := "Starting target") (height := 100)
-public inductive Demo.ApproachEvent where
+public structure Demo.Counter where
+  count : Nat
+  target : Nat
+
+public inductive Demo.CounterEvent where
   | choose (target : Nat)
   | tick
 
 public def Demo.approach (seed : Nat) :
     Lean.Vir.RuntimeM (DisplayView Lean.Html) :=
-  let model : Display (Nat × Nat) Demo.ApproachEvent Lean.Html := {
-    initial := (0, 0)
-    update := fun (n, goal) event => match event with
-      | .choose target => (n, target)
-      | .tick => (if n < goal then n + 1 else n - 1, goal)
-    observe := fun (n, goal) =>
-      let label := if n == goal then "At target"
-        else if n < goal then "Counting up" else "Counting down"
-      { label, content := .text (toString n) }
-    next := fun (n, goal) => if n == goal then .idle else .step .tick }
+  let model : Display Demo.Counter Demo.CounterEvent Lean.Html := {
+    initial := { count := 0, target := 0 }
+    update := fun s event => match event with
+      | .choose target => { s with target }
+      | .tick =>
+        if s.count < s.target then { s with count := s.count + 1 }
+        else { s with count := s.count - 1 }
+    observe := fun s =>
+      let label := if s.count == s.target then "At target"
+        else if s.count < s.target then "Counting up" else "Counting down"
+      { label, content := .text (toString s.count) }
+    next := fun s => if s.count == s.target then .idle else .step .tick }
   let start := (min seed 20).toUInt32
   model.slider { label := "Target", max := 20, value := start } .choose
 ```
@@ -506,10 +512,17 @@ Select *Run* to start at 0 with a target of 5. Try *Step* twice, then
 move the slider to 0. Select *Play* to count back down.
 Moving the slider during playback pauses the counter.
 
-`Display.slider` sends a `.choose` event when the target changes.
-The model requests a `.tick` only while the count differs from the target.
-At the target, `next` returns `.idle`. The playback buttons disappear
-until you choose a different target.
+The `Display` model has four parts:
+
+ * `initial` is the state before the first event.
+ * `update` computes the new state from the current state and an event.
+ * `observe` returns the label and content to show for a state.
+ * `next` says what *Step* and *Play* do. Here `.step .tick` sends a `.tick`
+   event. At the target, `.idle` hides the playback buttons until you choose
+   a different target.
+
+`Display.slider` adds the slider to the model. It sends a `.choose` event with
+its starting value, and again each time the reader moves it.
 
 *Restart* resets the count to 0 and reads the starting target from the
 input field, up to a maximum of 20. *Stop* ends the run and clears the display.
