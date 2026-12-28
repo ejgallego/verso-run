@@ -105,8 +105,10 @@ stack stepper, and Game of Life, along with binding conflicts and browser metada
 projection. Command logs and results go to the selected output directory. CI
 artifacts identify the source revision that passed the full qualification gates.
 
-Tests independently check the expected VIR contract for all 30 supported
-input/presentation forms.
+For all 40 built-in input and presentation combinations, tests compare the
+expected VIR contract with an independently classified Lean declaration.
+Renaming arguments preserves the contract. Changing the arity, argument type,
+result type or effect must fail the comparison.
 Sequence frames use typed VIR transport for exact integers and share a 65,536
 UTF-16-code-unit output budget. Custom result presenter tests hold a renderer
 module import open to check the deadline, Stop, retry of the same pending

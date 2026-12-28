@@ -34,49 +34,44 @@ def combineResources (resources additional : ResourceSet) : Except String Resour
     throw s!"RUNTIME_CONTENT_ID_CONFLICT: cannot combine resource sets with runtimes {resources.runtime.contentId} and {additional.runtime.contentId}"
   return { resources with programs := resources.programs ++ additional.programs }
 
-private inductive ExportContractError where
-  | missingPresenter (name : String)
-  | invalidSignature (detail : String)
-
-private def FormKind.expectedExportContract (form : FormKind)
-    (presenters : Array ResultPresenter := #[]) : Except ExportContractError Lean.Json :=
-  match form.presentation with
-  | .custom name => do
-    let some presenter := presenters.find? (·.resultType.name == name)
-      | throw (.missingPresenter name)
-    (presenter.resultType.expectedExport form.scalar).mapError .invalidSignature
-  | _ => form.expectedBuiltInExport.mapError .invalidSignature
-
-/-- Encode the admitted input/result pair through VIR, independently of the
-program bundle. Structured results use the compiled payload layout. -/
+/-- Resolve custom result layouts from the publisher's presenter registry. -/
 def FormKind.expectedExport (form : FormKind)
-    (presenters : Array ResultPresenter := #[]) : Except String Lean.Json :=
-  (form.expectedExportContract presenters).mapError fun
-    | .missingPresenter name => s!"No registered result presenter for type '{name}'"
-    | .invalidSignature detail => detail
+    (presenters : Array ResultPresenter := #[]) : Except String Vir.Interface.ExpectedSignature :=
+  form.expectedSignature fun name => do
+    let some presenter := presenters.find? (·.resultType.name == name)
+      | throw s!"no registered result presenter for result type '{name}'. Register a ResultPresenter for {name} in the publisher's presenters array."
+    return presenter.resultType.layout
 
 private structure RegisteredBinding where
   source : Experiment
-  value : Lean.Json
+  pack : String
+  signature : Vir.Interface.ExpectedSignature
+
+private def RegisteredBinding.toJson (binding : RegisteredBinding) : Except String Lean.Json := do
+  let signature ← (Lean.Json.parse binding.signature.toJson).mapError fun detail =>
+    s!"{binding.source.program}:{binding.source.sourceLine}:{binding.source.sourceColumn}: invalid compiled VIR signature for {binding.source.declaration}: {detail}"
+  return Lean.Json.mkObj [("pack", .str binding.pack), ("expectedExport", signature)]
 
 private abbrev PublicationBindings :=
   Std.TreeMap String (Std.TreeMap String RegisteredBinding)
 
 /-- One binding per document/entry, retaining the first registration for diagnostics.
 Placement options remain on each form and do not participate in this identity. -/
-private def registerBinding (bindings : PublicationBindings) (experiment : Experiment)
-    (binding : Lean.Json) : Except String PublicationBindings := do
+private def registerBinding (bindings : PublicationBindings) (binding : RegisteredBinding) :
+    Except String PublicationBindings := do
+  let experiment := binding.source
   let declarations := (bindings[experiment.program]?).getD {}
   if let some previous := declarations[experiment.declaration]? then
     let first := previous.source
-    unless previous.value == binding && first.callable == experiment.callable do
+    unless previous.pack == binding.pack && first.callable == experiment.callable &&
+        previous.signature.sameContract binding.signature do
       throw <| s!"{experiment.program}:{experiment.sourceLine}:{experiment.sourceColumn}: PUBLICATION_BINDING_CONFLICT: conflicting registration for {experiment.declaration} in document {experiment.program}. " ++
-        s!"First at {first.program}:{first.sourceLine}:{first.sourceColumn} (producer {first.producerModule}, callable {first.callable}, binding {previous.value.compress}); " ++
-        s!"incoming producer {experiment.producerModule}, callable {experiment.callable}, binding {binding.compress}. " ++
+        s!"First at {first.program}:{first.sourceLine}:{first.sourceColumn} (producer {first.producerModule}, callable {first.callable}, pack {previous.pack}, signature {previous.signature.toJson}); " ++
+        s!"incoming producer {experiment.producerModule}, callable {experiment.callable}, pack {binding.pack}, signature {binding.signature.toJson}. " ++
         "Repeated placements must use the same callable, pack, and expected signature."
     return bindings
   return bindings.insert experiment.program <|
-    declarations.insert experiment.declaration { source := experiment, value := binding }
+    declarations.insert experiment.declaration binding
 
 /-- Plan the supplied inventory without acquiring or replacing its runtime.
 Resolve declarations and validate contracts before performing any output writes. -/
@@ -99,17 +94,13 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
     -- Preserve the original index-to-pack mapping for identical repetitions.
     let some i := programs.findIdx? (fun bundle => bundle.descriptor.logicalId == producer)
       | throw s!"{provenance}: no published program bundle for {experiment.declaration} (producer module {producer}). Add +Module:virResourcePack to the asset library needs, embed with include_vir_assets (modules := #[Module]), and supply its ResourceSet to VersoLeanRun.publish."
-    let signature ← (experiment.form.expectedExportContract presenters).mapError fun
-      | .missingPresenter name =>
-        s!"{provenance}: no registered result presenter for {experiment.declaration} (result type '{name}'). Register a ResultPresenter for {name} in the publisher's presenters array."
-      | .invalidSignature detail =>
-        s!"{provenance}: invalid compiled VIR signature: {detail}"
-    let binding := Lean.Json.mkObj [
-      ("pack", .str site.programPacks[i]!),
-      ("expectedExport", signature)]
-    bindings ← registerBinding bindings experiment binding
-  let programsJson := bindings.toList.map fun document =>
-    (document.1, Lean.Json.mkObj <| document.2.toList.map fun entry => (entry.1, entry.2.value))
+    let signature ← (experiment.form.expectedExport presenters).mapError fun detail =>
+      s!"{provenance}: {experiment.declaration}: {detail}"
+    bindings ← registerBinding bindings { source := experiment, pack := site.programPacks[i]!, signature }
+  let programsJson ← bindings.toList.mapM fun (document, declarations) => do
+    let entries ← declarations.toList.mapM fun (name, binding) => do
+      pure (name, ← binding.toJson)
+    pure (document, Lean.Json.mkObj entries)
   let mut fields : List (String × Lean.Json) := [
     ("runtimeModule", .str site.runtimeModule),
     ("runtimeManifest", .str site.runtimeManifest),

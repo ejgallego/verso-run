@@ -38,10 +38,6 @@ private def rendererOnly : ResultPresenter := {
 
 #eval show IO Unit from do
   unless result.name == "PresenterFixture.Packet" do throw <| IO.userError "Wrong type key"
-  for scalar in ScalarKind.all do
-    let contract ← IO.ofExcept <| result.expectedExport scalar
-    unless (← IO.ofExcept <| contract.getObjValAs? String "effect") == "pure" do
-      throw <| IO.userError s!"Expected a pure call for {repr scalar}"
   let (files, registry) ← IO.ofExcept <| ResultPresenter.inventory #[presenter] #[]
   unless files.size == 2 do throw <| IO.userError "Missing presenter assets"
   let entry ← IO.ofExcept <| registry.getObjVal? result.name
@@ -99,7 +95,9 @@ private def rendererOnly : ResultPresenter := {
     let form : FormKind := ⟨input, .custom result.name⟩
     unless (← IO.ofExcept (fromJson? (toJson form) : Except String FormKind)) == form do
       throw <| IO.userError "Custom form round-trip failed"
-    discard <| IO.ofExcept <| form.expectedExport #[presenter]
+    let contract ← IO.ofExcept <| form.expectedExport #[presenter]
+    unless contract.effect == .pure do
+      throw <| IO.userError s!"Expected a pure call for {repr input}"
 
   -- Publication checks: missing presenter, stock/reserved collisions, and referenced-only emission.
   let customExperiment : Experiment := {
@@ -148,19 +146,18 @@ private def rendererOnly : ResultPresenter := {
   IO.println "PASS typed presenter contracts, optional workerModule, inventory, publication filtering and metadata"
 
 run_cmd Lean.Elab.Command.liftTermElabM do
-  for (name, scalar) in #[
-      (``PresenterFixture.packetString, ScalarKind.string),
-      (``PresenterFixture.packetNat, ScalarKind.nat),
-      (``PresenterFixture.packetBool, ScalarKind.bool),
-      (``PresenterFixture.packetUInt64, ScalarKind.uint64)] do
+  for (name, input) in #[
+      (``PresenterFixture.packetString, InputKind.string .line),
+      (``PresenterFixture.packetNat, InputKind.nat),
+      (``PresenterFixture.packetBool, InputKind.bool),
+      (``PresenterFixture.packetUInt64, InputKind.uint64)] do
     let info ← getConstInfo name
     let .ok signature ← Vir.Interface.analyzeExportInterface info.type
       | throwError "Cannot classify fixture {name}"
-    let .ok classified := Json.parse signature.toExpectedSignatureJson
-      | throwError "Invalid classifier JSON for {name}"
-    let .ok published := result.expectedExport scalar
+    let form : FormKind := ⟨input, .custom result.name⟩
+    let .ok published := form.expectedExport #[presenter]
       | throwError "Invalid publication contract for {name}"
-    unless classified == published do
+    unless published.matches signature do
       throwError "Publisher contract differs from actual call for {name}"
 
 -- Negative compile-time guards on resultType%.
