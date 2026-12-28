@@ -24,7 +24,8 @@ def oracle(role, value):
 site = output/'site'
 command(['lake', 'exe', 'lean-run-blog-demo', '--output', str(site)], 'generate')
 plan = json.loads((site/'lean-run/publication.json').read_text())
-assert set(plan['programs']) == {'LeanRunBlog.Page', 'LeanRunBlog.Post'}
+assert set(plan['programs']) == {'LeanRunBlog.Home', 'LeanRunBlog.Page', 'LeanRunBlog.Post'}
+assert set(plan['programs']['LeanRunBlog.Home']) == {'LeanRunGallery.Rules.explore'}
 assert set(plan['programs']['LeanRunBlog.Post']) == {
     'LeanRunBlog.Examples.greet', 'LeanRunBlog.Examples.card', 'LeanRunBlog.Examples.count',
     'LeanRunBlog.Post.Inline.greet', 'LeanRunBlog.Post.Inline.card', 'LeanRunSequence.Examples.stackView',

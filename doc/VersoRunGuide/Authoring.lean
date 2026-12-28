@@ -376,7 +376,7 @@ and last steps. None of these actions runs Lean again.
 Hiding the page pauses playback. Editing the input marks the trace as out of
 date. The next Run keeps it on screen, dimmed, while computing a new trace.
 Stop clears the trace. Try these controls in the
-[stack-machine demo](../Stack-stepper/).
+[stack-machine demo](../Stack-machine/).
 
 A displayed sequence contains 1–128 frames. Labels, content, and error messages
 share the 65,536 UTF-16 code unit result limit. Oversized results are rejected
@@ -467,8 +467,9 @@ each transition to finish before starting the next, with no fixed step limit.
 Each frame has the same string limit and HTML preview restrictions as a sequence
 result. Stop can interrupt a transition that has not finished.
 
-The [Game of Life demo](../Game-of-Life/) computes and renders each new generation in
-Lean. It keeps advancing even when the board stops changing. A sequence is more
+The [Game of Life demo](../Game-of-Life/) computes each new generation in Lean
+and adds a slider with a live display. It keeps advancing even when the board
+stops changing. A sequence is more
 suitable when readers need to revisit earlier states.
 
 # Rendering and model operations
