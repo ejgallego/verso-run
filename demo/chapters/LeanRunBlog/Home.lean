@@ -46,9 +46,10 @@ end LeanRunBlog.Home
 #doc (Page) "Run Lean in your browser" =>
 
 An [elementary cellular automaton](https://en.wikipedia.org/wiki/Elementary_cellular_automaton)
-is a row of cells that are either alive or dead. A rule determines the next state
-of each cell from its current state and its two neighbours. The Lean function
-`next` applies the rule, so each row of the picture follows from the row above it.
+is a row of cells that are either alive or dead. At each step, a rule determines
+the next state of each cell from its current state and its two neighbours. The Lean
+function `next` below computes one step. The picture starts with a single live cell
+at the top and adds a new row for each step.
 
 ::::htmlDiv (class := "stage")
 

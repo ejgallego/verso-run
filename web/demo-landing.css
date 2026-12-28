@@ -30,7 +30,7 @@ article.landing > h1 {
   text-wrap: balance;
 }
 article.landing > p {
-  max-width: 58ch;
+  max-width: 78ch;
   color: var(--quiet);
 }
 article.landing > h1 + p {
