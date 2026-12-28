@@ -22,9 +22,14 @@ The link at the end of each page leads to the full source.
 
 # Cellular automata
 
-Start with a single live cell. To decide whether a cell in the next row
-will be alive, look at the three cells above it. There are eight possible
-patterns, so eight bits are enough to describe a rule.
+An [elementary cellular automaton](https://en.wikipedia.org/wiki/Elementary_cellular_automaton)
+is a row of cells that are either alive or dead. At each step, a rule determines
+the next state of every cell from its current state and its two neighbours.
+Those three cells can form eight patterns, so eight bits describe a rule.
+Written as a number, they give each rule its name, from 0 to 255.
+
+This example starts with a single live cell and draws each new row below the
+previous one.
 
 ```leanRunAnchor rules (module := LeanRunGallery.Rules) (entry := LeanRunGallery.Rules.explore) (input := "30") (label := "Starting rule")
 /-- Read the three cells above as a number.
@@ -51,15 +56,20 @@ slider to switch rules while the example runs.
  * *Rule 30* produces an irregular pattern down the middle.
  * *Rule 90* draws Sierpiński's triangle. A cell lives if exactly one of its
    left and right neighbours is alive.
- * *Rule 110* can perform universal computation with a suitable starting pattern.
+ * [*Rule 110*](https://en.wikipedia.org/wiki/Rule_110) can perform universal computation with a suitable starting pattern.
  * *Rule 184* moves a single cell one space to the right at each step.
 
 [View the full Lean source](https://github.com/ejgallego/verso-run/blob/main/demo/chapters/LeanRunGallery/Rules.lean)
 
 # Game of Life
 
-Gosper's glider gun produces a new glider every 30 generations. Select *Run*,
-then *Play* to watch the gliders travel across the board.
+The [Game of Life](https://en.wikipedia.org/wiki/Conway%27s_Game_of_Life) is a cellular
+automaton devised by the mathematician John Conway. Its cells form a grid, and the
+next state of each one depends on how many of its eight neighbours are alive.
+
+The board starts with a glider gun, a pattern found by Bill Gosper. It produces a
+new glider every 30 generations. Select *Run*, then *Play* to watch the gliders
+travel across the board.
 
 ```leanRunAnchor life (module := LeanRunGallery.Life) (entry := LeanRunGallery.Life.life) (input := "........................#...........\n......................#.#...........\n............##......##............##\n...........#...#....##............##\n##........#.....#...##..............\n##........#...#.##....#.#...........\n..........#.....#.......#...........\n...........#...#....................\n............##......................") (label := "Starting cells: # is alive") +multiline
 /-- A dead cell with three live neighbours is born.
@@ -104,8 +114,12 @@ def generation (rule : Rule) (board : Array Bool) : Array Bool :=
 
 # Eight queens
 
-Can you place eight queens on a chessboard so that none can attack another?
-With one queen per row, you only need to check the columns and diagonals.
+The [eight queens puzzle](https://en.wikipedia.org/wiki/Eight_queens_puzzle) asks for eight
+queens on a chessboard, placed so that none can attack another. This example solves
+it by backtracking. It places one queen in each row, and when a row has no safe
+square, it goes back to the previous row and tries the next column.
+
+With one queen per row, only the columns and diagonals need checking.
 The search keeps track of the board size, the queens already placed and the
 next column to try.
 
@@ -117,9 +131,7 @@ structure Search where
   column : Nat := 0
 ```
 
-Select *Run*, then *Step* to follow the search one move at a time. When
-there is no safe square in a row, the search goes back to the previous row
-and tries the next column.
+Select *Run*, then *Step* to follow the search one move at a time.
 
 ```leanRunAnchor queens (module := LeanRunGallery.Queens) (entry := LeanRunGallery.Queens.solve) (input := "8") (label := "Starting size")
 /-- Check the column and both diagonals. -/
@@ -161,8 +173,11 @@ in 11 steps, but needs 56 steps for six queens.
 file := "Proved-sorting"
 %%%
 
-Insertion sort builds a sorted list one number at a time. Select *Run*, then
-*Next* to see where each number goes. Teal bars are already in order.
+[Insertion sort](https://en.wikipedia.org/wiki/Insertion_sort) builds a sorted list one number at
+a time, by putting each number in its place among those already sorted. This
+example shows every insertion and proves that the result is correct.
+
+Select *Run*, then *Next* to see where each number goes. Teal bars are already in order.
 The gold bar is the next number to insert, and the grey bars are still
 waiting. Below the bars you can see the call to `insert` and its result.
 
@@ -253,12 +268,14 @@ theorem last_stage (sorted values : List Nat) (h : sorted.Pairwise (· ≤ ·)) 
 
 # Mandelbrot set
 
-Pick a complex number `c`. Start with `z = 0`, then replace `z` with
-`z² + c` over and over. The sequence of points is the orbit of zero.
+The [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set) is a set of complex numbers
+defined by repeating one calculation. For a number `c`, start with `z = 0`, then
+replace `z` with `z² + c` over and over. The sequence of points is the orbit of
+zero, and `c` belongs to the set if its orbit stays bounded.
 
 The picture shows how quickly each orbit leaves the disc of radius 2.
-The nearly black region marks points whose orbits stayed in the disc
-for the first 64 steps.
+The nearly black region approximates the set. It marks points whose
+orbits stayed in the disc for the first 64 steps.
 
 ```leanRunAnchor mandelbrot (module := LeanRunGallery.Mandelbrot) (entry := LeanRunGallery.Mandelbrot.explore) (input := "156") (label := "Starting column, from 0 to 239")
 /-- The next point of the orbit is `z² + c`. -/
@@ -285,8 +302,14 @@ orbit change with a single step of the slider?
 
 # Lorenz attractor
 
-These two paths start just 0.00001 units apart. Both follow the same
-three equations. How long do they stay close together?
+The [Lorenz system](https://en.wikipedia.org/wiki/Lorenz_system) is a set of three differential
+equations that Edward Lorenz studied as a simplified model of convection in the
+atmosphere. With the values used here, its paths approach a butterfly-shaped set
+called the Lorenz attractor. The system is chaotic, so a tiny change in the starting
+point eventually leads to a very different path.
+
+This example follows two paths that start just 0.00001 units apart. How long
+do they stay close together?
 
 ```leanRunAnchor lorenz (module := LeanRunGallery.Lorenz) (entry := LeanRunGallery.Lorenz.butterfly) (input := "4000") (label := "Steps")
 /-- How fast each coordinate changes at `p`. -/
@@ -305,7 +328,7 @@ and run it again. Compare the distances shown below the plot.
 Drag to rotate the view or scroll to zoom in.
 
 The function `path` computes each position using the fourth-order
-Runge–Kutta method.
+[Runge–Kutta method](https://en.wikipedia.org/wiki/Runge%E2%80%93Kutta_methods).
 
 ```anchor path (module := LeanRunGallery.Lorenz)
 /-- One fourth-order Runge–Kutta step of length `dt`. -/
@@ -330,7 +353,8 @@ def path (flow : Vec3 → Vec3) (steps : Nat) (start : Vec3) : Array Vec3 := Id.
 
 # Lissajous curves
 
-A Lissajous curve combines two oscillations. While the point makes `a`
+A [Lissajous curve](https://en.wikipedia.org/wiki/Lissajous_curve) is the path of a point that
+oscillates horizontally and vertically at the same time. While the point makes `a`
 trips back and forth horizontally, it makes `b` trips up and down.
 
 ```leanRunAnchor lissajous (module := LeanRunGallery.Lissajous) (entry := LeanRunGallery.Lissajous.trace) (input := "20") (label := "Starting step")
@@ -352,8 +376,11 @@ Change either slider to see how the ratio of the two frequencies shapes the curv
 
 # Stack machine
 
-In this small language, numbers go onto a stack. Each instruction takes
-its inputs from the top of the stack and puts its result back there.
+A [stack machine](https://en.wikipedia.org/wiki/Stack_machine) keeps its working values on a
+stack. Each instruction takes its inputs from the top of the stack and puts its
+result back there. Programs use
+[reverse Polish notation](https://en.wikipedia.org/wiki/Reverse_Polish_notation), where an operator
+follows its operands. For example, `6 7 *` multiplies 6 by 7.
 
 ```anchor instruction (module := LeanRunGallery.Stack)
 inductive Instruction where

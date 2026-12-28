@@ -45,8 +45,10 @@ end LeanRunBlog.Home
 
 #doc (Page) "Run Lean in your browser" =>
 
-Start with one live cell. The Lean function below decides which cells light up
-in the next row.
+An [elementary cellular automaton](https://en.wikipedia.org/wiki/Elementary_cellular_automaton)
+is a row of cells that are either alive or dead. A rule determines the next state
+of each cell from its current state and its two neighbours. The Lean function
+`next` applies the rule, so each row of the picture follows from the row above it.
 
 ::::htmlDiv (class := "stage")
 
