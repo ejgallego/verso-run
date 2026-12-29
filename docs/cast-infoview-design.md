@@ -55,6 +55,11 @@ shell.
    path selects a raw asset instead. In that case `prepareRuntime` verifies
    the asset against the build’s manifest and ID.
 
+   Moving the cursor can send the same widget props as fresh JSON objects.
+   The runtime stays live while the RPC session, content ID and path stay
+   the same. For project assets the manifest contents must also match.
+   A changed descriptor forces verification before a new worker starts.
+
    The widget keeps the prepared runtime and releases the original bytes.
    The playback controller opens its own program locally. A model worker
    receives the compiled module and compatibility data through

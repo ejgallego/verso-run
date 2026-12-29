@@ -262,18 +262,24 @@ window.checkPlacement = async () => {
     });
   };
 
-  const pos = { uri, line: 5, character: 0 };
   const revealed = [];
   const editor = {
     events: { serverStopped: "stopped", serverRestarted: "restarted" },
     async revealLocation(location) { revealed.push(location); },
   };
-  const mount = (generation, wasmPath = "", expectedRuntimeContentId = runtimeManifest.contentId) => act(() => root.render(React.createElement(React.StrictMode, null,
+  let cursorLine = 5;
+  const mount = (generation, wasmPath = "", expectedRuntimeContentId = runtimeManifest.contentId,
+    manifest = runtimeManifest) => act(() => root.render(React.createElement(React.StrictMode, null,
     React.createElement(EditorContext.Provider, { value: editor },
       React.createElement(Widget, {
-        pos, generation, wasmPath,
-        expectedRuntimeContentId, runRuntimeManifest: runtimeManifest,
+        // The Infoview decodes fresh JSON props when the cursor moves.
+        pos: { uri, line: cursorLine, character: 0 }, generation, wasmPath,
+        expectedRuntimeContentId, runRuntimeManifest: structuredClone(manifest),
       })))));
+  const moveCursor = (wasmPath = "") => {
+    cursorLine++;
+    return mount(1, wasmPath);
+  };
 
   try {
     await mount(1);
@@ -382,6 +388,10 @@ window.checkPlacement = async () => {
     checks.push("malformed readRuntime, playback RPC, corrupt playback, worker and live controller failures recover on retry");
 
     const callsAfterFirstGood = fixture.readRuntimeCalls;
+    const greetingWorker = workers.at(-1);
+    await moveCursor();
+    check(!greetingWorker.terminated && slots()[0].querySelector(".lean-run-output").textContent === "Hello, Ada!",
+      "cursor movement preserves the scalar result and worker");
     await runAndExpect(1, "42");
     await runAndExpect(2, "Hello, Grace!");
     check(fixture.readRuntimeCalls === callsAfterFirstGood,
@@ -417,8 +427,23 @@ window.checkPlacement = async () => {
     await runAndExpect(0, "Hello, Linus!");
     check(fixture.readAssetCalls === 3,
       `explicit wasmPath routed to readAsset (expected 3 calls, got ${fixture.readAssetCalls})`);
+    const assetWorker = workers.at(-1);
+    await moveCursor(".vir/infoview.wasm");
+    await runAndExpect(0, "Hello, Linus!");
+    check(!assetWorker.terminated && fixture.readAssetCalls === 3,
+      "cursor movement preserves the verified project asset");
+    // A changed project descriptor must still be verified, even at the same path and ID.
+    const changed = structuredClone(runtimeManifest);
+    changed.descriptor.files.find(file => file.path === "runtime.wasm").byteLength++;
+    await mount(1, ".vir/infoview.wasm", runtimeManifest.contentId, changed);
+    check(assetWorker.terminated, "changed asset manifest retires the previous worker");
+    submit(0);
+    await until(() => ["failed", "success"].includes(slots()[0].dataset.state));
+    check(slots()[0].dataset.state === "failed" && fixture.readAssetCalls === 4 &&
+      workers.at(-1) === assetWorker, "invalid asset manifest fails before worker creation");
     await mount(1, "");
     await until(() => slots().length === 4 && !slots()[0].querySelector('[type="submit"]').disabled);
+    checks.push("cursor movement preserves scalar outputs and workers while changed asset manifests force verification");
     checks.push("explicit wasmPath routes cleanly to readAsset with malformed-reply recovery");
 
     // A new build can expect a different runtime while the editor keeps its RPC session.
@@ -650,12 +675,16 @@ window.checkPlacement = async () => {
     const lifeWorker1 = workers.at(-1);
     check(slots()[3].querySelector(".lean-run-sequence-position")?.textContent === "Generation 0",
       "AutomatonView mounts Generation 0");
+    await moveCursor();
+    check(!lifeWorker1.terminated && slots()[3].querySelector(".lean-run-sequence-position")?.textContent === "Generation 0",
+      "cursor movement preserves the live worker and frame");
     check(slots()[3].querySelector(".lean-run-delay select").value === "200" &&
       !slots()[3].querySelector(".lean-run-scrubber"), "live timing is independent and only recordings seek");
     slots()[3].querySelector(".lean-run-step").click();
     await until(() => slots()[3].querySelector(".lean-run-sequence-position")?.textContent === "Generation 1");
     check(slots()[3].querySelector('iframe[data-preview="current"]')?.getAttribute("srcdoc")?.includes("Game of Life generation 1,"),
       "AutomatonView Step advances to Generation 1");
+    checks.push("cursor movement preserves live playback and the next step");
     await act(() => { slots()[3].querySelector(".lean-run-stop").click(); });
     check(lifeWorker1.terminated && slots()[3].dataset.state === "stopped",
       "Stop terminates live Automaton worker");

@@ -155,22 +155,27 @@ export function RunPlacement({ page, matchesSelection, description }) {
 
 export default function Widget(props) {
   const manifest = props.runRuntimeManifest;
+  const hasManifest = manifest !== null && typeof manifest === "object" && !Array.isArray(manifest);
   const expectedContentId = props.expectedRuntimeContentId;
   const wasmPath = props.wasmPath === undefined ? "" : props.wasmPath;
+  // Cursor updates decode fresh props. Embedded reads supply their own verified
+  // manifest. Only a project asset depends on the widget's full descriptor.
+  const assetKey = wasmPath && hasManifest ? JSON.stringify(manifest) : null;
   const runtime = React.useMemo(() => {
-    if (!manifest || typeof manifest !== "object" ||
+    if (!hasManifest ||
         typeof expectedContentId !== "string" || !/^[0-9a-f]{64}$/.test(expectedContentId) ||
         typeof wasmPath !== "string") {
       return null;
     }
+    const assetManifest = assetKey === null ? null : JSON.parse(assetKey);
     const sessions = new WeakMap();
     return session => {
       if (!sessions.has(session)) {
-        sessions.set(session, sessionRuntime(session, wasmPath, expectedContentId, manifest));
+        sessions.set(session, sessionRuntime(session, wasmPath, expectedContentId, assetManifest));
       }
       return sessions.get(session);
     };
-  }, [manifest, expectedContentId, wasmPath]);
+  }, [hasManifest, assetKey, expectedContentId, wasmPath]);
   return React.createElement(RuntimeContext.Provider, { value: runtime },
     React.createElement("style", null, consoleCss),
     React.createElement("style", null, css),
