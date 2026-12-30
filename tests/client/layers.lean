@@ -14,10 +14,11 @@ private meta partial def importsOf (env : Environment) (name : Name) (includeMet
   if let some index := env.getModuleIdx? name then
     for imported in env.header.moduleData[index.toNat]!.imports do
       if imported.isMeta && !includeMeta then continue
-      -- VIR 22 validates host imports inside Vir.Runtime. Only Vir.Host
-      -- may pull in these classifiers through the runtime dependency.
+      -- Allow only Vir.Host's direct dependencies for host metadata and
+      -- validation. Other paths into the compiler must still fail.
       if name == `Vir.Host && imported.module ∈
-          [`Vir.Compiler.HostValidation, `Vir.Compiler.Interface.Classify.JsInterface] then continue
+          [`Vir.Compiler.HostMetadata, `Vir.Compiler.HostValidation,
+           `Vir.Compiler.Interface.Classify.JsInterface] then continue
       visited := importsOf env imported.module includeMeta visited
   return visited
 

@@ -58,16 +58,19 @@ export function openSiteProgram(request, description, signal, report) {
 
 export async function openProgram(request, expectedExports, signal, report = () => {}) {
   const { createProgram } = await import(request.runtimeModule);
+  let runtimeProgress;
   return createProgram({
     runtimeManifestUrl: new URL(request.runtimeManifest),
     programPackUrl: new URL(request.programPack),
     signal,
     expectedExports,
-    onProgress({ phase, loaded, total }) {
-      // The manifest and pack arrive concurrently. Only the subsequent runtime
-      // payloads have one stable total suitable for a determinate progress bar.
-      if (phase === "runtime-payloads") report("download", loaded, total);
-      else if (phase === "runtime-manifest" || phase === "program-pack") report("download");
+    onProgress(progress) {
+      // Pack chunks can arrive between runtime chunks. Forward every heartbeat
+      // to reset the stall timer while keeping the runtime meter visible.
+      const { phase } = progress;
+      if (phase === "runtime-payloads" && progress.total > 0) runtimeProgress = progress;
+      if (phase === "runtime-payloads" || phase === "runtime-manifest" || phase === "program-pack")
+        report("download", runtimeProgress?.loaded, runtimeProgress?.total);
       else report("start");
     },
   });
