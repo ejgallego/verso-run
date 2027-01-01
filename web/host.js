@@ -85,7 +85,7 @@ export class ExperimentHost {
     const current = () => this.opening === opening;
     void (async () => {
       try {
-        const { openPlayback, programRequest, rendererUrl, onFailure } =
+        const { openPlayback, programRequest, rendererUrl } =
           await this.backend.acquireCall(this.description, scope.signal);
         if (!current()) return;
         touch();
@@ -107,9 +107,9 @@ export class ExperimentHost {
               if (program.status !== "active") program = await openController();
               if (!current()) return;
               this.controller = program;
-              this.receive(data, onFailure);
+              this.receive(data);
             }).catch(fail);
-          } else this.receive(data, onFailure);
+          } else this.receive(data);
         };
         worker.onerror = event => {
           if (worker !== this.worker) return;
@@ -124,7 +124,7 @@ export class ExperimentHost {
     })();
     return opening.promise;
   }
-  receive(data, onFailure) {
+  receive(data) {
     const opening = this.opening;
     if (opening && data.requestId === opening.requestId) {
       if (data.state === "progress") {
@@ -136,7 +136,6 @@ export class ExperimentHost {
         opening.scope.close();
         opening.resolve();
       } else {
-        onFailure?.(data);
         this.fail(new Error(data.error));
       }
       return;
@@ -150,7 +149,6 @@ export class ExperimentHost {
       this.onState("success", data.result, this.rendererUrl ? { rendererUrl: this.rendererUrl } : null);
       pending.resolve(data.result);
     } else {
-      onFailure?.(data);
       this.fail(new Error(data.error));
     }
   }

@@ -1,5 +1,5 @@
 import React from "react";
-export { prepareRuntime } from "lean-vir";
+export { acquireRuntimeWasm, prepareRuntime } from "../_out/cast-placement/vir-shell.mjs";
 
 // Use the actual compiled adapter. Only the editor's widget-loading shell is
 // replaced, since this test acquires its IR with the ordinary native fixture.

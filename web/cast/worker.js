@@ -1,12 +1,11 @@
-// The worker has no RPC, React or editor handles. Its program inputs are bytes
-// selected by the native placement backend and independently admitted by VIR.
+// Only the compiled module crosses the runtime boundary. Each worker
+// checks the build ID and owns its instance, program and mutable state.
 import { prepareRuntime } from "lean-vir";
 import { workerHandler } from "../worker-core.js";
 
 onmessage = workerHandler(async (request, description, signal) => {
   const runtime = await prepareRuntime({
-    wasmBytes: request.wasmBytes,
-    runtimeManifest: request.runtimeManifest,
+    preparedRuntime: request.preparedRuntime,
     expectedRuntimeContentId: request.expectedRuntimeContentId,
     signal,
   });
