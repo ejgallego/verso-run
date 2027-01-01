@@ -41,7 +41,7 @@ structure PlaybackReply where
 /-- Pure preparation for the trusted playback controller package set. -/
 def preparePlayback : Except String PlaybackReply := do
   let packagesBase64 := (← VersoLeanRun.playbackPackages).map base64Encode
-  return { expectedExports := ← VersoLeanRun.playbackExports, packagesBase64 }
+  return { expectedExports := VersoLeanRun.playbackExports, packagesBase64 }
 
 private def liftInvalid (result : Except String α) : ExceptT RequestError IO α :=
   ExceptT.mk <| pure (result.mapError fun message => ⟨.invalidParams, message⟩)
@@ -126,7 +126,7 @@ def prepareProgram (page : Page) (document declaration : String)
       uri := page.meta.uri
       version := page.meta.version
       callable := entry.callable
-      expectedExport := ← liftInternal <| Json.parse expected.toJson
+      expectedExport := expected.toJsonValue
       packageBase64 := encoded }).run
 
 private def programForPage (page : Page) (document declaration : String) : RequestM ProgramReply := do

@@ -13,7 +13,7 @@ open Lean VersoLeanRun
       let decoded ← IO.ofExcept (fromJson? (toJson form) : Except String FormKind)
       unless decoded == form do throw <| IO.userError s!"form round-trip failed: {repr form}"
       let expected ← IO.ofExcept form.expectedExport
-      wire := wire.push <| Json.mkObj [("form", toJson form), ("expectedExport", ← IO.ofExcept (Json.parse expected.toJson))]
+      wire := wire.push <| Json.mkObj [("form", toJson form), ("expectedExport", expected.toJsonValue)]
   for json in #[
       Json.mkObj [
         ("input", Json.mkObj [("kind", .str "nat")]),

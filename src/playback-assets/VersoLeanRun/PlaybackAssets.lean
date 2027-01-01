@@ -31,11 +31,10 @@ local elab "playbackSignatures%" : term => do
 public def playbackProgram : Vir.Resources.Bundle :=
   (include_vir_assets (modules := #[VersoLeanRun.Playback])).programs[0]!
 
-/-- Check the loaded program against the declared entry points. -/
-public def playbackExports : Except String Lean.Json := do
+/-- Expected controller exports for the browser to check when it opens the program. -/
+public def playbackExports : Lean.Json :=
   let entries : List (String × Vir.Interface.ExpectedSignature) := playbackSignatures%
-  return Lean.Json.mkObj (← entries.mapM fun (name, signature) => do
-    pure (name, ← Lean.Json.parse signature.toJson))
+  Lean.Json.mkObj (entries.map fun (name, signature) => (name, signature.toJsonValue))
 
 /-- The controller's IR packages in dependency order, with its entry point last. -/
 public def playbackPackages : Except String (Array ByteArray) := do
