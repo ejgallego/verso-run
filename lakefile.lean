@@ -440,10 +440,17 @@ target castWidgetBundle (pkg) : System.FilePath := do
       }
     return bundle
 
+-- A host that already owns a Manual preview can use the RPC without bundling the standalone panel.
+lean_lib VersoLeanRunCastEmbed where
+  srcDir := "src/cast-embed"
+  roots := #[]
+  globs := #[.one `VersoLeanRun.Cast.Server]
+  requiresModuleSystem := true
+
 lean_lib VersoLeanRunCast where
   srcDir := "src/cast"
   roots := #[]
-  globs := #[.one `VersoLeanRun.Cast, .one `VersoLeanRun.Cast.Server]
+  globs := #[.one `VersoLeanRun.Cast]
   requiresModuleSystem := true
   needs := #[leanRunWeb, castWidgetBundle]
 

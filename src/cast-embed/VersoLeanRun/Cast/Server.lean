@@ -129,6 +129,15 @@ def prepareProgram (page : Page) (document declaration : String)
       expectedExport := ← liftInternal <| Json.parse expected.toJson
       packageBase64 := encoded }).run
 
+private def programForPage (page : Page) (document declaration : String) : RequestM ProgramReply := do
+  requireMatchingVersion page
+  let ctx ← read
+  let check : IO (Except RequestError Unit) :=
+    EIO.toBaseIO ((requireMatchingVersion page).run ctx)
+  match ← prepareProgram page document declaration check with
+  | .ok reply => pure reply
+  | .error err => throw err
+
 /-- Resolve an admitted built-in Run entry (scalar, `Html`, `SequenceView`,
 `AutomatonView`, `RuntimeM (DisplayView α)`, `CanvasView`, or `Scene3DView`) in the exact captured page. Admission is
 per-entry: unrelated diagnostics elsewhere in the page do not block a sound
@@ -137,15 +146,23 @@ declaration, while entries whose compiled IR closure has missing IR/externs or
 or supplies the expected signature. -/
 @[server_rpc_method]
 def program (params : ProgramParams) : RequestM (RequestTask ProgramReply) :=
-  RequestM.asTask do
-    let page := params.snapshotRef.val
-    requireMatchingVersion page
-    let ctx ← read
-    let check : IO (Except RequestError Unit) :=
-      EIO.toBaseIO ((requireMatchingVersion page).run ctx)
-    match ← prepareProgram page params.document params.declaration check with
-    | .ok reply => pure reply
-    | .error err => throw err
+  RequestM.asTask <| programForPage params.snapshotRef.val params.document params.declaration
+
+structure ProgramAtVersionParams where
+  expectedVersion : Nat
+  document : String
+  declaration : String
+  deriving ToJson, FromJson
+
+/-- Resolve an admitted built-in Run entry for the current document at an exact
+expected document version, without requiring the caller to hold a
+`VersoCast.Manual.Preview.Server.Page` RPC reference. Intended for combined
+Manual panels (such as `verso-blueprint`) that fetch their own checked document
+snapshot. -/
+@[server_rpc_method]
+def programAtVersion (params : ProgramAtVersionParams) : RequestM (RequestTask ProgramReply) :=
+  withPage (expectedVersion? := some params.expectedVersion) fun page =>
+    programForPage page params.document params.declaration
 
 /-- Serve the trusted Lean playback controller on demand for live views. -/
 @[server_rpc_method]

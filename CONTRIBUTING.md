@@ -407,6 +407,7 @@ UV_CACHE_DIR="$PWD/.cache/uv" UV_PYTHON_INSTALL_DIR="$PWD/.cache/uv-python" \
 | `src/authoring/` | Shared block elaboration, contracts, `Preview` CSP wrapper, and console rendering |
 | `src/manual/`, `src/blog/`, `src/slides/` | Genre adapters and public authoring imports |
 | `src/publication/` | Shared resource planning and Manual publication |
+| `src/cast-embed/` | Checked Manual page RPCs for Infoview hosts |
 | `src/cast/` | Optional Lean infoview preview via verso-cast |
 | `web/` | Input validation, thin native presenters, UI state, worker ownership, and invocation |
 | `doc/` | Verso user manual, checked examples, and native guide generator |
