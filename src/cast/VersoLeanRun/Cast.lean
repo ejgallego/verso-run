@@ -9,23 +9,11 @@ public import VersoCast.Debug
 public import VersoLeanRun.Manual
 public import Vir.Infoview
 public meta import VersoLeanRun.Cast.Server
-meta import all VersoCast.Manual.Preview
-meta import all VersoCast.Manual.Preview.Panel
-meta import all VersoCast.Manual.Preview.State
-meta import all VersoCast.Manual.Preview.Timing
-meta import all VersoCast.Manual.Preview.Client
-meta import all VersoCast.Manual.Preview.Policy
-meta import all VersoCast.Manual
-meta import all VersoCast.SourceMap
-meta import all VersoCast.Debug
-meta import all VersoCast.Debug.Types
-meta import all VersoCast.Highlighting
-meta import all VersoCast.Renderer
-meta import all VersoCast.Renderer.Style
-meta import all VersoCast.Renderer.Table
-meta import all VersoCast.JsStrings
-meta import all VersoLeanRun.Manual
-meta import all VersoLeanRun.Model
+-- Lake must refresh the captured widget program after an implementation-only
+-- edit anywhere under these application roots, including private helpers.
+meta import VersoCast.Manual.Preview
+meta import VersoCast.Debug
+meta import VersoLeanRun.Manual
 meta import Vir.Attributes
 
 set_option compiler.postponeCompile false
