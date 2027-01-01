@@ -58,6 +58,12 @@ try:
     files = guide_files()
     dependency = re.search(r'require verso_run from git\s+"([^"]+)"\s+@\s+"([0-9a-f]{40})"', files['lakefile.lean'])
     assert dependency
+    starter = ROOT / 'examples/manual-starter'
+    lock = json.loads((starter / 'lake-manifest.json').read_text())
+    starter_rev = next(p['rev'] for p in lock['packages'] if p['name'] == 'verso_run')
+    assert dependency[2] == starter_rev, 'Use the same verso-run revision in the guide and starter'
+    assert files['lean-toolchain'].strip() == (starter / 'lean-toolchain').read_text().strip(), (
+        'Use the same Lean toolchain in the guide and starter')
     report.update(
         source=dependency[1], requestedRevision=dependency[2], toolchain=files['lean-toolchain'].strip(),
         sourceHashes={name: hashlib.sha256(text.encode()).hexdigest() for name, text in files.items()},

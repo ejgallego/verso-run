@@ -49,9 +49,9 @@ for package in manifest["packages"]:
     assert subprocess.check_output(["git", "rev-parse", "HEAD"],
         cwd=project/".lake/packages"/package["name"].strip("«»"), text=True).strip() == package["rev"]
 vir = next(p for p in manifest["packages"] if p["name"] == "lean_vir")
-assert vir["rev"] == "da9c49a4e7f409c82ac27eb779ca4fdbf77627a3"
+assert vir["rev"] == "2e27095898f39de75b4e7e1dbd32a2e8fc007ae8"
 runtime_pack = project / ".lake/packages/lean_vir/.vir-generated/VirResourceRuntime.virres"
-assert hashlib.sha256(runtime_pack.read_bytes()).hexdigest() == "05731a1fb61d35f421aebbbe05513d113cc2c63eecd2f5468d52e949618bb2d0"
+assert hashlib.sha256(runtime_pack.read_bytes()).hexdigest() == "e319b04183ca798c8be94d2f1939cb0599242cb01e6a06c6974ca47c273f926c"
 assert not any(path.is_symlink() for path in (project / ".lake/packages").iterdir())
 record("cold no-cache starter acquires the exact public extension and runtime with Git dependencies and no seeds/symlinks")
 command(["lake", "exe", "starter-manual", "--with-html-single", "--with-tex", "--depth", "2"],

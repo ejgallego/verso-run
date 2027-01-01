@@ -26,7 +26,7 @@ also creates single-page HTML in `_out/html-single` and TeX in `_out/tex`.
 Serve the complete HTML directory over HTTP, including `lean-run/` and all
 generated assets. The site also works when copied under a nested URL prefix.
 
-This project pins Lean 4.37.0-rc2 and [verso-run `f2ca187`](https://github.com/ejgallego/verso-run/tree/f2ca187f0d34e4ec14ff6b592d44c8ffe76a504a).
+This project pins Lean 4.37.1 and [verso-run `e33b06d`](https://github.com/ejgallego/verso-run/tree/e33b06deec722770a6f262c494de354ca6a14fdd).
 Lake fetches the matching Verso, VIR, and runtime. See the
 [authoring guide](https://ejgallego.github.io/verso-run/guide/authoring/)
 for the project setup and more examples.

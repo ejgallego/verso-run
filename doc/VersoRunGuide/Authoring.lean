@@ -167,7 +167,7 @@ copy these values into the project as shown.
 `lean-toolchain`:
 
 ```
-leanprover/lean4:v4.37.0-rc2
+leanprover/lean4:v4.37.1
 ```
 
 `lakefile.lean`:
@@ -178,7 +178,7 @@ open Lake DSL
 
 require verso_run from git
   "https://github.com/ejgallego/verso-run" @
-  "f2ca187f0d34e4ec14ff6b592d44c8ffe76a504a"
+  "e33b06deec722770a6f262c494de354ca6a14fdd"
 
 package my_manual
 
