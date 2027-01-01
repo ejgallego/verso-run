@@ -18,7 +18,8 @@ module.
 | `VersoLeanRunPublish` | `src/publication/` | `Publish`, `Publication`, `ResultPresenter` |
 | `VersoLeanRunBlog` | `src/blog/` | `Blog`, `Blog.Publish` |
 | `VersoLeanRunSlides` | `src/slides/` | `Slides`, `Slides.Publish` |
-| `VersoLeanRunCast` | `src/cast/` | `Cast`, `Cast.Server` (optional infoview preview) |
+| `VersoLeanRunCastEmbed` | `src/cast-embed/` | `Cast.Server` (Manual preview RPCs) |
+| `VersoLeanRunCast` | `src/cast/` | `Cast` (standalone infoview preview) |
 | `VersoLeanRunCastSetup` | `src/cast-setup/` | `Cast.Setup` (optional infoview props backed by `Vir.Resources.Runtime.bundle`) |
 
 Each library's `srcDir` is disjoint. Module paths within these directories retain

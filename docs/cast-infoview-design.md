@@ -10,7 +10,7 @@ shell.
 | Layer | Responsibility | Key modules |
 | --- | --- | --- |
 | Shared contracts | Built-in VIR call signatures and Manual block decoding | `VersoLeanRun.Contract`, `VersoLeanRun.Manual` (`Block.leanRun.decode?`) |
-| Server RPC | Resolve one admitted built-in Run entry from a checked `Page` snapshot and emit its `.irpkg`; serve `VersoLeanRun.Playback` on demand | `VersoLeanRun.Cast.Server` (`program`, `playback`) |
+| Server RPC | Resolve one admitted built-in Run entry from a checked `Page` snapshot and emit its `.irpkg`; serve `VersoLeanRun.Playback` on demand | `VersoLeanRun.Cast.Server` (`program`, `programAtVersion`, `playback`) |
 | Setup props | Construct `VersoLeanRun.Cast.widgetProps` directly from `Vir.Resources.Runtime.bundle` without disk JSON quoting | `VersoLeanRun.Cast.Setup` |
 | Lean view bridge | Configure `VersoCast.Manual.Preview.create` with KaTeX math and native `RunPlacement` leaves | `VersoLeanRun.Cast` (`View`, `widget`) |
 | Cast page host | Observe editor events, anchor RPC at line 0 and present the checked page | `verso-cast/infoview`, `verso-cast/preview` |
@@ -23,6 +23,17 @@ application import in `VersoLeanRun.Cast` with a plain `meta import` so
 Lake tracks changes to private helpers in its dependencies. A list of
 `meta import all` declarations can miss those edits on Lean 4.37.1.
 See [VIR’s incremental build guidance](https://github.com/leanprover/lean-vir/pull/439).
+
+## Embedding in another Manual preview
+
+Build `VersoLeanRunCastEmbed` and add `public meta import VersoLeanRun.Cast.Server`
+to a module chapter. The library leaves the standalone widget bundle out of the
+build. Use `program` with the displayed Cast snapshot when available. Otherwise,
+call `programAtVersion` on the displayed document’s RPC session with
+`expectedVersion`, `document` and `declaration`. The server checks the version
+before and after preparation. Both paths use the same declaration and signature
+checks. Retire the request when the editor closes or replaces that document,
+even if the next open uses the same version number.
 
 ## Ownership and lifecycle
 
@@ -73,7 +84,7 @@ See [VIR’s incremental build guidance](https://github.com/leanprover/lean-vir/
    Stopping one worker leaves the other programs running. If preparation
    fails or the last waiter cancels, the next attempt starts a fresh read.
    A rejected program leaves the verified module available to its peers.
-5. **Server admission (`src/cast/VersoLeanRun/Cast/Server.lean`)**: The
+5. **Server admission (`src/cast-embed/VersoLeanRun/Cast/Server.lean`)**: The
    `VersoLeanRun.Cast.Server.program` RPC enforces per-entry soundness on a
    version-matched `Page` snapshot (matching Lean's `#eval` boundary):
    unrelated errors elsewhere in the file do not block unaffected Run blocks,
