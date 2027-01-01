@@ -302,10 +302,14 @@ run_cmd do
   let shell := Lean.Vir.Infoview.widget
   let specifier := "widget_module:hash," ++ toString shell.javascriptHash.val
   let widget := VersoLeanRun.Cast.widget.javascript
-  unless widget.contains specifier do
-    throw <| IO.userError "Cast widget does not import the registered VIR shell"
+  let panel := Lean.Vir.Infoview.embeddedWidget
+  let panelId := "widget_module:hash," ++ toString panel.javascriptHash.val
+  unless widget.contains specifier && widget.contains panelId && panel.javascript.contains specifier do
+    throw <| IO.userError "Cast must link the embedded panel and the original VIR loaders"
   IO.FS.writeFile "_out/cast-placement/vir-shell.mjs" shell.javascript
-  IO.FS.writeFile "_out/cast-placement/run-widget.mjs" (widget.replace specifier "./vir-shell.mjs")
+  IO.FS.writeFile "_out/cast-placement/vir-panel.mjs" (panel.javascript.replace specifier "./vir-shell.mjs")
+  IO.FS.writeFile "_out/cast-placement/run-widget.mjs"
+    ((widget.replace specifier "./vir-shell.mjs").replace panelId "./vir-panel.mjs")
   let part := %doc CastEditorFixture
   let entries ← IO.ofExcept <| experiments Block.leanRun.decode? part
   unless entries.size == 4 do

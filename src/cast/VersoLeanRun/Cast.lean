@@ -70,7 +70,9 @@ elab "preparedCastWidget%" : term => do
   let script ← IO.FS.readFile (source.parent.getD "." / "../../../.vir-generated/CastWidget.mjs")
   -- Resolve the registered shell once while preparing this module. Repeating
   -- replacement over the embedded fonts during each document edit is costly.
-  return mkStrLit <| script.replace "__VIR_SHELL__"
+  let panel := script.replace "__VIR_SHELL__"
+    ("widget_module:hash," ++ toString Lean.Vir.Infoview.embeddedWidget.javascriptHash.val)
+  return mkStrLit <| panel.replace "__VIR_LOADERS__"
     ("widget_module:hash," ++ toString Lean.Vir.Infoview.widget.javascriptHash.val)
 
 @[widget_module]

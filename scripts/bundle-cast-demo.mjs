@@ -19,7 +19,7 @@ const widget = await build({
   platform: "browser",
   minify: true,
   write: false,
-  external: ["react", "@leanprover/infoview", "__VIR_SHELL__"],
+  external: ["react", "@leanprover/infoview", "__VIR_SHELL__", "__VIR_LOADERS__"],
   loader: { ".css": "text" },
   plugins: [virPlugin, await castPlugin(build), workerSourcePlugin(workerText)],
 });
