@@ -47,12 +47,16 @@ export function singleFlight(load, { timeoutMs = 0, timeoutMessage = "Request ti
         const entry = { controller, users: 0, settled: false };
         current = entry;
         const deadline = timeoutMs > 0
-          ? setTimeout(() => controller.abort(new Error(timeoutMessage)), timeoutMs)
+          ? setTimeout(() => {
+              // An abort listener can synchronously retry.
+              if (current === entry) current = undefined;
+              controller.abort(new Error(timeoutMessage));
+            }, timeoutMs)
           : null;
         let started;
         try { started = Promise.resolve(load(controller.signal, input)); }
         catch (error) { started = Promise.reject(error); }
-        entry.promise = started.then(value => {
+        const owned = started.then(value => {
           // Transfer ownership in the same turn as settlement. A late
           // result of a cancelled load has no cache owner.
           if (controller.signal.aborted) {
@@ -62,7 +66,11 @@ export function singleFlight(load, { timeoutMs = 0, timeoutMessage = "Request ti
           entry.value = value;
           entry.settled = true;
           return value;
-        }).catch(error => {
+        });
+        // A loader may ignore abort. Stop waiting at the deadline, but keep
+        // observing the original promise to dispose a late result.
+        const acquired = deadline === null ? owned : waitForSignal(owned, controller.signal);
+        entry.promise = acquired.catch(error => {
           // A late failure of abandoned work cannot evict a newer retry.
           if (current === entry) current = undefined;
           throw error;

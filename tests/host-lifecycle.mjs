@@ -53,6 +53,37 @@ async function fixture({ honorAbort = true, holdWorker = false, experiment = des
 }
 async function test(name, run) { await run(); checks.push(name); console.log("PASS", name); }
 
+await test("An expired shared load releases all waiters and cannot retire a retry", async () => {
+  for (const lateFailure of [false, true]) {
+    const loads = [], disposed = [];
+    let expire;
+    const cache = singleFlight(signal => new Promise((resolve, reject) =>
+      loads.push({ signal, resolve, reject })), {
+      timeoutMs: 15000, timeoutMessage: "Playback timeout", dispose: value => disposed.push(value),
+    });
+    let first, peer;
+    try {
+      globalThis.setTimeout = callback => { expire = callback; return 0; };
+      first = cache.acquire();
+      peer = cache.acquire();
+    } finally { globalThis.setTimeout = realSetTimeout; }
+    assert.equal(loads.length, 1);
+    let retry;
+    loads[0].signal.addEventListener("abort", () => { retry = cache.acquire(); });
+    expire();
+    await Promise.all([first, peer].map(call => assert.rejects(promptly(call), /Playback timeout/)));
+    assert.equal(loads.length, 2);
+    loads[1].resolve("fresh");
+    assert.equal(await promptly(retry), "fresh");
+    if (lateFailure) loads[0].reject(new Error("late error"));
+    else loads[0].resolve("stale");
+    await tick();
+    assert.equal(await cache.acquire(), "fresh");
+    cache.evict();
+    assert.deepEqual(disposed, lateFailure ? ["fresh"] : ["stale", "fresh"]);
+  }
+});
+
 await test("Cast preparation survives one cancellation and retires when the last caller stops", async () => {
   const calls = [];
   const preparation = singleFlight(signal => new Promise(resolve => calls.push({ signal, resolve })));
