@@ -14,7 +14,7 @@ shell.
 | Setup props | Construct `VersoLeanRun.Cast.widgetProps` directly from `Vir.Resources.Runtime.bundle` without disk JSON quoting | `VersoLeanRun.Cast.Setup` |
 | Lean view bridge | Configure `VersoCast.Manual.Preview.create` with KaTeX math and native `RunPlacement` leaves | `VersoLeanRun.Cast` (`View`, `widget`) |
 | Cast page host | Observe editor events, anchor RPC at line 0 and present the checked page | `verso-cast/infoview`, `verso-cast/preview` |
-| Native placement host | Stop each placement on page abort, preserve typed input across unrelated edits, share a prepared runtime within a widget and session | `web/cast/widget.js`, `web/cast/backend.js` |
+| Native placement host | Stop each placement on page abort, preserve typed input across unrelated edits, share a prepared runtime within a widget and session | `web/cast/placement.js`, `web/cast/backend.js` |
 | Live playback | Share the controller within a widget and RPC session, with a separate cell and timer for each live view | `VersoLeanRun.Playback`, `web/live.js` |
 | Worker execution | Run compiled `.irpkg` bytes via `prepareRuntime` + `runtime.createProgram` in a dedicated module worker | `web/worker-core.js`, `web/cast/worker.js` |
 
@@ -34,6 +34,32 @@ call `programAtVersion` on the displayed document’s RPC session with
 before and after preparation. Both paths use the same declaration and signature
 checks. Retire the request when the editor closes or replaces that document,
 even if the next open uses the same version number.
+
+Import `VersoLeanRun.Cast.Renderer` in the host widget and pair it with a
+plain `meta import`. Create the renderer once when creating the component.
+
+```lean
+let render ← VersoLeanRun.Cast.Renderer.withLeanRun styles base highlighter placement boundary
+```
+
+For each page, apply `render` to a `VersoLeanRun.Cast.Renderer.Selection` with
+its session, abort signal, URI, version and `matchesSelection`. Set
+`snapshotRef?` only for a Cast Manual snapshot. The returned renderers retain
+the host’s links and navigation. The source stays outside the controls’ error
+boundary. An old page can remain readable with `matchesSelection := false`.
+
+Pass `RunPlacement` from `web/cast/placement.js` and the `Boundary` from
+`createBoundary(React)` in `verso-cast/boundary` as the two components.
+Wrap the document in `RunRuntimeProvider` from the same placement module.
+Supply the locked `expectedRuntimeContentId` and a stable
+`prepare(session, signal)` that returns a verified VIR `PreparedRuntime`.
+A host that already owns one can use `prepare: () => prepared`. The provider
+checks its content ID before use. Each placement still owns its own worker.
+
+The host bundler loads CSS as text and supplies `__RUN_WORKER__` using
+`bundleWorker` and `workerSourcePlugin` from `scripts/cast-build.mjs`.
+The standalone [widget](../web/cast/widget.js) shows the equivalent setup
+for a host that loads the runtime on demand.
 
 ## Ownership and lifecycle
 
@@ -105,7 +131,8 @@ even if the next open uses the same version number.
   builds do not require bundling `CastWidget.mjs`. Editor previews use
   the runtime embedded by `Vir.Infoview`. Only the browser and Node tests
   write Wasm to disk, in their own output directories. Widget props carry
-  the runtime manifest and independent `expectedRuntimeContentId`. The first
+  the independent `expectedRuntimeContentId`. Only a staged Wasm asset
+  needs the full runtime manifest in the props. The first
   live example fetches the controller from the playback RPC.
 - **Bundled fonts**: `scripts/cast-build.mjs` strips legacy `.woff`/`.ttf`
   fallbacks from Verso's vendored `katex.min.css`, embedding `.woff2` only.

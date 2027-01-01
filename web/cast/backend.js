@@ -11,9 +11,10 @@ export function decodeBase64(value) {
   return bytes;
 }
 
-// This backend retains the displayed snapshot, never a global latest reference.
-export function editorBackend(page, runtime, createWorker) {
-  const current = () => !!page.signal && !page.signal.aborted;
+// Capture the displayed selection before any asynchronous work. A standalone
+// preview has an exact snapshot. A combined host can supply a checked version.
+export function editorBackend({ session, signal: selection, uri, version, snapshotRef }, runtime, createWorker) {
+  const current = () => !!selection && !selection.aborted;
   return {
     controllerOwner: runtime.controllerOwner,
     async acquireCall(description, signal) {
@@ -22,17 +23,17 @@ export function editorBackend(page, runtime, createWorker) {
         throw new Error(CUSTOM_UNSUPPORTED_MESSAGE);
       }
       if (!current()) throw new Error("Wait for a current checked page before running this example");
-      const signals = [signal, page.signal].filter(Boolean);
+      const signals = [signal, selection].filter(Boolean);
       const joined = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
       const work = (async () => {
-        const reply = await page.session.call("VersoLeanRun.Cast.Server.program", {
-          snapshotRef: page.snapshotRef,
-          document: description.program,
-          declaration: description.declaration,
-        }, { abortSignal: joined });
+        const entry = { document: description.program, declaration: description.declaration };
+        const options = { abortSignal: joined };
+        const reply = snapshotRef === undefined
+          ? await session.call("VersoLeanRun.Cast.Server.programAtVersion", { ...entry, expectedVersion: version }, options)
+          : await session.call("VersoLeanRun.Cast.Server.program", { ...entry, snapshotRef }, options);
         if (joined?.aborted) throw joined.reason;
         if (!current() || !reply || typeof reply !== "object" ||
-            reply.uri !== page.uri || reply.version !== page.version ||
+            reply.uri !== uri || reply.version !== version ||
             reply.callable !== description.callable ||
             typeof reply.packageBase64 !== "string" || !reply.packageBase64.length ||
             !reply.expectedExport || typeof reply.expectedExport !== "object") {
