@@ -13,7 +13,7 @@ open Lean VersoLeanRun
       let decoded ← IO.ofExcept (fromJson? (toJson form) : Except String FormKind)
       unless decoded == form do throw <| IO.userError s!"form round-trip failed: {repr form}"
       let expected ← IO.ofExcept form.expectedExport
-      wire := wire.push <| Json.mkObj [("form", toJson form), ("expectedExport", expected)]
+      wire := wire.push <| Json.mkObj [("form", toJson form), ("expectedExport", ← IO.ofExcept (Json.parse expected.toJson))]
   for json in #[
       Json.mkObj [
         ("input", Json.mkObj [("kind", .str "nat")]),
@@ -157,9 +157,17 @@ run_cmd Lean.Elab.Command.liftTermElabM do
     let info ← Lean.getConstInfo name
     let .ok signature ← Vir.Interface.analyzeExportInterface info.type
       | throwError "classification failed for {name}"
-    let .ok classified := Lean.Json.parse signature.toExpectedSignatureJson
-      | throwError "invalid compiler expectation for {name}"
-    let .ok normalized := form.expectedExport
+    let .ok expected := form.expectedExport
       | throwError "invalid form expectation for {name}"
-    unless classified == normalized do
-      throwError "normalized expectation differs from VIR classification for {name}"
+    unless expected.matches signature do
+      throwError "form expectation differs from VIR classification for {name}"
+    let renamed := signature.args.map fun a => { a with name := "renamed" }
+    unless expected.matches { signature with args := renamed } do
+      throwError "argument labels changed the contract for {name}"
+    let other (t : Vir.Interface.InterfaceType) : Vir.Interface.InterfaceType :=
+      if t == .bool then .nat else .bool
+    let args := signature.args.map fun a => { a with type := other a.type }
+    let effect := if signature.effect == .pure then Vir.Interface.InterfaceEffect.runtime else .pure
+    for bad in #[{ signature with args := #[] }, { signature with args },
+        { signature with result := other signature.result }, { signature with effect }] do
+      if expected.matches bad then throwError "accepted mismatched signature for {name}"

@@ -9,7 +9,6 @@ public import CastEditorFixture
 public import CastMathDoc
 public import CastRichFixture
 public import VersoLeanRun.Collect
-public import VersoLeanRun.Contract
 public import VersoManual.ExternalLean
 public import Verso.Code.External.Config
 public import Verso.Code.Highlighted
@@ -29,6 +28,16 @@ open Lean Lean.Elab.Command Lean.Vir.Infoview Verso Genre Manual VersoLeanRun
 public def proofErasedSorryEntry (x : String) : String :=
   have _ : True := sorry
   x
+
+@[vir_export]
+public def displayEntry (input : String) : Lean.Vir.RuntimeM (DisplayView String) :=
+  let model : Display Nat Nat Lean.Html := {
+    initial := 0, update := fun _ n => n, next := fun _ => .idle
+    observe := fun n => { label := input, content := Lean.Html.text (toString n) } }
+  Preview.renderDisplay (model.slider { label := input, max := 10, value := 5 } id)
+
+-- Only the effect differs. Admission must reject this declaration before packaging.
+public axiom pureDisplayEntry : String → DisplayView String
 
 private def computationalSorryHelper (x : String) : String :=
   if x.isEmpty then sorry else x
@@ -78,6 +87,26 @@ private meta def mkDocWith (blocks : Array (Verso.Doc.Block Verso.Genre.Manual))
     Verso.Doc.Part Verso.Genre.Manual :=
   { title := #[.text "Synthetic"], titleString := "Synthetic", metadata := none, content := blocks, subParts := #[] }
 
+-- Exercise the RPC wire projection itself in the browser and byte-program tests.
+private meta def writeContracts (page : VersoCast.Manual.Preview.Server.Page)
+    (document file : String) (expected : Array (String × String)) : CommandElabM Unit := do
+  let entries ← match experiments Block.leanRun.decode? page.document with
+    | .ok xs => pure xs
+    | .error err => throwError "{err}"
+  let mut contracts := #[]
+  for (decl, callable) in expected do
+    let some entry := entries.find? (·.declaration == decl)
+      | throwError "Missing fixture entry {decl}"
+    match ← liftIO <| VersoLeanRun.Cast.Server.prepareProgram page document decl with
+    | .error err => throwError "Server admission rejected valid entry {decl}: {err.message}"
+    | .ok reply =>
+      unless reply.uri == page.meta.uri && reply.version == page.meta.version &&
+          reply.callable == callable && !reply.packageBase64.isEmpty do
+        throwError "Server admission returned malformed reply for {decl}"
+      contracts := contracts.push <| Json.mkObj [
+        ("description", entry.browserDescription), ("expectedExport", reply.expectedExport)]
+  liftIO <| IO.FS.writeFile ("_out/cast-placement/" ++ file) (Json.arr contracts).compress
+
 -- Emit compiled VIR packages for the Cast view and real inline/anchor/Stop callables,
 -- and exercise every admission branch of `VersoLeanRun.Cast.Server.prepareProgram`.
 run_cmd do
@@ -113,14 +142,10 @@ run_cmd do
     hasErrors := false
   }
   -- 1. Happy path: inline and anchored entries prepare cleanly.
-  for (decl, callable) in #[("greet", "greet"),
-      ("LeanRunInfoview.double", "CastEditorFixture.LeanRunInfoview.double.leanRun")] do
-    match ← liftIO <| VersoLeanRun.Cast.Server.prepareProgram basePage "CastEditorFixture" decl with
-    | .error err => throwError "Server admission rejected valid entry {decl}: {err.message}"
-    | .ok reply =>
-      unless reply.uri == metaInfo.uri && reply.version == metaInfo.version &&
-          reply.callable == callable && !reply.packageBase64.isEmpty do
-        throwError "Server admission returned malformed reply for {decl}"
+  writeContracts basePage "CastEditorFixture" "contracts.json" #[
+    ("greet", "greet"),
+    ("LeanRunInfoview.double", "CastEditorFixture.LeanRunInfoview.double.leanRun"),
+    ("count", "count")]
   -- 2. Valid single-line + multiline placements of the same String entry succeed.
   let entries ← match experiments Block.leanRun.decode? doc with
     | .ok xs => pure xs
@@ -217,18 +242,28 @@ run_cmd do
     document := %doc CastRichFixture
     hasErrors := false
   }
-  for (decl, callable) in #[
-      ("htmlCard", "CastRichFixture.htmlCard.leanRun"),
-      ("chainDiagram", "CastRichFixture.chainDiagram.leanRun"),
-      ("LeanRunSequence.Examples.stackView", "CastRichFixture.LeanRunSequence.Examples.stackView.leanRun"),
-      ("LeanRunSequence.Life.lifeView", "CastRichFixture.LeanRunSequence.Life.lifeView.leanRun"),
-      ("LeanRunRendered.Examples.gradientCanvas", "CastRichFixture.LeanRunRendered.Examples.gradientCanvas.leanRun"),
-      ("LeanRunRendered.Examples.torusScene", "CastRichFixture.LeanRunRendered.Examples.torusScene.leanRun")] do
-    match ← liftIO <| VersoLeanRun.Cast.Server.prepareProgram richPage "CastRichFixture" decl with
-    | .error err => throwError "Server admission rejected built-in rich view {decl}: {err.message}"
-    | .ok reply =>
-      unless reply.callable == callable && !reply.packageBase64.isEmpty do
-        throwError "Server admission returned malformed reply for rich view {decl}"
+  writeContracts richPage "CastRichFixture" "rich-contracts.json" #[
+    ("htmlCard", "CastRichFixture.htmlCard.leanRun"),
+    ("chainDiagram", "CastRichFixture.chainDiagram.leanRun"),
+    ("LeanRunSequence.Examples.stackView", "CastRichFixture.LeanRunSequence.Examples.stackView.leanRun"),
+    ("LeanRunSequence.Life.lifeView", "CastRichFixture.LeanRunSequence.Life.lifeView.leanRun"),
+    ("LeanRunRendered.Examples.gradientCanvas", "CastRichFixture.LeanRunRendered.Examples.gradientCanvas.leanRun"),
+    ("LeanRunRendered.Examples.torusScene", "CastRichFixture.LeanRunRendered.Examples.torusScene.leanRun")]
+  let displayEntryFor (name : String) := { greetEntry with
+    declaration := name, callable := name, form := ⟨.string .line, .display .html⟩ }
+  let displayPage := { basePage with
+    document := mkDocWith #[mkRunBlock (displayEntryFor "displayEntry"),
+      mkRunBlock (displayEntryFor "pureDisplayEntry")] }
+  match ← liftIO <| VersoLeanRun.Cast.Server.prepareProgram displayPage "CastEditorFixture" "displayEntry" with
+  | .error err => throwError "Display admission failed: {err.message}"
+  | .ok reply =>
+    let .ok "runtime" := reply.expectedExport.getObjValAs? String "effect" |
+      throwError "Missing runtime effect for Display"
+  let testEnv := vir_export.modifyState env fun s => s.push `pureDisplayEntry
+  expectAdmissionError "Display effect mismatch"
+    (← liftIO <| VersoLeanRun.Cast.Server.prepareProgram
+      { displayPage with env := testEnv } "CastEditorFixture" "pureDisplayEntry")
+    .invalidParams "no longer has the admitted Run signature"
   -- 7. Unregistered callable rejected.
   let unregistered := { greetEntry with callable := "Nat.succ" }
   expectAdmissionError "unregistered vir_export"
@@ -258,7 +293,7 @@ run_cmd do
       ("expectedExports", reply.expectedExports),
       ("packagesBase64", Lean.toJson reply.packagesBase64)]
     liftIO <| IO.FS.writeFile "_out/cast-placement/playback.json" json.compress
-  logInfo m!"PASS VersoLeanRun.Cast.Server.prepareProgram admission suite (13 branches) + preparePlayback"
+  logInfo m!"PASS VersoLeanRun.Cast.Server.prepareProgram admission suite including Display effects + preparePlayback"
 
 #eval show IO Unit from do
   IO.FS.createDirAll "_out/cast-placement"
@@ -288,24 +323,12 @@ run_cmd do
     if !names.isEmpty then namedBlocks := namedBlocks + 1
   unless namedBlocks == 3 do
     throw <| IO.userError s!"Expected 3 highlighted producer blocks (inline greet, anchor double, inline count), found {namedBlocks}"
-  let contracts ← entries.mapM fun entry => do
-    let expected ← IO.ofExcept entry.form.expectedBuiltInExport
-    pure <| Lean.Json.mkObj [
-      ("description", entry.browserDescription),
-      ("expectedExport", expected)]
   IO.FS.writeFile "_out/cast-placement/document.json" (VersoCast.Manual.Codec.documentValue part).compress
-  IO.FS.writeFile "_out/cast-placement/contracts.json" (Lean.Json.arr contracts).compress
   let richPart := %doc CastRichFixture
   let richEntries ← IO.ofExcept <| experiments Block.leanRun.decode? richPart
   unless richEntries.size == 6 do
     throw <| IO.userError s!"Expected 6 Run entries in CastRichFixture, found {richEntries.size}"
-  let richContracts ← richEntries.mapM fun entry => do
-    let expected ← IO.ofExcept entry.form.expectedBuiltInExport
-    pure <| Lean.Json.mkObj [
-      ("description", entry.browserDescription),
-      ("expectedExport", expected)]
   IO.FS.writeFile "_out/cast-placement/rich-document.json" (VersoCast.Manual.Codec.documentValue richPart).compress
-  IO.FS.writeFile "_out/cast-placement/rich-contracts.json" (Lean.Json.arr richContracts).compress
   IO.FS.writeFile "_out/cast-math/document.json" (VersoCast.Manual.Codec.documentValue (%doc CastMathDoc)).compress
   let runtime ← IO.ofExcept Vir.Resources.Runtime.bundle.runtimePayload
   IO.FS.writeBinFile "_out/cast-placement/runtime.wasm" runtime.wasm.bytes

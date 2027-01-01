@@ -14,9 +14,6 @@ inductive ScalarKind where
   | string | nat | bool | uint64
   deriving BEq, Repr
 
-def ScalarKind.all : Array ScalarKind :=
-  #[.string, .nat, .bool, .uint64]
-
 inductive StringInputMode where
   | line | multiline
   deriving BEq, Repr
@@ -43,15 +40,18 @@ structure FormKind where
   presentation : PresentationKind := .text
   deriving BEq, Repr
 
+def InputKind.scalar : InputKind → ScalarKind
+  | .nat => .nat
+  | .bool => .bool
+  | .uint64 => .uint64
+  | .string _ => .string
+
+def FormKind.scalar (form : FormKind) : ScalarKind := form.input.scalar
+
 /-- Compare only the compiled call contract (scalar input type and result presentation),
 ignoring placement-only input modes such as single-line vs multiline text controls. -/
 def FormKind.sameContract (a b : FormKind) : Bool :=
-  let scalarOf : InputKind → ScalarKind
-    | .string _ => .string
-    | .nat => .nat
-    | .bool => .bool
-    | .uint64 => .uint64
-  scalarOf a.input == scalarOf b.input && a.presentation == b.presentation
+  a.scalar == b.scalar && a.presentation == b.presentation
 
 instance : ToJson InputKind where
   toJson
@@ -141,14 +141,6 @@ instance : FromJson FormKind where
     let input ← json.getObjValAs? InputKind "input"
     let presentation ← json.getObjValAs? PresentationKind "presentation"
     return { input, presentation }
-
-def InputKind.scalar : InputKind → ScalarKind
-  | .nat => .nat
-  | .bool => .bool
-  | .uint64 => .uint64
-  | .string _ => .string
-
-def FormKind.scalar (form : FormKind) : ScalarKind := form.input.scalar
 
 def FormKind.multiline (form : FormKind) : Bool :=
   form.input == .string .multiline

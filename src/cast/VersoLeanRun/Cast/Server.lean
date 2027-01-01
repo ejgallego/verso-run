@@ -76,9 +76,8 @@ def prepareProgram (page : Page) (document declaration : String)
     for other in matching do
       unless other.callable == entry.callable && other.form.sameContract entry.form do
         throw ⟨.invalidParams, s!"Conflicting Run placements for {entry.declaration} in {entry.program}"⟩
-    if let .custom name := entry.form.presentation then
-      throw ⟨.invalidParams, s!"Custom result presenter '{name}' is not supported in the infoview preview yet"⟩
-    let expected ← liftInvalid entry.form.expectedBuiltInExport
+    let expected ← liftInvalid <| entry.form.expectedSignature fun name =>
+      .error s!"Custom result presenter '{name}' is not supported in the infoview preview yet"
     let root ← liftInvalid <| Vir.parseDottedName entry.callable
     unless (vir_export.getState page.env).contains root do
       throw ⟨.invalidParams, "The selected callable is not registered for Run execution"⟩
@@ -87,20 +86,18 @@ def prepareProgram (page : Page) (document declaration : String)
     ExceptT.mk onCheckpoint
     -- Match `Vir.Attributes.checkVirMarker`: a `module` file may still have an
     -- open `public section` at EOF, so disable exporting while analyzing `decl`.
-    let analyzed : Except String String ← liftM (m := IO) do
-      let action : MetaM (Except String String) :=
+    let analyzed : Except String Vir.Interface.ClassifiedSignature ← liftM (m := IO) do
+      let action : MetaM (Except String Vir.Interface.ClassifiedSignature) :=
         withOptions (fun _ => page.options) do
           match ← Vir.Interface.analyzeExportInterface decl.type with
-          | .ok signature => pure (.ok signature.toExpectedSignatureJson)
+          | .ok signature => pure (.ok signature)
           | .error error =>
             let reason ← (← addMessageContext error.toMessageData).toString
             pure (.error s!"Cannot prepare {entry.callable}: {reason}")
       (action.run').toIO'
         { fileName := page.meta.uri, fileMap := .ofString "" }
         { env := page.env.setExporting false }
-    let rawSignature ← liftInvalid analyzed
-    let actual ← liftInternal <| Lean.Json.parse rawSignature
-    unless actual == expected do
+    unless expected.matches (← liftInvalid analyzed) do
       throw ⟨.invalidParams, "The selected callable no longer has the admitted Run signature"⟩
     ExceptT.mk onCheckpoint
     let (_, package) ←
@@ -129,7 +126,7 @@ def prepareProgram (page : Page) (document declaration : String)
       uri := page.meta.uri
       version := page.meta.version
       callable := entry.callable
-      expectedExport := expected
+      expectedExport := ← liftInternal <| Json.parse expected.toJson
       packageBase64 := encoded }).run
 
 /-- Resolve an admitted built-in Run entry (scalar, `Html`, `SequenceView`,

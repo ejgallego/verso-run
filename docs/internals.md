@@ -215,14 +215,20 @@ compiler-derived codec. Sequences cross the worker message boundary as recorded
 frame data; automata send one frame at a time while their live callbacks remain
 in the worker. VIR copies packed `ByteArray` values from Wasm into JavaScript
 `Uint8Array` values. The worker transfers the owned buffers to the host.
-Publication derives the independent expected contract from those actual types.
 The JavaScript bridge validates result shapes and bounds the transferred value's
 string content, node count, and depth without interpreting HTML. Rendering,
 escaping, and CSP wrapping remain in Lean.
 
 The form determines the input control, presentation, and multiline mode.
-Publication encodes the retained type through VIR's `ClassifiedSignature` encoder
-as `{args, result, effect}` in `expectedExport`. The worker uses the full Lean
+Run builds a VIR `ExpectedSignature` from the form independently of the program
+pack. Plain text preserves the scalar type. For other presentations, VIR classifies
+the closed result type once, including its effect and nested layout. The form
+supplies the one scalar argument. Publication uses `sameContract` to check repeated
+bindings. The Infoview server uses `matches` to check the captured declaration
+before preparing its package. Neither check depends on Lean argument names.
+
+Publication plans and RPC replies encode the expectation as
+`{args, result, effect}` in `expectedExport`. The worker uses the full Lean
 `callable` declaration as both expectation key and call name. A missing expectation
 fails before worker creation. Missing declarations or argument/result/arity/effect
 mismatches fail in VIR's program-validation phase before invocation. Native/browser
@@ -625,9 +631,9 @@ def presenter : VersoLeanRun.ResultPresenter := {
 }
 ```
 
-`resultType%` uses VIR's compiler to classify calls from each supported scalar
-input to that concrete result type. Publication supplies these contracts
-independently of the downloaded executable. The result type's qualified name
+`resultType%` asks VIR to classify the concrete result type and checks that
+it is a pure structure or inductive value. Publication combines the resulting
+layout with the scalar input of each form. The result type's qualified name
 identifies its presenter; authors need no output argument or custom fence. The
 existing `leanRun` block admits the marked type, while unmarked types retain
 the normal unsupported-form diagnostic. Built-in HTML, sequence, automaton, canvas, and 3D scene presentations keep their

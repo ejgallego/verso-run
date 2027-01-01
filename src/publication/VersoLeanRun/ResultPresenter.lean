@@ -13,18 +13,15 @@ public meta import Lean.Elab.Term
 public section
 namespace VersoLeanRun
 
-/-- A concrete result type and its independently compiled call contracts.
+/-- A concrete result type and its compiler-derived VIR layout.
 Construct with `resultType% My.Result` in the native publisher.
 -/
 structure ResultType where private mk ::
   name : String
-  signatures : ScalarSignatures
-
-def ResultType.expectedExport (type : ResultType) (input : ScalarKind) : Except String Lean.Json :=
-  type.signatures.expectedExport input
+  layout : Vir.Interface.InterfaceType
 
 open Lean Elab Term in
-/-- Classify scalar calls returning the given concrete type, without inspecting
+/-- Classify the given concrete result type without inspecting
 the downloaded program. The ordinary model module can stay free of compiler imports.
 -/
 elab "resultType%" type:ident : term => do
@@ -49,15 +46,13 @@ elab "resultType%" type:ident : term => do
     throwErrorAt type "A result presenter needs a concrete, unparameterized result type"
   if (← Meta.synthInstance? (mkApp (mkConst ``CustomResult) result)).isNone then
     throwErrorAt type "Result type '{name}' needs a CustomResult instance before registering a ResultPresenter"
-  let signatures ← classifyScalarSignatures type result
-    (errorPrefix := "Cannot classify result presenter")
-    (validate := fun ref signature => do
-      unless signature.effect == .pure do
-        throwErrorAt ref "A result presenter needs a pure result interface"
-      match signature.result with
-      | .structure .. | .customInductive .. => pure ()
-      | _ => throwErrorAt ref "A result presenter needs a concrete structure or inductive result")
-  return mkApp2 (mkConst ``ResultType.mk) (mkStrLit name.toString) signatures
+  let signature ← classifyResult type result "Cannot classify result presenter"
+  unless signature.effect == .pure do
+    throwErrorAt type "A result presenter needs a pure result interface"
+  match signature.result with
+  | .structure .. | .customInductive .. => pure ()
+  | _ => throwErrorAt type "A result presenter needs a concrete structure or inductive result"
+  return mkApp2 (mkConst ``ResultType.mk) (mkStrLit name.toString) (toExpr signature.result)
 
 /-- Publish a result-only renderer (and optional worker normalizer) for one concrete
 Lean result type. Module and auxiliary paths are site-relative, beneath `lean-run/`.
