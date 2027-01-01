@@ -716,6 +716,8 @@ await test("The site worker passes the pack URL and forwards VIR progress withou
     options.onProgress({ phase: "program-pack", loaded: 2, total: 3 });
     options.onProgress({ phase: "runtime-manifest", loaded: 1, total: 1 });
     options.onProgress({ phase: "runtime-payloads", loaded: 4, total: 12 });
+    options.onProgress({ phase: "program-pack", loaded: 3, total: 3 });
+    options.onProgress({ phase: "runtime-payloads", loaded: 12, total: 12 });
     options.onProgress({ phase: "compile" });
     return options;
   }`);
@@ -734,6 +736,6 @@ await test("The site worker passes the pack URL and forwards VIR progress withou
   assert.equal(options.signal, controller.signal);
   assert.deepEqual(options.expectedExports, { "Test.echo": signature });
   assert.deepEqual(reports, [["download", undefined, undefined], ["download", undefined, undefined],
-    ["download", 4, 12], ["start", undefined, undefined]]);
+    ["download", 4, 12], ["download", 4, 12], ["download", 12, 12], ["start", undefined, undefined]]);
 });
 console.log(JSON.stringify({ checks, count: checks.length }));
