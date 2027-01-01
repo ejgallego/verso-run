@@ -18,6 +18,12 @@ shell.
 | Live playback | Share the controller within a widget and RPC session, with a separate cell and timer for each live view | `VersoLeanRun.Playback`, `web/live.js` |
 | Worker execution | Run compiled `.irpkg` bytes via `prepareRuntime` + `runtime.createProgram` in a dedicated module worker | `web/worker-core.js`, `web/cast/worker.js` |
 
+The widget captures executable Lean code at elaboration time. Pair each
+application import in `VersoLeanRun.Cast` with a plain `meta import` so
+Lake tracks changes to private helpers in its dependencies. A list of
+`meta import all` declarations can miss those edits on Lean 4.37.1.
+See [VIR’s incremental build guidance](https://github.com/leanprover/lean-vir/pull/439).
+
 ## Ownership and lifecycle
 
 1. **Document lifetime.** Run wraps the VIR shell once with Cast's
