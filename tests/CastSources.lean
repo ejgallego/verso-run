@@ -29,6 +29,16 @@ public def proofErasedSorryEntry (x : String) : String :=
   have _ : True := sorry
   x
 
+@[vir_export]
+public def displayEntry (input : String) : Lean.Vir.RuntimeM (DisplayView String) :=
+  let model : Display Nat Nat Lean.Html := {
+    initial := 0, update := fun _ n => n, next := fun _ => .idle
+    observe := fun n => { label := input, content := Lean.Html.text (toString n) } }
+  Preview.renderDisplay (model.slider { label := input, max := 10, value := 5 } id)
+
+-- Only the effect differs. Admission must reject this declaration before packaging.
+public axiom pureDisplayEntry : String → DisplayView String
+
 private def computationalSorryHelper (x : String) : String :=
   if x.isEmpty then sorry else x
 
@@ -239,6 +249,21 @@ run_cmd do
     ("LeanRunSequence.Life.lifeView", "CastRichFixture.LeanRunSequence.Life.lifeView.leanRun"),
     ("LeanRunRendered.Examples.gradientCanvas", "CastRichFixture.LeanRunRendered.Examples.gradientCanvas.leanRun"),
     ("LeanRunRendered.Examples.torusScene", "CastRichFixture.LeanRunRendered.Examples.torusScene.leanRun")]
+  let displayEntryFor (name : String) := { greetEntry with
+    declaration := name, callable := name, form := ⟨.string .line, .display .html⟩ }
+  let displayPage := { basePage with
+    document := mkDocWith #[mkRunBlock (displayEntryFor "displayEntry"),
+      mkRunBlock (displayEntryFor "pureDisplayEntry")] }
+  match ← liftIO <| VersoLeanRun.Cast.Server.prepareProgram displayPage "CastEditorFixture" "displayEntry" with
+  | .error err => throwError "Display admission failed: {err.message}"
+  | .ok reply =>
+    let .ok "runtime" := reply.expectedExport.getObjValAs? String "effect" |
+      throwError "Missing runtime effect for Display"
+  let testEnv := vir_export.modifyState env fun s => s.push `pureDisplayEntry
+  expectAdmissionError "Display effect mismatch"
+    (← liftIO <| VersoLeanRun.Cast.Server.prepareProgram
+      { displayPage with env := testEnv } "CastEditorFixture" "pureDisplayEntry")
+    .invalidParams "no longer has the admitted Run signature"
   -- 7. Unregistered callable rejected.
   let unregistered := { greetEntry with callable := "Nat.succ" }
   expectAdmissionError "unregistered vir_export"
@@ -268,7 +293,7 @@ run_cmd do
       ("expectedExports", reply.expectedExports),
       ("packagesBase64", Lean.toJson reply.packagesBase64)]
     liftIO <| IO.FS.writeFile "_out/cast-placement/playback.json" json.compress
-  logInfo m!"PASS VersoLeanRun.Cast.Server.prepareProgram admission suite (13 branches) + preparePlayback"
+  logInfo m!"PASS VersoLeanRun.Cast.Server.prepareProgram admission suite including Display effects + preparePlayback"
 
 #eval show IO Unit from do
   IO.FS.createDirAll "_out/cast-placement"

@@ -159,6 +159,15 @@ run_cmd Lean.Elab.Command.liftTermElabM do
       | throwError "Invalid publication contract for {name}"
     unless published.matches signature do
       throwError "Publisher contract differs from actual call for {name}"
+    let .structure type label layout := signature.result
+      | throwError "Expected the Packet structure for {name}"
+    let fields := layout.fields.map fun field =>
+      if field.name == "label" then { field with type := .nat } else field
+    let changed := Vir.Interface.InterfaceType.structure type label { layout with fields }
+    if published.matches { signature with result := changed } then
+      throwError "Accepted changed Packet.label type for {name}"
+    if published.matches { signature with effect := .runtime } then
+      throwError "Accepted an effectful custom result for {name}"
 
 -- Negative compile-time guards on resultType%.
 run_cmd Lean.Elab.Command.liftTermElabM do
