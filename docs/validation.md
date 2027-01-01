@@ -79,12 +79,14 @@ is checked again before Pages upload. Build and preview commands are in
 The [contributor guide](../CONTRIBUTING.md) gives commands and explains mutation
 test isolation. CI also cold-builds the independently pinned
 [author starter](../examples/manual-starter/README.md) without Lake artifact-cache
-reuse and runs its 11 checks. The starter acquires public extension `f2ca187` and
-the selected runtime through its complete Git manifest, without local seeds.
+reuse and runs its 11 checks. The starter acquires the public revision in its
+[Lake file](../examples/manual-starter/lakefile.lean) and its matching runtime.
+The guide test checks the five files readers copy against that same revision
+and toolchain before building them in a fresh directory.
 
 Full acceptance includes the Illuminate SVG example as well as scalar, HTML,
 finite, and live views. Partial builds and client results do not establish full
-demo acceptance. The starter and the guide project use Lean 4.37.0-rc2.
+demo acceptance. The starter and guide project use Lean 4.37.1.
 The candidate integration test checks the revision under review. Exact project
 dependencies are listed in the
 [dependency table](internals.md#pinned-dependencies).

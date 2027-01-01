@@ -71,7 +71,7 @@ To start a new document, follow the
 [Authoring guide](https://ejgallego.github.io/verso-run/guide/authoring/#guide-authoring-setup)
 (or the local guide above) for the current project setup and publication steps.
 To try a working project, copy the [Manual starter](examples/manual-starter/README.md).
-The guide project and starter still pin Lean 4.37.0-rc2 with an earlier revision of verso-run.
+The guide project and starter use the same published verso-run revision and Lean 4.37.1.
 The starter includes a greeting and a typed HTML card.
 
 ## Contributing
