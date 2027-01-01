@@ -308,6 +308,17 @@ window.checkPlacement = async () => {
     check(workers.length === 0, "checking never spawns workers");
     checks.push("StrictMode initial preview renders 4 enabled placements without spawning workers");
 
+    const narrow = slots()[0];
+    narrow.style.width = "21rem";
+    narrow.style.overflowWrap = "anywhere";
+    const [run, stop] = narrow.querySelectorAll("form button");
+    check(run.offsetTop === stop.offsetTop &&
+      run.offsetTop > narrow.querySelector("input").offsetTop &&
+      narrow.scrollWidth <= narrow.clientWidth, "narrow host keeps Run and Stop together below the input");
+    narrow.style.removeProperty("width");
+    narrow.style.removeProperty("overflow-wrap");
+    checks.push("narrow embedded controls keep both actions on one row");
+
     const sources = [...document.querySelectorAll("pre code.hl.lean")].map(node => node.textContent);
     check(sources.some(text => text.includes("public def greet")) &&
       sources.some(text => text.includes("LeanRunInfoview.double")),

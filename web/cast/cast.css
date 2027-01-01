@@ -51,6 +51,7 @@
 }
 
 .lean-run[data-lean-run-context="infoview"] .lean-run-console {
+  container: lean-run-console / inline-size;
   padding: .9rem 1rem;
   border-top: 0;
   border-radius: 7px;
@@ -59,6 +60,17 @@
 .lean-run[data-lean-run-context="infoview"] label {
   flex-basis: 14rem;
   gap: .35rem;
+}
+
+/* A document panel can be much narrower than the Infoview viewport. */
+@container lean-run-console (max-width: 26rem) {
+  .lean-run[data-lean-run-context="infoview"] form > label {
+    flex-basis: 100%;
+  }
+
+  .lean-run[data-lean-run-context="infoview"] form button[type="submit"] {
+    flex: 1 0 auto;
+  }
 }
 
 .lean-run[data-lean-run-context="infoview"] :is(input, select, textarea, button) {
