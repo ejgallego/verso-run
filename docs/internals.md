@@ -228,7 +228,8 @@ supplies the one scalar argument. Publication uses `sameContract` to check repea
 bindings. The Infoview server uses `matches` to check the captured declaration
 before preparing its package. Neither check depends on Lean argument names.
 
-Publication plans and RPC replies encode the expectation as
+Publication plans and RPC replies use VIR’s `ExpectedSignature.toJsonValue`
+to encode the expectation directly as
 `{args, result, effect}` in `expectedExport`. The worker uses the full Lean
 `callable` declaration as both expectation key and call name. A missing expectation
 fails before worker creation. Missing declarations or argument/result/arity/effect
@@ -318,18 +319,18 @@ highlighted source without interactive controls.
 | --- | --- |
 | Lean | `4.37.1` |
 | Verso | `df1f1b371ac1dddb9f817ac91e54f4745ab6e0df` |
-| VIR | `7d3e04ca4797ccbe4f8e8b8f7163cdb0847593a3` |
+| VIR | `256b34f118e6175a70b42132b51875c322b14863` |
 | Illuminate | `81c656a1af8a0a50a7c40c8a196f599bf35cdd56` |
 | Slides | `803b9b2999de78811c6d8ee39ea749b4029f75f1` |
 | Cast | `a2caf6849f3a094e1c48f1d109f1858d5a2ee8e6` (optional infoview preview) |
-| Runtime content ID | `fadd1dc17b2714bfb214a8485642970a446ac82d06fde6ae37908637bf42047d` |
+| Runtime content ID | `61bfcbf0ef1086ab0b2e41b72b5bdd5beef4aacf0721a8552e43f204b2439b73` |
 | Preact (`preact/compat`) | `10.26.4` (tarball SHA256 `3ee2f67884ecaad0652a3bb75d1b6734518dc276f0af653e9fb2d24bfc441c27`, reproduced by `node scripts/vendor-preact.mjs --check`) |
 
 Lake downloads and verifies the runtime for the pinned VIR revision. Authors
 can skip SDK installation and Wasm compilation. The runtime uses compatibility
 version 27, resource descriptor version 2, and manifest version 17. Its pack
 SHA256 is
-`627fa9fd9ac9d2ce127aa1365f839b27ddd0f5db74eb13626bf29a7d2f4cb3d1`.
+`ceb5b3a3f201a6ff056d8882be1ec2ba5ae82a8fbf4650f81a750d884376f47c`.
 
 Verso now uses Lean's `Html` type and `html%{…}` syntax. Manual and Blog render
 retained commands through the public `ExternalCode.leanBlock` API. The Verso

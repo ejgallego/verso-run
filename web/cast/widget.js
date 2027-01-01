@@ -1,5 +1,6 @@
 import React from "react";
-import VirShell, { acquireRuntimeWasm, prepareRuntime } from "__VIR_SHELL__";
+import VirShell from "__VIR_SHELL__";
+import { acquireRuntimeWasm, prepareRuntime } from "__VIR_LOADERS__";
 import { createBoundary } from "verso-cast/boundary";
 import { RunPlacement, RunRuntimeProvider } from "./placement.js";
 import katex from "__KATEX__";
@@ -40,6 +41,6 @@ export default function Widget(props) {
   return React.createElement(RunRuntimeProvider, { prepare, expectedRuntimeContentId },
     React.createElement("style", null, mathCss),
     React.createElement(CastWidget, {
-      ...props, runPlacement: RunPlacement, runBoundary: Boundary, mathComponent: MathFormula,
+      ...props, wasmPath: "", runPlacement: RunPlacement, runBoundary: Boundary, mathComponent: MathFormula,
     }));
 }

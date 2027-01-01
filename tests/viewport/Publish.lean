@@ -38,7 +38,7 @@ def main (args : List String) : IO Unit := do
       ("runtimeManifest", toJson site.runtimeManifest),
       ("programPack", toJson pack),
       ("playback", Json.mkObj [
-        ("pack", toJson site.programPacks[2]!), ("expectedExports", ← IO.ofExcept playbackExports)]),
+        ("pack", toJson site.programPacks[2]!), ("expectedExports", playbackExports)]),
       ("entry", toJson entry),
       ("controls", controls),
       ("expectedExports", Json.mkObj [(entry, ← IO.ofExcept <| Json.parse signature)])]

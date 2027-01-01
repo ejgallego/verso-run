@@ -73,6 +73,11 @@ for a host that loads the runtime on demand.
    The editor does not forward `didOpen`, so an edit or busy progress starts
    a new preview. A late idle notification or cursor movement alone leaves
    the file closed.
+   The panel renders through `Lean.Vir.Infoview.embeddedWidget`. Its module
+   identity follows the verified pack and stays stable across program edits.
+   Run imports the named loaders from `Lean.Vir.Infoview.widget`. An explicit
+   project Wasm path applies only to the worker and playback runtime. The
+   panel keeps using the embedded pack.
 2. **Preview requests.** Cast anchors the RPC session at line and
    character zero and connects that session to the document.
    Cast mounts `bridge.page` through `Preview` for this document epoch. The

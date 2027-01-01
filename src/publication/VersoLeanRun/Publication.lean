@@ -47,10 +47,8 @@ private structure RegisteredBinding where
   pack : String
   signature : Vir.Interface.ExpectedSignature
 
-private def RegisteredBinding.toJson (binding : RegisteredBinding) : Except String Lean.Json := do
-  let signature ← (Lean.Json.parse binding.signature.toJson).mapError fun detail =>
-    s!"{binding.source.program}:{binding.source.sourceLine}:{binding.source.sourceColumn}: invalid compiled VIR signature for {binding.source.declaration}: {detail}"
-  return Lean.Json.mkObj [("pack", .str binding.pack), ("expectedExport", signature)]
+private def RegisteredBinding.toJson (binding : RegisteredBinding) : Lean.Json :=
+  Lean.Json.mkObj [("pack", .str binding.pack), ("expectedExport", binding.signature.toJsonValue)]
 
 private abbrev PublicationBindings :=
   Std.TreeMap String (Std.TreeMap String RegisteredBinding)
@@ -97,10 +95,8 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
     let signature ← (experiment.form.expectedExport presenters).mapError fun detail =>
       s!"{provenance}: {experiment.declaration}: {detail}"
     bindings ← registerBinding bindings { source := experiment, pack := site.programPacks[i]!, signature }
-  let programsJson ← bindings.toList.mapM fun (document, declarations) => do
-    let entries ← declarations.toList.mapM fun (name, binding) => do
-      pure (name, ← binding.toJson)
-    pure (document, Lean.Json.mkObj entries)
+  let programsJson := bindings.toList.map fun (document, declarations) =>
+    (document, Lean.Json.mkObj (declarations.toList.map fun (name, binding) => (name, binding.toJson)))
   let mut fields : List (String × Lean.Json) := [
     ("runtimeModule", .str site.runtimeModule),
     ("runtimeManifest", .str site.runtimeManifest),
@@ -110,7 +106,7 @@ def preparePublication (rendered : Array Experiment) (resources : ResourceSet)
       | throw "Missing live playback program in site inventory"
     fields := ("playback", Lean.Json.mkObj [
       ("pack", .str pack),
-      ("expectedExports", ← playbackExports)]) :: fields
+      ("expectedExports", playbackExports)]) :: fields
   let mut files := site.files
   for (name, contents) in [("renderer.js", include_str "../../../web/renderer.js"),
       ("ui.js", include_str "../../../web/ui.js"),

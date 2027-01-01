@@ -15,7 +15,7 @@ def main (args : List String) : IO Unit := do
   let fixture := Lean.Json.mkObj [
     ("contentId", .str runtime.contentId),
     ("descriptor", runtime.descriptor),
-    ("expectedExports", ← IO.ofExcept VersoLeanRun.playbackExports),
+    ("expectedExports", VersoLeanRun.playbackExports),
     ("packages", Lean.toJson (packages.map fun bytes => bytes.data.map UInt8.toNat))]
   IO.FS.createDirAll output
   IO.FS.writeBinFile (output / "runtime.wasm") runtime.wasm.bytes

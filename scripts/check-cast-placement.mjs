@@ -39,7 +39,7 @@ await build({
         builder.onResolve({ filter: /^@leanprover\/infoview$/ }, () => ({
           path: resolve(root, "tests/cast-infoview-peer.mjs"),
         }));
-        builder.onResolve({ filter: /^__VIR_SHELL__$/ }, () => ({
+        builder.onResolve({ filter: /^__VIR_(SHELL|LOADERS)__$/ }, () => ({
           path: resolve(root, math ? "tests/cast-math-shell.mjs" : "tests/cast-placement-shell.mjs"),
         }));
       },
