@@ -1,9 +1,10 @@
 import { documentFields } from "./cast-document.mjs";
 import React from "react";
 import { createRoot } from "react-dom/client";
+import { RunPlacement, RunRuntimeProvider } from "../web/cast/placement.js";
 import Widget from "../web/cast/widget.js";
 import { EditorContext, peer } from "@cast-test/infoview-peer";
-import { createVirRuntime } from "lean-vir";
+import { createVirRuntime, prepareRuntime } from "lean-vir";
 import { createBrowserHostBindings } from "lean-vir/host-bindings";
 import { createBrowserReactHostBindings } from "lean-vir/react-host-bindings";
 
@@ -80,7 +81,18 @@ window.checkPlacement = async () => {
     irPackageSet: [viewPackage],
     hostBindings: createBrowserHostBindings({ reactHostBindings: createBrowserReactHostBindings }),
   });
-  globalThis.castPlacementView = virRuntime.call("VersoLeanRun.Cast.View");
+  const View = virRuntime.call("VersoLeanRun.Cast.View");
+  let failCounter = true;
+  function FaultInjection(props) {
+    if (failCounter && JSON.parse(props.description).declaration === "count") {
+      throw new Error("Injected counter error");
+    }
+    return React.createElement(RunPlacement, props);
+  }
+  globalThis.castPlacementView = props => {
+    check(props.runPlacement === RunPlacement, "standalone host supplies the reusable placement");
+    return React.createElement(View, { ...props, runPlacement: FaultInjection });
+  };
 
   const fixture = {
     uri,
@@ -216,7 +228,8 @@ window.checkPlacement = async () => {
     }
   };
 
-  const root = createRoot(document.getElementById("app"));
+  const caught = [];
+  const root = createRoot(document.getElementById("app"), { onCaughtError: error => caught.push(error) });
   const slots = () => [...document.querySelectorAll('[data-lean-run-context="infoview"]')];
   const submit = index => slots()[index].querySelector("form").requestSubmit();
   const runAndExpect = async (index, expectedText) => {
@@ -269,7 +282,7 @@ window.checkPlacement = async () => {
   };
   let cursorLine = 5;
   const mount = (generation, wasmPath = "", expectedRuntimeContentId = runtimeManifest.contentId,
-    manifest = runtimeManifest) => act(() => root.render(React.createElement(React.StrictMode, null,
+    manifest = wasmPath ? runtimeManifest : null) => act(() => root.render(React.createElement(React.StrictMode, null,
     React.createElement(EditorContext.Provider, { value: editor },
       React.createElement(Widget, {
         // The Infoview decodes fresh JSON props when the cursor moves.
@@ -283,9 +296,28 @@ window.checkPlacement = async () => {
 
   try {
     await mount(1);
+    const fault = '[data-verso-kind="host-error"]';
+    await until(() => document.querySelector(fault));
+    check(caught.length === 1 && caught[0].message === "Injected counter error" &&
+      slots().length === 3 && [...document.querySelectorAll("pre code.hl.lean")].some(
+        source => source.textContent.includes("public def count")), "failed controls leave source and siblings visible");
+    failCounter = false;
+    await act(() => document.querySelector(fault + " button").click());
+    checks.push("a failed placement keeps its highlighted source and siblings visible and retries locally");
     await until(() => slots().length === 4 && slots().every(slot => !slot.querySelector('[type="submit"]').disabled));
     check(workers.length === 0, "checking never spawns workers");
     checks.push("StrictMode initial preview renders 4 enabled placements without spawning workers");
+
+    const narrow = slots()[0];
+    narrow.style.width = "21rem";
+    narrow.style.overflowWrap = "anywhere";
+    const [run, stop] = narrow.querySelectorAll("form button");
+    check(run.offsetTop === stop.offsetTop &&
+      run.offsetTop > narrow.querySelector("input").offsetTop &&
+      narrow.scrollWidth <= narrow.clientWidth, "narrow host keeps Run and Stop together below the input");
+    narrow.style.removeProperty("width");
+    narrow.style.removeProperty("overflow-wrap");
+    checks.push("narrow embedded controls keep both actions on one row");
 
     const sources = [...document.querySelectorAll("pre code.hl.lean")].map(node => node.textContent);
     check(sources.some(text => text.includes("public def greet")) &&
@@ -410,6 +442,9 @@ window.checkPlacement = async () => {
 
     // Explicit wasmPath opts into readAsset (with malformed-reply rejection) while
     // keeping default embedded runtime separate.
+    await mount(1, ".vir/infoview.wasm", runtimeManifest.contentId, null);
+    check(slots().every(slot => slot.querySelector('[type="submit"]').disabled),
+      "a staged project asset cannot run without an independent descriptor");
     await mount(1, ".vir/infoview.wasm");
     await until(() => slots().length === 4 && !slots()[0].querySelector('[type="submit"]').disabled);
     fixture.badAssetReply = true;
@@ -952,11 +987,65 @@ window.checkPlacement = async () => {
     check(fixture.playbackCalls === previousPlaybackCalls + 2, "session retries with fresh controller bytes");
     checks.push("replacement sessions require both playback exports and recover on retry");
     checks.push("the document survives a missing VIR generation and retains edits until the next preview");
+
+    // A second Manual host supplies its own checked version and no Cast snapshot.
+    const selection = new AbortController();
+    const counter = contracts.find(row => row.description.declaration === "count");
+    const requests = [];
+    const page = {
+      uri, version: 42, signal: selection.signal,
+      session: {
+        async call(method, params, options) {
+          check(method === "VersoLeanRun.Cast.Server.programAtVersion" &&
+            params.expectedVersion === 42 && !("snapshotRef" in params) &&
+            params.document === counter.description.program && params.declaration === "count",
+            "combined host requests the displayed version and declaration");
+          requests.push(options.abortSignal);
+          return { uri, version: 42, callable: counter.description.callable,
+            expectedExport: counter.expectedExport, packageBase64: packagesByDeclaration.count };
+        },
+      },
+    };
+    const hostRuntime = await prepareRuntime({
+      wasmBytes, runtimeManifest, expectedRuntimeContentId: runtimeManifest.contentId,
+    });
+    let preparations = 0;
+    const prepare = () => { ++preparations; return hostRuntime; };
+    const panel = current => React.createElement(RunRuntimeProvider, {
+      expectedRuntimeContentId: runtimeManifest.contentId, prepare,
+    }, [0, 1].map(key => React.createElement(RunPlacement, {
+      key, page: { ...page }, matchesSelection: current, description: JSON.stringify(
+        key ? { ...counter.description, initialInput: "5" } : counter.description),
+    })));
+    await act(() => root.render(panel(false)));
+    check(slots().length === 2 && slots().every(slot => slot.querySelector('[type="submit"]').disabled) &&
+      !requests.length, "stale embedded controls cannot acquire a program");
+    await act(() => root.render(panel(true)));
+    submit(0);
+    await until(() => slots()[0].dataset.state === "running");
+    const first = workers.at(-1);
+    await runAndExpect(1, "10");
+    const second = workers.at(-1);
+    await act(() => root.render(panel(true)));
+    check(requests.length === 2 && preparations === 1 && first !== second &&
+      first.module === second.module && first.module === hostRuntime.share().module &&
+      !first.terminated && !second.terminated, "equal props retain independent workers with a shared module");
+    slots()[0].querySelector(".lean-run-stop").click();
+    check(first.terminated && !second.terminated, "Stop is scoped to one embedded placement");
+    await runAndExpect(1, "10");
+    await act(() => {
+      selection.abort();
+      check(second.terminated, "retiring the embedded page stops its remaining worker synchronously");
+    });
+    check(slots().every(slot => slot.querySelector('[type="submit"]').disabled),
+      "a retired page disables both controls");
+    checks.push("combined host uses the checked version and keeps duplicate placements independent until abort");
   } finally {
     await act(() => root.unmount());
     globalThis.Worker = NativeWorker;
     virRuntime.dispose();
   }
+  check(caught.length === 1, "unexpected placement errors: " + caught.slice(1).join(", "));
   check(workers.every(worker => worker.terminated), "unmount terminates all owned workers");
   check(peer.subscriptions === 0, "unmount releases all native editor subscriptions");
   checks.push("unmount releases all workers and native subscriptions");

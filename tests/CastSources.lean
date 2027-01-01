@@ -333,7 +333,11 @@ run_cmd do
   let runtime ← IO.ofExcept Vir.Resources.Runtime.bundle.runtimePayload
   IO.FS.writeBinFile "_out/cast-placement/runtime.wasm" runtime.wasm.bytes
   IO.FS.writeBinFile "_out/cast-math/runtime.wasm" runtime.wasm.bytes
-  let manifest := VersoLeanRun.Cast.widgetProps.runRuntimeManifest
+  unless VersoLeanRun.Cast.widgetProps.runRuntimeManifest.isNone do
+    throw <| IO.userError "Embedded props should only carry the expected runtime ID"
+  let asset := VersoLeanRun.Cast.widgetPropsWith ".vir/infoview.wasm"
+  let some manifest := asset.runRuntimeManifest
+    | throw <| IO.userError "Staged Wasm assets need an independent manifest"
   unless (← IO.ofExcept (manifest.getObjValAs? String "contentId")) ==
       VersoLeanRun.Cast.widgetProps.expectedRuntimeContentId do
     throw <| IO.userError "Cast runtime manifest and expected content ID disagree"
@@ -345,6 +349,6 @@ run_cmd do
     throw <| IO.userError "VersoLeanRun.Cast.widgetProps.expectedRuntimeContentId is invalid"
   unless VersoLeanRun.Cast.widgetProps.wasmPath.isEmpty do
     throw <| IO.userError "VersoLeanRun.Cast.widgetProps.wasmPath should default to empty for embedded readRuntime"
-  unless (VersoLeanRun.Cast.widgetPropsWith ".vir/infoview.wasm").wasmPath == ".vir/infoview.wasm" do
+  unless asset.wasmPath == ".vir/infoview.wasm" do
     throw <| IO.userError "VersoLeanRun.Cast.widgetPropsWith did not preserve explicit wasmPath"
   IO.println "PASS actual leanRun and leanRunAnchor external source layouts, contracts, and Cast.Setup manifest"

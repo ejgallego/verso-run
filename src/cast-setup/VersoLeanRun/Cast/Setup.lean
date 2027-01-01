@@ -43,7 +43,7 @@ def widgetPropsWith (wasmPath : String := "")
   irPackage := irPackage
   setupHint := setupHint
   expectedRuntimeContentId := expectedRuntimeContentId
-  runRuntimeManifest := runtimeManifest
+  runRuntimeManifest := if wasmPath.isEmpty then none else some runtimeManifest
 
 /-- Standard panel widget props backed by VIR's embedded runtime (`Lean.Vir.Infoview.readRuntime`). -/
 def widgetProps : Props :=

@@ -18,7 +18,7 @@ module.
 | `VersoLeanRunPublish` | `src/publication/` | `Publish`, `Publication`, `ResultPresenter` |
 | `VersoLeanRunBlog` | `src/blog/` | `Blog`, `Blog.Publish` |
 | `VersoLeanRunSlides` | `src/slides/` | `Slides`, `Slides.Publish` |
-| `VersoLeanRunCastEmbed` | `src/cast-embed/` | `Cast.Server` (Manual preview RPCs) |
+| `VersoLeanRunCastEmbed` | `src/cast-embed/` | `Cast.Server`, `Cast.Renderer` (Manual preview RPCs and placements) |
 | `VersoLeanRunCast` | `src/cast/` | `Cast` (standalone infoview preview) |
 | `VersoLeanRunCastSetup` | `src/cast-setup/` | `Cast.Setup` (optional infoview props backed by `Vir.Resources.Runtime.bundle`) |
 
@@ -364,7 +364,7 @@ and 3D presenters draw from the transferred buffers.
 On the browser side, `web/ui.js` defines a single declarative React component
 tree (`createRunUi(React)`) shared between published sites (mounted via
 `web/renderer.js` and vendored `preact/compat` in `web/vendor/preact.js`) and
-the Cast infoview (rendered directly on VS Code's React in `web/cast/widget.js`).
+the Cast infoview (rendered directly on VS Code's React in `web/cast/placement.js`).
 `web/presenter.js` paints live frames and waits for sandboxed iframe loads.
 The worker checks 2D and 3D payloads with `web/canvas-contract.js` and
 `web/scene3d-contract.js` on demand. The main thread loads `web/canvas.js`

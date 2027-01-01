@@ -444,7 +444,7 @@ target castWidgetBundle (pkg) : System.FilePath := do
 lean_lib VersoLeanRunCastEmbed where
   srcDir := "src/cast-embed"
   roots := #[]
-  globs := #[.one `VersoLeanRun.Cast.Server]
+  globs := #[.one `VersoLeanRun.Cast.Server, .one `VersoLeanRun.Cast.Renderer]
   requiresModuleSystem := true
 
 lean_lib VersoLeanRunCast where
